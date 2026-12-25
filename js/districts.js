@@ -19,6 +19,17 @@ function house(c, x, z, color, roof, face) {
 const hedge = (c, x, z, w, dp) => { c.solid(x, z, w, 0.9, dp, '#3f7f38'); };
 
 export const PLACES = {
+  friend(c) {
+    const X = c.X, Z = c.Z, r = c.r;
+    const who = c.cx === 1 ? 'ralle' : c.cz === 1 ? 'tina' : 'kalle';
+    c.rect(18, 22, 36, 24, 0.035, '#a98c5c');
+    c.trailer(X + 36, Z + 18, { ralle: '#e8a15c', tina: '#9fd0c7', kalle: '#c9d98f' }[who], 1, 12);
+    if (who === 'ralle') { c.sofa(X + 27, Z + 30, 1); c.grill(X + 46, Z + 28); c.flamingo(X + 24, Z + 24); c.fire(X + 33, Z + 40); c.car(X + 50, Z + 46, '#b34a3a'); c.gnome(X + 45, Z + 22); }
+    else if (who === 'tina') { for (const [x, z, col] of [[20, 34, '#3f6f8f'], [52, 34, '#c2a33a'], [30, 50, '#77804f']]) c.car(X + x, Z + z, col); for (let i = 0; i < 6; i++) c.tire(X + 46, Z + 24, 0.14 + i * 0.28); c.solid(X + 24, Z + 20, 5, 2.6, 4, '#5a7a8a'); }
+    else { for (let i = 0; i < 9; i++) c.tree(X + 12 + i * 5.6, Z + 56, 1.2); c.solid(X + 50, Z + 26, 3, 2, 3, '#8a6a48'); c.fire(X + 46, Z + 36); c.sofa(X + 26, Z + 32, 1); for (let i = 0; i < 10; i++) c.bottle(X + r.range(22, 50), Z + r.range(34, 46)); }
+    c.bin(X + 48, Z + 18);
+    c.map.push([X + 30, Z + 15, 12, 6, '#ffd21f']);
+  },
   puff(c) {
     const X = c.X, Z = c.Z, r = c.r, b = c.b, d = c.d;
     c.rect(12, 12, 48, 48, 0.03, '#7a6a70');

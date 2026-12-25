@@ -5,6 +5,7 @@ import { dealerAt } from './drugs.js';
 // Sorte -> Eingang je Kacheltyp (Versatz in der Kachel)
 const at = (...kinds) => Object.fromEntries(kinds.map(k => [k, [36, 11]]));
 export const GOALS = {
+  story: ['⭐', 'Story'],
   plot: ['🏠', 'Grundstück'],
   kiosk: ['🏪', 'Kiosk', { market: [22.7, 25.8], home: [49, 25.1], tanke: [44, 25.6] }],
   dealer: ['🕶️', 'Dealer'],

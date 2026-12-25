@@ -1,6 +1,7 @@
 // Klangkulisse: Motoren, Reifen, Schritte und alles, was im Park so Geräusche macht
 import { play, loop, listener } from './audio.js';
 import { CHUNK, PLOT } from './world.js';
+import { hasRoad } from './zones.js';
 import { rnd, pick, seeded, clamp } from './util.js';
 
 export function makeAmbience({ player, world, life, P, state, npcs }) {
@@ -18,7 +19,7 @@ export function makeAmbience({ player, world, life, P, state, npcs }) {
     if (room) return 'metal';
     if (state().build.some(b => b.t === 'boden' && Math.floor((p.x - PLOT.x) / PLOT.cell) === b.i && Math.floor((p.z - PLOT.z) / PLOT.cell) === b.j)) return 'wood';
     const cx = Math.floor(p.x / CHUNK), cz = Math.floor(p.z / CHUNK);
-    if (p.x - cx * CHUNK < 9 || p.z - cz * CHUNK < 9) return 'asphalt';
+    if ((p.x - cx * CHUNK < 9 && hasRoad(cx, cz, 'left')) || (p.z - cz * CHUNK < 9 && hasRoad(cx, cz, 'top'))) return 'asphalt';
     const k = world.chunks.get(cx + ',' + cz)?.kind;
     return ['junk', 'slum', 'farm', 'playground', 'schrott', 'party'].includes(k) ? 'gravel' : ['market', 'police', 'baumarkt', 'tanke', 'mode', 'hq'].includes(k) ? 'asphalt' : 'grass';
   }

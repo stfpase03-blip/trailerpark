@@ -1,7 +1,9 @@
 // Große Karte: die Welt ist berechenbar, also kann man auch Unbesuchtes zeigen
 import { CHUNK, ROAD, chunkKind, PLOT } from './world.js';
 import { dealerAt } from './drugs.js';
-import { GANGS, zoneOf } from './zones.js';
+import { seeded } from './util.js';
+import { GANGS, zoneOf, hasRoad } from './zones.js';
+import { FRIENDS, home } from './saga.js';
 
 export const KINDS = {
   plot: { c: '#c8e86a', i: '🏠', n: 'Dein Grundstück' },
@@ -17,6 +19,7 @@ export const KINDS = {
   suburb: { c: '#79c458' },
   mode: { c: '#d86aaa', i: '👕', n: 'Klamotten' },
   slum: { c: '#8a7a5c', i: '⛺', n: 'Zeltlager' },
+  friend: { c: '#93b85a' },
   puff: { c: '#e0507a', i: '💋', n: 'Puff' },
   hq: { c: '#7a5a9a', i: '🏴', n: 'Gang-Quartier' },
   schrott: { c: '#b09468', i: '♻️', n: 'Hehler' },
@@ -29,6 +32,14 @@ export const KINDS = {
 const A = ['Pfand', 'Dosen', 'Jogginghosen', 'Grill', 'Kippen', 'Gartenzwerg', 'Wellblech', 'Mettwurst', 'Sperrmüll', 'Flamingo', 'Bierkasten', 'Schrott'];
 const B = ['weg', 'gasse', 'ring', 'allee', 'platz', 'kamp', 'winkel', 'acker'];
 const street = (cx, cz) => A[Math.abs(cx * 7 + cz * 13) % A.length] + B[Math.abs(cx * 3 + cz * 5) % B.length];
+
+// Ecken der Flächen verrutscht, damit die Karte nicht wie Karopapier aussieht (an Straßen bleiben sie gerade)
+function corner(i, j) {
+  if (hasRoad(i, j, 'top') || hasRoad(i - 1, j, 'top') || hasRoad(i, j, 'left') || hasRoad(i, j - 1, 'left')) return [i * CHUNK, j * CHUNK];
+  const r = seeded(i * 7 + 501, j * 3 - 77);
+  return [i * CHUNK + r.range(-24, 24), j * CHUNK + r.range(-24, 24)];
+}
+const LOOSE = new Set(['junk', 'forest', 'farm', 'slum', 'suburb', 'tanke', 'bolz', 'playground']);
 
 export class BigMap {
   constructor(root, canvas, info) {
@@ -67,18 +78,24 @@ export class BigMap {
     const info = this.info();
     for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) {
       const kind = chunkKind(cx, cz), k = KINDS[kind], X = sx(cx * CHUNK), Y = sy(cz * CHUNK), s = CHUNK * z;
-      g.fillStyle = k.c; g.fillRect(X, Y, s + 1, s + 1);
+      const quad = [[cx, cz], [cx + 1, cz], [cx + 1, cz + 1], [cx, cz + 1]].map(([i, j]) => corner(i, j));
+      const fill = () => { g.beginPath(); quad.forEach(([a, b], n) => n ? g.lineTo(sx(a), sy(b)) : g.moveTo(sx(a), sy(b))); g.closePath(); g.fill(); };
+      g.fillStyle = k.c; g.strokeStyle = k.c; g.lineWidth = 1; fill(); g.stroke();
       const gang = GANGS[zoneOf(cx, cz)];
-      if (gang && kind !== 'police' && kind !== 'baumarkt') { g.globalAlpha = 0.5; g.fillStyle = gang.color; g.fillRect(X, Y, s + 1, s + 1); g.globalAlpha = 1; }
-      g.fillStyle = '#6d6a68'; g.fillRect(X, Y, s + 1, ROAD * z); g.fillRect(X, Y, ROAD * z, s + 1);
+      if (gang && kind !== 'police' && kind !== 'baumarkt') { g.globalAlpha = 0.5; g.fillStyle = gang.color; fill(); g.globalAlpha = 1; }
+      g.fillStyle = '#6d6a68'; if (hasRoad(cx, cz, 'top')) g.fillRect(X, Y, s + 1, ROAD * z); if (hasRoad(cx, cz, 'left')) g.fillRect(X, Y, ROAD * z, s + 1);
       if (kind === 'lake') { g.fillStyle = '#2f9fd0'; g.beginPath(); g.ellipse(X + 36 * z, Y + 36 * z, 19 * z, 17 * z, 0, 0, 7); g.fill(); }
       if (kind === 'plot') { g.strokeStyle = '#ffd21f'; g.lineWidth = 3; g.strokeRect(sx(PLOT.x), sy(PLOT.z), PLOT.n * PLOT.cell * z, PLOT.n * PLOT.cell * z); }
       for (const [x, v, bw, bh, col] of info.shapes(cx, cz)) { g.fillStyle = col; g.fillRect(sx(x), sy(v), bw * z, bh * z); g.strokeStyle = '#0005'; g.lineWidth = 1; g.strokeRect(sx(x), sy(v), bw * z, bh * z); }
-      if (z > 1.3) { g.fillStyle = '#ffffffcc'; g.font = `700 ${Math.min(13, 6 * z)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(street(cx, cz), X + s / 2, Y + ROAD * z / 2); }
+      if (z > 1.3 && hasRoad(cx, cz, 'top')) { g.fillStyle = '#ffffffcc'; g.font = `700 ${Math.min(13, 6 * z)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(street(cx, cz), X + s / 2, Y + ROAD * z / 2); }
       // weit herausgezoomt nur noch die wichtigen Orte
-      if (k.i && (z > 0.55 || ['plot', 'police', 'baumarkt', 'home', 'market'].includes(kind))) icons.push([k.i, cx * CHUNK + 36, cz * CHUNK + 36, kind === 'plot' ? 30 : 22]);
+      if (k.i && (z > 0.55 || ['plot', 'police', 'baumarkt', 'home', 'market'].includes(kind))) {
+        // Flecken nur einmal beschriften, Symbole nicht in Reih und Glied
+        const rr = seeded(cx * 11 + 2, cz * 19 + 4), j = kind === 'plot' ? 0 : 15;
+        if (!LOOSE.has(kind) || (chunkKind(cx - 1, cz) !== kind && chunkKind(cx, cz - 1) !== kind)) icons.push([k.i, cx * CHUNK + 36 + rr.range(-j, j), cz * CHUNK + 36 + rr.range(-j, j), kind === 'plot' ? 30 : 22]);
+      }
     }
-    for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) { const d = dealerAt(cx, cz); if (d && z > 0.4) icons.push(['🕶️', d.x, d.z, 20]); }
+    for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) { const d = dealerAt(cx, cz); if (d && z > 0.65) icons.push(['🕶️', d.x, d.z, 20]); }
     // Reviernamen
     const seen = new Set();
     for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) {
@@ -95,6 +112,7 @@ export class BigMap {
       for (const [col, lw] of [['#fff', 9], ['#ff3fa4', 5]]) { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); info.route.forEach((q, i) => i ? g.lineTo(sx(q.x), sy(q.z)) : g.moveTo(sx(q.x), sy(q.z))); g.stroke(); }
       const end = info.route[info.route.length - 1]; icons.push(['📍', end.x, end.z, 30]);
     }
+    for (const id of Object.keys(FRIENDS)) { const h = home(id); icons.push(['🏡', h.x, h.z - 8, 22]); }
     if (info.mark) icons.push(['⭐', info.mark.x, info.mark.z, 30]);
     icons.push(['🛵', info.moped.x, info.moped.z, 22]);
     g.textAlign = 'center'; g.textBaseline = 'middle';

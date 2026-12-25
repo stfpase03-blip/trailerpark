@@ -27,3 +27,21 @@ export function zoneOf(cx, cz) {
   return r < 0.14 ? 'suburb' : r < 0.26 ? 'slum' : r < 0.58 ? Object.keys(GANGS)[(r * 997 | 0) % 4] : 'trailer';
 }
 export const local = (cx, cz) => [mod(cx + 2, 4), mod(cz + 2, 4)];
+
+// Straßen: jede dritte Linie ist eine Hauptstraße, dazwischen gibt es nur Stücke
+export function hasRoad(cx, cz, side) {
+  const line = side === 'top' ? cz : cx;
+  // Hauptstraßen in ungleichen Abständen, dazu die Wege ums Grundstück
+  if ([0, 3, 8].includes(mod(line, 11)) || (cx === 0 && (cz === -1 || cz === 0))) return true;
+  return seeded(cx * 13 + (side === 'top' ? 5 : 71), cz * 29 + 1)() < 0.2;
+}
+// Landschaften in unregelmäßigen Flecken statt Kachel für Kachel
+export function patchOf(cx, cz) {
+  const S = 2.4, gx = Math.floor(cx / S), gz = Math.floor(cz / S);
+  let best = 0, bd = 1e9;
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    const r = seeded(gx + a + 900, gz + b - 900), x = (gx + a + r()) * S, z = (gz + b + r()) * S, d = Math.hypot(cx + 0.5 - x, cz + 0.5 - z);
+    if (d < bd) { bd = d; best = r(); }
+  }
+  return best;
+}

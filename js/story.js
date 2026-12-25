@@ -78,9 +78,11 @@ export function makeStory(ctx) {
       if (d < 2.2) finish();
     }
   }
+  let quiet = performance.now() + 120000;
   function offers() {
     if (S().job) return;
-    if (npcs.filter(n => n.offer).length >= 2) return;
+    if (npcs.some(n => n.offer) || performance.now() < quiet) return;
+    quiet = performance.now() + 240000;
     const n = pick(npcs.filter(n => n.role === 'bewohner' && !n.ko && n.state !== 'fight' && !n.offer && n.obj.position.distanceTo(player.position) < 45));
     if (!n) return;
     n.offer = offerFor(n.name); n.badge = new THREE.Mesh(badge, new THREE.MeshBasicMaterial({ vertexColors: true })); n.badge.position.y = 2.75; n.obj.add(n.badge);
@@ -147,7 +149,7 @@ export function makeStory(ctx) {
   return {
     xp, talk, accept, deliver, start,
     storm: () => ev?.kind === 'sturm',
-    marker() { const j = S().job; return j?.x !== undefined ? j : ev?.at || null; },
+    marker() { const j = S().job; return j?.x !== undefined ? j : ev?.at || ctx.saga() || null; },
     line() {
       const j = S().job; if (!j) return null;
       const p = player.position, dist = j.x !== undefined ? ` · ${Math.round(Math.hypot(j.x - p.x, j.z - p.z))} m` : '';
