@@ -347,7 +347,6 @@ export class Chunk {
     for (let i = 0; i < 9; i++) {
       const x = this.X + r.range(12, 60), z = this.Z + r.range(12, 60);
       this.b.add('cyl', x, 0.15, z, 0.14, 0.3, 0.14, '#f1ead8').add('ball', x, 0.32, z, 0.42, 0.24, 0.42, '#d8342c');
-      this.thing('shroom', x, z, 1.4);
     }
   }
   lake() {

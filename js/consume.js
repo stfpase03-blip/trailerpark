@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { Builder, clamp } from './util.js';
 
-export const DUR = { bier: 3.4, korn: 2.8, cola: 3.2, wurst: 4.2, chips: 4.2, pilz: 2.6, pille: 1.4, brause: 1.8, kippe: 9, tuete: 9 };
-const TYPE = { bier: 'drink', korn: 'drink', cola: 'drink', brause: 'drink', wurst: 'eat', chips: 'eat', pilz: 'eat', pille: 'pill', kippe: 'smoke', tuete: 'smoke' };
+export const DUR = { bier: 3.4, korn: 2.8, cola: 3.2, wurst: 4.2, chips: 4.2, pilz: 2.6, pille: 1.4, koks: 1.6, pappe: 1.4, schmerz: 1.4, ana: 1.4, brause: 1.8, kippe: 9, tuete: 9 };
+const TYPE = { bier: 'drink', korn: 'drink', cola: 'drink', brause: 'drink', wurst: 'eat', chips: 'eat', pilz: 'eat', pille: 'pill', koks: 'pill', pappe: 'pill', schmerz: 'pill', ana: 'pill', kippe: 'smoke', tuete: 'smoke' };
 
 // Gegenstände zeigen mit +y zum Mund
 function prop(kind) {
@@ -15,7 +15,9 @@ function prop(kind) {
   else if (kind === 'wurst') b.add('ball', 0, 0.02, -0.045, 0.1, 0.26, 0.07, '#e2b36a').add('cyl', 0, 0.09, 0, 0.085, 0.24, 0.085, '#a8502a').add('ball', 0, 0.21, 0, 0.085, 0.085, 0.085, '#a8502a').add('ball', 0, 0.02, 0.045, 0.1, 0.26, 0.07, '#e2b36a').add('box', 0, 0.13, 0.05, 0.025, 0.14, 0.02, '#f2c418');
   else if (kind === 'chips') b.add('box', 0, 0, 0, 0.2, 0.26, 0.11, '#e8483a').add('box', 0, 0, 0.058, 0.14, 0.12, 0.005, '#ffd23a').add('ball', 0, 0.16, 0, 0.12, 0.05, 0.08, '#f2c95a').add('ball', 0.04, 0.19, 0, 0.09, 0.04, 0.07, '#f2c95a');
   else if (kind === 'pilz') b.add('cyl', 0, 0.03, 0, 0.06, 0.16, 0.06, '#f1ead8').add('ball', 0, 0.13, 0, 0.18, 0.11, 0.18, '#d8342c').add('ball', 0.04, 0.18, 0.02, 0.035, 0.02, 0.035, '#ffffff');
-  else if (kind === 'pille') b.add('ball', 0, 0.1, 0, 0.08, 0.05, 0.08, '#ff5fd0');
+  else if (['pille', 'schmerz', 'ana'].includes(kind)) b.add('ball', 0, 0.1, 0, 0.08, 0.05, 0.08, kind === 'pille' ? '#ff5fd0' : kind === 'ana' ? '#4dd2ff' : '#f4f1e6');
+  else if (kind === 'pappe') b.add('box', 0, 0.1, 0, 0.08, 0.08, 0.012, '#ffd23a').add('box', 0, 0.1, 0.008, 0.04, 0.04, 0.005, '#b06ae8');
+  else if (kind === 'koks') b.add('cyl', 0, 0.06, 0, 0.03, 0.18, 0.03, '#7ddc5a').add('ball', 0, -0.05, 0, 0.09, 0.05, 0.09, '#ffffff');
   else {
     const thick = kind === 'tuete' ? 0.05 : 0.032;
     b.add('cyl', 0, 0.12, 0, thick, 0.06, thick, '#d8913a');

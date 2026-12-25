@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { World, CHUNK, chunkKind, PLOT, GLOW } from './world.js';
 import { Life } from './life.js';
 import { startConsume } from './consume.js';
+import { DRUGS, dealerAt, priceOf } from './drugs.js';
 import { Plot, PIECES, PAINTS, RES, START_BUILD, keys as cellKeys, inside } from './build.js';
 import { BigMap, KINDS } from './mapview.js';
 import { makeCharacter, animate, randomLook, disposeCharacter, NAMES } from './chars.js';
@@ -44,23 +45,19 @@ addEventListener('resize', resize); resize();
 // ---------- Spielstand ----------
 const ITEMS = {
   kippe: { n: 'Kippe', i: '🚬', p: 1, d: 'Entspannt. Kostet etwas Gesundheit.' },
-  bier: { n: 'Dosenbier', i: '🍺', p: 2, d: 'Löscht Durst, macht lustig. Leere Dose = Pfand.' },
-  korn: { n: 'Fusel', i: '🥃', p: 6, d: 'Knallt richtig rein.' },
+  bier: { n: 'Dosenbier', i: '🍺', p: 2, d: 'Füllt deinen Pegel. Leere Dose = Pfand.' },
+  korn: { n: 'Fusel', i: '🥃', p: 6, d: 'Füllt den Pegel kräftig. Knallt rein.' },
   wurst: { n: 'Grillwurst', i: '🌭', p: 3, d: 'Macht satt. Vom eigenen Grill noch besser.' },
   roh: { n: 'Rohe Wurst', i: '🥩', p: 1, d: 'Ab auf den Grill damit.' },
   chips: { n: 'Chips', i: '🍟', p: 2, d: 'Fettig und gut.' },
-  cola: { n: 'Billig-Cola', i: '🥤', p: 1, d: 'Macht nüchterner.' },
-  tuete: { n: 'Tüte', i: '🌿', p: 8, d: 'Alles wird langsam. Fressflash.' },
-  pille: { n: 'Disco-Smartie', i: '💊', p: 12, d: 'Bunt, schnell, seltsam.' },
-  brause: { n: 'Turbo-Brause', i: '⚡', p: 18, d: 'Du rennst wie irre. Danach der Absturz.' },
-  pilz: { n: 'Waldpilz', i: '🍄', p: 10, d: 'Alle haben plötzlich Riesenköpfe.' },
+  cola: { n: 'Billig-Cola', i: '🥤', p: 1, d: 'Macht nüchterner. Füllt den Pegel nicht.' },
+  ...DRUGS,
 };
 const SHOP = ['bier', 'korn', 'kippe', 'roh', 'chips', 'cola'];
-const DEAL = ['tuete', 'pille', 'brause', 'pilz'];
 const fresh = () => ({
   hp: 100, food: 80, drink: 80, fun: 50, high: 0, money: 20, x: 36, z: -14,
   res: { holz: 12, stein: 4, schrott: 4 }, build: START_BUILD.map(p => ({ ...p })), paint: 0,
-  inv: { kippe: 5, bier: 3, roh: 2, tuete: 1 },
+  inv: { kippe: 5, bier: 5, roh: 2 },
   stats: { bottles: 0, ko: 0, grill: 0, drugs: 0, dist: 0 }, quest: 0,
 });
 let S = fresh();
@@ -142,14 +139,14 @@ const CHAT = ['Haste mal ne Kippe?', 'Mein Ex schuldet mir noch 20 Euro!', 'Wer 
 const ANGRY = ['Was guckst du?!', 'Komm her, du Lappen!', 'Jetzt gibt\'s Ärger!', 'Meine Jogginghose!', 'Das war mein gutes Ohr!'];
 const SCARED = ['Hilfe! Der spinnt!', 'Nicht ins Gesicht!', 'Ich ruf meine Mutter!'];
 
-function spawnNPC(x, z, role = 'bewohner') {
+function spawnNPC(x, z, role = 'bewohner', spot = null) {
   const look = role === 'bulle'
     ? { ...randomLook(), shirt: '#2c4a8f', pants: '#1c2540', style: 'cap', tank: false, stain: false, stripes: false, shorts: false, shades: true }
     : role === 'dealer' ? { ...randomLook(), shirt: '#333a42', pants: '#2b2b33', style: 'hat', shades: true, tank: false, shorts: false } : randomLook();
   const obj = makeCharacter(look);
   obj.position.set(x, 0, z); scene.add(obj);
   const n = {
-    obj, role, name: role === 'dealer' ? 'Kalle' : role === 'bulle' ? 'Wachtmeister Krause' : pick(NAMES),
+    obj, role, spot, name: role === 'dealer' ? spot.name : role === 'bulle' ? 'Wachtmeister Krause' : pick(NAMES),
     hp: role === 'bulle' ? 110 : rnd(30, 65), brave: role !== 'bewohner' || Math.random() < 0.7,
     state: 'idle', idle: pick(IDLES), t: rnd(0, 4), yaw: rnd(0, 6.28), phase: 0, speed: 0, punch: 0, use: 0, ko: false, cool: 0, target: null,
   };
@@ -165,7 +162,15 @@ function populate(dt) {
   if (spawnT > 0) return;
   spawnT = 0.15;
   const px = player.position.x, pz = player.position.z;
-  for (const n of [...npcs]) if (Math.hypot(n.obj.position.x - px, n.obj.position.z - pz) > 95 && n !== dealer) removeNPC(n);
+  for (const n of [...npcs]) if (Math.hypot(n.obj.position.x - px, n.obj.position.z - pz) > 95) removeNPC(n);
+  // Dealer stehen an ihren Stammplätzen
+  const cx = Math.floor(px / CHUNK), cz = Math.floor(pz / CHUNK);
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    const spot = dealerAt(cx + a, cz + b);
+    if (spot && Math.hypot(spot.x - px, spot.z - pz) < 90 && !npcs.some(n => n.spot?.key === spot.key)) {
+      const d = spawnNPC(spot.x, spot.z, 'dealer', spot); d.hp = 90; d.idle = 'Idle_FoldArms_Loop';
+    }
+  }
   if (npcs.length < (touch ? 18 : 26)) {
     const a = rnd(0, 6.28), d = npcs.length < 9 ? rnd(7, 35) : rnd(35, 80);
     const pos = { x: px + Math.cos(a) * d, z: pz + Math.sin(a) * d };
@@ -208,7 +213,7 @@ function updateNPC(n, dt) {
       else if (n.cool <= 0) {
         n.cool = rnd(0.8, 1.5); n.punch = 0.3; n.hand = !n.hand; sfx.hit();
         const dmg = rnd(4, 9);
-        if (isP) hurt(dmg, n);
+        if (isP) { if (fx.pille > 0) { n.state = 'idle'; n.target = null; say(n.obj, 'Ach, komm her, Umarmung!'); } else hurt(dmg, n); }
         else { n.target.hit = 0.4; n.target.hp -= dmg * 1.5; if (n.target.hp <= 0) knockOut(n.target, false); }
       }
     }
@@ -223,10 +228,10 @@ function updateNPC(n, dt) {
         n.consume = startConsume(kind, (m, f) => { if (m.distanceTo(player.position) < 30) for (let i = 0; i < 3; i++) puff(m.x + f.x * (0.2 + i * 0.12), m.y, m.z + f.z * (0.2 + i * 0.12), '#dddddd', 0.14, 0.5, 1.4); });
       }
     }
-  } else if (Math.hypot(p.x - 38, p.z - 34) > 1) {
-    // Kalle geht zurück an seinen Stammplatz
-    if (p.distanceTo(player.position) > 60) p.set(38, 0, 34);
-    else { n.yaw = Math.atan2(38 - p.x, 34 - p.z); n.speed = 2; }
+  } else if (Math.hypot(p.x - n.spot.x, p.z - n.spot.z) > 1.5) {
+    // zurück an den Stammplatz
+    if (p.distanceTo(player.position) > 60) p.set(n.spot.x, 0, n.spot.z);
+    else { n.yaw = Math.atan2(n.spot.x - p.x, n.spot.z - p.z); n.speed = 2; }
   } else n.yaw = Math.atan2(player.position.x - p.x, player.position.z - p.z);
   if (n.speed) {
     const nx = p.x + Math.sin(n.yaw) * n.speed * dt, nz = p.z + Math.cos(n.yaw) * n.speed * dt;
@@ -247,7 +252,7 @@ function jump() {
   if (!running || menuOpen || P.ko || P.air) return;
   if (P.ride) return toast('Erst absteigen.');
   standUp();
-  P.air = true; P.vy = 6.2; P.airTime = 0; sfx.whoosh();
+  P.air = true; P.vy = fx.koks > 0 ? 8.6 : 6.2; P.airTime = 0; sfx.whoosh();
 }
 
 // ---------- Kampf und Schaden ----------
@@ -255,7 +260,7 @@ function punch() {
   if (!running || menuOpen || P.ko || P.cool > 0) return;
   if (P.ride) return toast('Erst absteigen.');
   standUp();
-  P.cool = 0.38; P.punch = 0.3; P.hand = !P.hand; sfx.whoosh();
+  P.cool = fx.brause > 0 ? 0.2 : 0.38; P.punch = 0.3; P.hand = !P.hand; sfx.whoosh();
   const p = player.position;
   let best = null, bd = 2.4;
   for (const n of npcs) {
@@ -267,7 +272,7 @@ function punch() {
   if (!best) return;
   P.yaw = Math.atan2(best.obj.position.x - p.x, best.obj.position.z - p.z);
   P.hook = Math.random() < 0.4; best.hit = 0.4;
-  best.hp -= rnd(10, 17) * (S.high > 35 ? 1.35 : 1);
+  best.hp -= rnd(10, 17) * (S.high > 35 ? 1.35 : 1) * (fx.ana > 0 ? 2.2 : 1);
   sfx.hit(); wanted += 0.6; shake = 0.25;
   const q = best.obj.position;
   puff(q.x, 1.9, q.z, '#ffe04a', 0.45, 0.5, 0.35);
@@ -278,7 +283,7 @@ function punch() {
 }
 function hurt(dmg, from) {
   if (P.ko) return;
-  S.hp -= dmg; shake = 0.35; standUp(); P.hit = 0.4;
+  S.hp -= dmg * (fx.schmerz > 0 ? 0.35 : 1); shake = 0.35; standUp(); P.hit = 0.4;
   if (from && P.ride) { P.ride = false; }
   flash('#ff2a2a');
   if (S.hp <= 0) {
@@ -307,7 +312,14 @@ function blackout(msg, home) {
 }
 
 // ---------- Konsum ----------
-const fx = { tuete: 0, pille: 0, brause: 0, pilz: 0 };
+const fx = Object.fromEntries(Object.keys(DRUGS).map(k => [k, 0]));
+// Wenn die Teile wirken, hören alle auf zu streiten
+function calm() { wanted = 0; for (const n of [...npcs]) { if (n.role === 'bulle') removeNPC(n); else if (n.state === 'fight') { n.state = 'idle'; n.target = null; n.idle = 'Dance_Loop'; n.t = 8; } } }
+function wearOff(k) {
+  toast(`${DRUGS[k].i} ${DRUGS[k].n} lässt nach.`);
+  if (k === 'koks') { add('food', -30); add('fun', -35); add('drink', -12); toast('Absturz. Riesenhunger und miese Laune.'); sfx.bad(); }
+  if (k === 'brause') { add('fun', -30); add('food', -20); sfx.bad(); }
+}
 const timers = [];
 const later = (t, fn) => timers.push({ t, fn });
 function add(k, v) { S[k] = clamp(S[k] + v, 0, 100); }
@@ -319,16 +331,23 @@ function consume(id) {
   P.consume = startConsume(id,
     (m, f) => { for (let i = 0; i < 6; i++) puff(m.x + f.x * (0.2 + i * 0.1), m.y + i * 0.02, m.z + f.z * (0.2 + i * 0.1), id === 'tuete' ? '#cfe8c4' : '#e4e4e4', 0.12 + i * 0.03, 0.5, 1.6); sfx.smoke(); },
     () => { sfx.eat(); const m = player.userData.mouth.getWorldPosition(new THREE.Vector3()); for (let i = 0; i < 3; i++) puff(m.x, m.y - 0.15, m.z, '#c99a5a', 0.06, -1.2, 0.5); });
-  if (id === 'bier') { add('drink', 22); add('fun', 9); add('high', 11); later(0.9, sfx.drink); later(2.9, () => { sfx.burp(); toast('*RÜLPS*'); }); S.inv.leer = (S.inv.leer || 0) + 1; }
-  if (id === 'korn') { add('drink', 6); add('fun', 14); add('high', 30); later(0.9, sfx.drink); later(2.4, sfx.burp); }
-  if (id === 'cola') { add('drink', 30); add('high', -14); later(0.9, sfx.drink); }
+  if (id === 'bier') { add('drink', 30); add('fun', 9); add('high', 11); later(0.9, sfx.drink); later(2.9, () => { sfx.burp(); toast('*RÜLPS*'); }); S.inv.leer = (S.inv.leer || 0) + 1; }
+  if (id === 'korn') { add('drink', 40); add('fun', 14); add('high', 30); later(0.9, sfx.drink); later(2.4, sfx.burp); }
+  if (id === 'cola') { add('high', -20); add('hp', 4); later(0.9, sfx.drink); }
   if (id === 'wurst') { add('food', 40); add('hp', 18); add('fun', 6); }
   if (id === 'chips') { add('food', 18); add('drink', -6); }
   if (id === 'kippe') { add('fun', 10); add('hp', -2); }
-  if (id === 'tuete') { fx.tuete = 30; add('high', 22); add('fun', 22); add('food', -18); S.stats.drugs++; }
-  if (id === 'pille') { fx.pille = 30; add('high', 28); add('fun', 30); add('drink', -15); sfx.trip(); S.stats.drugs++; }
-  if (id === 'brause') { fx.brause = 22; add('high', 26); add('hp', -8); add('fun', 18); sfx.trip(); S.stats.drugs++; }
-  if (id === 'pilz') { fx.pilz = 30; add('high', 24); add('fun', 24); sfx.trip(); S.stats.drugs++; }
+  if (DRUGS[id]) {
+    fx[id] = DRUGS[id].sec; S.stats.drugs++; sfx.trip(); toast(`${DRUGS[id].i} ${DRUGS[id].n}: ${DRUGS[id].d}`);
+    if (id === 'tuete') { add('high', 18); add('fun', 22); }
+    if (id === 'koks') { add('high', 16); add('fun', 30); add('food', 20); }
+    if (id === 'brause') { add('high', 18); add('hp', -10); add('fun', 18); }
+    if (id === 'pille') { add('high', 24); add('fun', 40); calm(); }
+    if (id === 'pappe') { add('high', 22); add('fun', 45); }
+    if (id === 'pilz') { add('high', 20); add('fun', 24); }
+    if (id === 'schmerz') { add('high', 20); add('hp', 15); }
+    if (id === 'ana') { add('high', 6); add('hp', -5); add('food', -10); }
+  }
   if (S.high >= 100) blackout('Filmriss! Wo zur Hölle bist du?', false);
   else if (S.hp <= 0) blackout('Du bist umgekippt.', true);
 }
@@ -336,12 +355,11 @@ function consume(id) {
 // ---------- Benutzen ----------
 const used = new Map(); // id -> Zeitpunkt, ab dem es wieder geht
 let clock = 0, sitting = null;
-const dealer = spawnNPC(38, 34, 'dealer');
 function standUp() { if (sitting) { sitting = null; P.sit = false; } }
 const LABEL = {
   pet: ['🐶', 'Streicheln'], fridge: ['🧊', 'Kühlschrank'], tv: ['📺', 'Glotzen'],
   bottle: ['🍾', 'Flasche'], grill: ['🔥', 'Grillen'], kiosk: ['🏪', 'Kiosk'], sofa: ['🛋️', 'Sitzen'], trash: ['🗑️', 'Wühlen'],
-  toilet: ['🚽', 'Dixi'], bed: ['🛏️', 'Pennen'], shroom: ['🍄', 'Pflücken'], fire: ['♨️', 'Wärmen'], dealer: ['🕶️', 'Kalle'],
+  toilet: ['🚽', 'Dixi'], bed: ['🛏️', 'Pennen'], fire: ['♨️', 'Wärmen'], dealer: ['🕶️', 'Dealer'],
   moped: ['🛵', 'Fahren'], off: ['🛵', 'Absteigen'], stand: ['🧍', 'Aufstehen'], npc: ['💬', 'Quatschen'],
   tree: ['🪓', 'Hacken'], rock: ['⛏️', 'Klopfen'], scrap: ['🔧', 'Schrott'], store: ['🧱', 'Baumarkt'], police: ['🚓', 'Wache'],
 };
@@ -360,7 +378,7 @@ function target() {
   if (pet && pet.happy <= 0) best = { type: 'pet', a: pet };
   for (const n of npcs) {
     const d = n.obj.position.distanceTo(p);
-    if (n.role === 'dealer' && d < 2.6) return { type: 'dealer', n };
+    if (n.role === 'dealer' && d < 2.6 && !n.ko && n.state !== 'fight') return { type: 'dealer', n };
     if (!best && d < 2 && !n.ko && n.state !== 'fight') best = { type: 'npc', n };
   }
   return best;
@@ -388,7 +406,6 @@ function act() {
     case 'store': openStore(); break;
     case 'police': openPolice(); break;
     case 'bottle': P.action = 'PickUp_Table'; P.use = 0.9; used.set(t.id, clock + 180); t.mesh.visible = false; S.inv.leer = (S.inv.leer || 0) + 1; S.stats.bottles++; sfx.coin(); toast(`Pfandflasche! (${S.inv.leer} im Beutel)`); break;
-    case 'shroom': used.set(t.id, clock + 120); S.inv.pilz = (S.inv.pilz || 0) + 1; sfx.coin(); toast('🍄 Komischer Pilz eingesteckt.'); break;
     case 'trash': {
       used.set(t.id, clock + 90); P.action = 'PickUp_Table'; P.use = 1.1;
       const k = Math.random();
@@ -403,8 +420,8 @@ function act() {
     case 'sofa': sitting = t; P.sit = true; player.position.set(t.x, 0, t.z); P.yaw = t.yaw ?? (t.face > 0 ? 0 : Math.PI) + (t.rot || 0); toast('Füße hoch. Du erholst dich.'); break;
     case 'stand': standUp(); break;
     case 'grill': if (S.inv.roh > 0) { P.action = 'Interact'; P.use = 1.5; openGrill(); } else toast('Keine rohe Wurst. Kauf welche am Kiosk.'); break;
-    case 'kiosk': openShop('kiosk'); break;
-    case 'dealer': say(t.n.obj, pick(['Alles bio. Also irgendwie.', 'Du hast mich nie gesehen.', 'Beste Ware vom Platz!'])); openShop('dealer'); break;
+    case 'kiosk': openShop(); break;
+    case 'dealer': say(t.n.obj, pick(['Alles bio. Also irgendwie.', 'Du hast mich nie gesehen.', 'Beste Ware vom Platz!'])); openDealer(t.n.spot); break;
     case 'toilet': used.set(t.id, clock + 40); add('fun', 5); add('high', -8); sfx.burp(); toast(pick(['Du willst nicht wissen, wie es da drin aussah.', 'Erleichtert. Kein Klopapier.'])); break;
     case 'fire': add('fun', 8); used.set(t.id, clock + 20); toast('Schön warm. Riecht nach verbranntem Reifen.'); break;
     case 'bed': S.hp = 100; add('high', -100); add('food', -20); add('drink', -20); for (const k in fx) fx[k] = 0; day = 0.3; wanted = 0; moped.position.set(52, 0, -9); flash('#000000'); flashT = 1.2; toast('Ausgeschlafen. Spielstand gespeichert.'); save(); break;
@@ -526,8 +543,8 @@ function openPolice() {
 }
 
 // ---------- Große Karte ----------
-const bigMap = new BigMap($('bigmap'), $('bigcanvas'), () => ({ player: player.position, yaw: P.yaw, dealer: dealer.obj.position, moped: moped.position, shapes: (cx, cz) => world.chunks.get(cx + ',' + cz)?.map || [] }));
-$('legend').innerHTML = [...Object.entries(KINDS).filter(([k, v]) => v.i && k !== 'home').map(([, v]) => `${v.i} ${v.n}`), '🕶️ Kalle', '🛵 Moped'].map(t => `<span>${t}</span>`).join('');
+const bigMap = new BigMap($('bigmap'), $('bigcanvas'), () => ({ player: player.position, yaw: P.yaw, moped: moped.position, shapes: (cx, cz) => world.chunks.get(cx + ',' + cz)?.map || [] }));
+$('legend').innerHTML = [...Object.entries(KINDS).filter(([k, v]) => v.i && k !== 'home').map(([, v]) => `${v.i} ${v.n}`), '🕶️ Dealer', '🛵 Moped'].map(t => `<span>${t}</span>`).join('');
 function openMap() { if (!running || menuOpen || P.ko) return; menuOpen = true; keys = {}; bigMap.open(); }
 
 // ---------- Menüs ----------
@@ -542,12 +559,17 @@ function openInv() {
   const ids = Object.keys(ITEMS).filter(i => S.inv[i] > 0);
   openMenu('🎒 Plastiktüte', (ids.map(i => row(i, `${ITEMS[i].n} × ${S.inv[i]}`, 'Nehmen', 'data-use')).join('') || '<p>Gähnende Leere. Ab zum Kiosk.</p>') + `<p>Leergut: ${S.inv.leer || 0} (am Kiosk abgeben)</p>`);
 }
-function openShop(kind) {
-  const list = kind === 'kiosk' ? SHOP : DEAL;
+function openShop() {
   let html = `<p>Dein Geld: <b>${S.money} €</b></p>`;
-  if (kind === 'kiosk') html += `<div class="row"><span class="ico">♻️</span><span class="grow"><b>Pfand abgeben</b><small>${S.inv.leer || 0} Flaschen × 1 €</small></span><button data-pfand="1" ${S.inv.leer ? '' : 'disabled'}>Abgeben</button></div>`;
-  html += list.map(i => row(i, `${ITEMS[i].n} (hast ${S.inv[i] || 0})`, `${ITEMS[i].p} €`, `data-buy-${kind}`, S.money < ITEMS[i].p)).join('');
-  openMenu(kind === 'kiosk' ? '🏪 Kiosk „Zum Pfandkönig“' : '🕶️ Kalles Kofferraum', html);
+  html += `<div class="row"><span class="ico">♻️</span><span class="grow"><b>Pfand abgeben</b><small>${S.inv.leer || 0} Flaschen × 1 €</small></span><button data-pfand="1" ${S.inv.leer ? '' : 'disabled'}>Abgeben</button></div>`;
+  html += SHOP.map(i => row(i, `${ITEMS[i].n} (hast ${S.inv[i] || 0})`, `${ITEMS[i].p} €`, 'data-buy', S.money < ITEMS[i].p)).join('');
+  openMenu('🏪 Kiosk „Zum Pfandkönig“', html);
+}
+let dealing = null;
+function openDealer(spot) {
+  dealing = spot;
+  openMenu(`🕶️ ${spot.name}`, `<p>Dein Geld: <b>${S.money} €</b></p>` + spot.offer.map(i =>
+    row(i, `${ITEMS[i].n} (hast ${S.inv[i] || 0})`, `${priceOf(spot, i)} €`, 'data-deal', S.money < priceOf(spot, i))).join('') + '<p>Jeder Dealer hat anderes Zeug und andere Preise.</p>');
 }
 function openGrill() {
   grill = { pos: 0, dir: 1, flips: 0, score: 0 };
@@ -574,14 +596,16 @@ $('menu').addEventListener('click', e => {
   if (b.id === 'mute') { b.textContent = toggleMute() ? 'Ton an' : 'Ton aus'; return; }
   if (b.id === 'reset') { if (b.dataset.sure) { S = fresh(); used.clear(); player.position.set(S.x, 0, S.z); moped.position.set(52, 0, -9); plot.rebuild(S.build, PAINTS[S.paint]); save(); closeMenu(); } else { b.dataset.sure = 1; b.textContent = 'Wirklich? Nochmal tippen'; } return; }
   if (b.dataset.use) { closeMenu(); consume(b.dataset.use); return; }
-  if (b.dataset.pfand) { S.money += S.inv.leer; toast(`+${S.inv.leer} € Pfand`); S.inv.leer = 0; sfx.coin(); openShop('kiosk'); return; }
-  const k = b.dataset.buyKiosk, d = b.dataset.buyDealer, id = k || d;
-  if (id && S.money >= ITEMS[id].p) { S.money -= ITEMS[id].p; S.inv[id] = (S.inv[id] || 0) + 1; sfx.coin(); openShop(k ? 'kiosk' : 'dealer'); }
+  if (b.dataset.pfand) { S.money += S.inv.leer; toast(`+${S.inv.leer} € Pfand`); S.inv.leer = 0; sfx.coin(); openShop(); return; }
+  const buy = b.dataset.buy, deal = b.dataset.deal, id = buy || deal;
+  if (!id) return;
+  const price = deal ? priceOf(dealing, id) : ITEMS[id].p;
+  if (S.money >= price) { S.money -= price; S.inv[id] = (S.inv[id] || 0) + 1; sfx.coin(); if (deal) openDealer(dealing); else openShop(); }
 });
 function openHelp() {
   openMenu('⚙️ Hilfe', `<p><b>Handy:</b> links wischen zum Laufen (ganz außen = rennen), rechts wischen zum Umschauen.</p>
   <p><b>PC:</b> WASD laufen, Shift rennen, Maus ziehen zum Umschauen, E benutzen, F schlagen, Leertaste springen, I Tasche, M Karte, B Bauen (R drehen).</p><p><b>Grundstück:</b> Sammle Holz, Stein und Schrott oder kauf sie im Baumarkt und tippe auf 🔨. Deine Karte öffnest du mit einem Tipp auf die kleine Karte.</p>
-  <p>Kalle steht gegenüber von deinem Grundstück. Pfandflaschen bringen Geld. Im Bett wird gespeichert (sonst alle paar Sekunden).</p>
+  <p>Dealer (🕶️ auf der Karte) stehen an vielen Ecken. Halte deinen 🍺-Pegel oben, sonst verlierst du Leben. Pfandflaschen bringen Geld. Im Bett wird gespeichert (sonst alle paar Sekunden).</p>
   <p><button id="mute">Ton aus</button> <button id="reset">Neu anfangen</button></p>`);
 }
 
@@ -687,7 +711,7 @@ function update(dt) {
     let d = Math.atan2(Math.sin(yaw - P.yaw), Math.cos(yaw - P.yaw));
     P.yaw += d * Math.min(1, dt * (P.ride ? 3.5 : 14));
     let sp = P.ride ? 15 : run ? 7.5 : 4;
-    if (fx.brause > 0) sp *= 1.6; else if (fx.pille > 0) sp *= 1.3; else if (fx.tuete > 0) sp *= 0.7;
+    if (fx.brause > 0) sp *= 1.7; else if (fx.koks > 0) sp *= 1.35; else if (fx.tuete > 0) sp *= 0.8; else if (fx.schmerz > 0) sp *= 0.85;
     if (S.food <= 0 || S.drink <= 0) sp *= 0.6;
     if (world.inWater(p.x, p.z)) sp *= 0.45;
     sp *= Math.min(1, len);
@@ -714,6 +738,7 @@ function update(dt) {
   }
   player.rotation.y = P.yaw;
   P.drunk = S.high > 55; P.ride && (P.sit = false);
+  player.scale.setScalar(fx.ana > 0 ? 1.15 : 1);
   animate(player, P, dt);
 
   propTimer -= dt; if (propTimer <= 0 && prop.children.length) prop.clear();
@@ -723,15 +748,19 @@ function update(dt) {
     const q = player.userData.prop.getWorldPosition(new THREE.Vector3()); puff(q.x, q.y + 0.05, q.z, '#dddddd', 0.07, 0.5, 1.2);
   }
   life.update(dt, p, a => { if (Math.random() < 0.7) { sfx.bark(); puff(a.obj.position.x, 1.2, a.obj.position.z, '#ffffff', 0.2, 0.6, 0.4); } });
-  for (const k in fx) if (fx[k] > 0) { fx[k] -= dt; if (fx[k] <= 0 && k === 'brause') { add('fun', -30); add('food', -20); toast('Absturz. Alles ist doof.'); sfx.bad(); } }
+  for (const k in fx) if (fx[k] > 0) { fx[k] -= dt; if (fx[k] <= 0) wearOff(k); }
 
-  S.food = clamp(S.food - dt * 0.22, 0, 100);
-  S.drink = clamp(S.drink - dt * 0.3, 0, 100);
+  S.food = clamp(S.food - dt * 0.22 * (fx.koks > 0 ? 0 : fx.tuete > 0 ? 2.2 : 1), 0, 100);
+  const before = S.drink;
+  S.drink = clamp(S.drink - dt * 0.28 * (fx.pille > 0 ? 1.7 : 1), 0, 100);
+  if (before >= 25 && S.drink < 25) { toast('🍺 Dein Pegel sinkt! Du brauchst bald ein Bier.'); sfx.bad(); }
+  if (before > 0 && S.drink <= 0) { toast('🍺 Pegel leer! Du verlierst Leben.'); sfx.bad(); }
+  if (fx.tuete > 0) add('hp', dt * 2.5);
   S.fun = clamp(S.fun - dt * 0.18, 0, 100);
   S.high = clamp(S.high - dt * 0.7, 0, 100);
   if (sitting) { add('hp', dt * 4); add('fun', dt * 1.5); }
   else if (S.food > 40 && S.drink > 40) add('hp', dt * 0.4);
-  if (S.food <= 0 || S.drink <= 0) { S.hp -= dt * 0.8; if (S.hp <= 0) blackout('Umgekippt. Iss und trink mal was!', true); }
+  if (S.food <= 0 || S.drink <= 0) { S.hp -= dt * 0.8; if (S.hp <= 0) blackout('Umgekippt. Iss was und halt deinen Pegel!', true); }
   wanted = Math.max(0, wanted - dt * 0.08);
 
   updateBuild();
@@ -786,13 +815,16 @@ function environment(dt) {
   if (shake > 0 || fx.brause > 0) { const a = shake * 0.5 + (fx.brause > 0 ? 0.05 : 0); camera.position.x += rnd(-a, a); camera.position.y += rnd(-a, a); }
   camera.lookAt(p.x, building ? -1.6 : 1.9, p.z); // beim Bauen rutscht das Bild über die Leiste
   const drunk = clamp((S.high - 20) / 80, 0, 1);
-  camera.rotation.z += Math.sin(clock * 1.4) * drunk * 0.14 + (fx.pilz > 0 ? Math.sin(clock * 0.8) * 0.08 : 0);
-  const fov = 60 + (fx.pille > 0 ? Math.sin(clock * 7) * 6 : 0) + (fx.brause > 0 ? 14 : 0) + Math.sin(clock * 2) * drunk * 6;
+  camera.rotation.z += Math.sin(clock * 1.4) * drunk * 0.14 + (fx.pilz > 0 ? Math.sin(clock * 0.8) * 0.08 : 0) + (fx.pappe > 0 ? Math.sin(clock * 0.6) * 0.16 : 0);
+  const fov = 60 + (fx.pille > 0 ? Math.sin(clock * 7) * 6 : 0) + (fx.brause > 0 ? 14 : 0) + (fx.koks > 0 ? 6 : 0) + (fx.pappe > 0 ? Math.sin(clock * 1.3) * 16 : 0) + Math.sin(clock * 2) * drunk * 6;
   if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
   const filters = [];
   if (fx.pille > 0) filters.push(`hue-rotate(${Math.round(clock * 140 % 360)}deg)`, 'saturate(1.9)');
   if (fx.pilz > 0) filters.push(`hue-rotate(${Math.round(Math.sin(clock) * 70)}deg)`, 'saturate(2.4)');
   if (fx.tuete > 0) filters.push('sepia(0.35)', 'saturate(1.5)');
+  if (fx.koks > 0) filters.push('contrast(1.3)', 'brightness(1.08)');
+  if (fx.pappe > 0) filters.push(`hue-rotate(${Math.round(clock * 60 % 360)}deg)`, `saturate(${(2.2 + Math.sin(clock * 3)).toFixed(2)})`, 'contrast(1.15)');
+  if (fx.schmerz > 0) filters.push('grayscale(0.45)');
   if (drunk > 0.15) filters.push(`blur(${(drunk * (1 + Math.sin(clock * 1.7)) * 1.2).toFixed(2)}px)`);
   const f = filters.join(' ') || 'none';
   if (canvas.style.filter !== f) canvas.style.filter = f;
@@ -804,9 +836,11 @@ function hud(dt) {
     const b = bubbles[i]; b.t -= dt;
     if (b.t <= 0 || !b.obj.parent) { b.el.remove(); bubbles.splice(i, 1); }
   }
+  $('bubbles').hidden = menuOpen;
   hudT -= dt; if (hudT > 0) return; hudT = 0.1;
   for (const k of ['hp', 'food', 'drink', 'fun', 'high']) $('m_' + k).style.width = S[k] + '%';
   $('money').textContent = S.money + ' €';
+  $('fx').textContent = Object.keys(fx).filter(k => fx[k] > 0).map(k => `${DRUGS[k].i}${Math.ceil(fx[k])}s`).join(' ');
   $('res').textContent = Object.entries(RES).map(([k, r]) => r.i + S.res[k]).join(' ');
   $('bBuild').hidden = !(running && !building && !menuOpen && !P.ride && onPlot());
   const q = QUESTS[S.quest];
@@ -840,5 +874,5 @@ function persist() { if (running && !P.ko) { S.x = player.position.x; S.z = play
 setInterval(persist, 5000);
 addEventListener('pagehide', persist);
 window.claude?.hot?.snapshot(() => ({ running, S: { ...S, x: player.position.x, z: player.position.z } }));
-if (location.hostname === 'localhost') window.__game = { setDay: v => { day = v; }, life, setCam: (y, pi, d) => { if (y === null) { camPitch = 0.42; camDist = 8.5; } else { camYaw = y; camPitch = pi; camDist = d; } }, jump, plot, bigMap, openMap, startBuild, place, stopBuild, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, P, fx, player, npcs, world, act, punch, consume, openInv, openShop, openGrill, closeMenu, chunkKind };
+if (location.hostname === 'localhost') window.__game = { openDealer, dealerAt, getWanted: () => wanted, setDay: v => { day = v; }, life, setCam: (y, pi, d) => { if (y === null) { camPitch = 0.42; camDist = 8.5; } else { camYaw = y; camPitch = pi; camDist = d; } }, jump, plot, bigMap, openMap, startBuild, place, stopBuild, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, P, fx, player, npcs, world, act, punch, consume, openInv, openShop, openGrill, closeMenu, chunkKind };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});

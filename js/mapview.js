@@ -1,5 +1,6 @@
 // Große Karte: die Welt ist berechenbar, also kann man auch Unbesuchtes zeigen
 import { CHUNK, ROAD, chunkKind, PLOT } from './world.js';
+import { dealerAt } from './drugs.js';
 
 export const KINDS = {
   plot: { c: '#c8e86a', i: '🏠', n: 'Dein Grundstück' },
@@ -58,7 +59,8 @@ export class BigMap {
       // weit herausgezoomt nur noch die wichtigen Orte
       if (k.i && (z > 0.55 || ['plot', 'police', 'baumarkt', 'home', 'market'].includes(kind))) icons.push([k.i, cx * CHUNK + 36, cz * CHUNK + 36, kind === 'plot' ? 30 : 22]);
     }
-    icons.push(['🕶️', info.dealer.x, info.dealer.z, 20], ['🛵', info.moped.x, info.moped.z, 22]);
+    for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) { const d = dealerAt(cx, cz); if (d && z > 0.4) icons.push(['🕶️', d.x, d.z, 20]); }
+    icons.push(['🛵', info.moped.x, info.moped.z, 22]);
     g.textAlign = 'center'; g.textBaseline = 'middle';
     for (const [i, x, v, size] of icons) {
       const X = sx(x), Y = sy(v);
