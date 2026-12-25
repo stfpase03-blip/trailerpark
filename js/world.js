@@ -4,9 +4,15 @@ import { Builder, seeded, MAT } from './util.js';
 export const CHUNK = 64;
 export const ROAD = 9;
 const VIEW = 3;
+// Baufeld auf dem eigenen Grundstück (Kachel 0/-1)
+export const PLOT = { x: 14, z: -50, cell: 2.5, n: 18 };
+const mod = (a, n) => ((a % n) + n) % n;
 
 export function chunkKind(cx, cz) {
   if (cx === 0 && cz === 0) return 'home';
+  if (cx === 0 && cz === -1) return 'plot';
+  if ((cx === -1 && cz === 0) || (mod(cx, 6) === 2 && mod(cz, 6) === 4)) return 'baumarkt';
+  if ((cx === 1 && cz === 0) || (mod(cx, 7) === 4 && mod(cz, 7) === 3)) return 'police';
   const r = seeded(cx * 3 + 11, cz * 3 - 7)();
   if (r < 0.55) return 'park';
   if (r < 0.66) return 'junk';
@@ -19,7 +25,7 @@ export function chunkKind(cx, cz) {
 const PAINT = ['#e9e4d4', '#9fd0c7', '#f0c26b', '#d98a8a', '#a9bbe0', '#c9d98f', '#e8a15c', '#b9a6c9'];
 const JUNK = ['#8a5a3c', '#5d6b73', '#b34a3a', '#3f6f8f', '#c2a33a', '#77804f', '#dcdcd4'];
 
-class Chunk {
+export class Chunk {
   constructor(cx, cz) {
     this.cx = cx; this.cz = cz; this.kind = chunkKind(cx, cz);
     this.boxes = []; this.circles = []; this.things = []; this.map = [];
@@ -28,19 +34,23 @@ class Chunk {
     const r = this.r = seeded(cx, cz);
     const X = this.X = cx * CHUNK, Z = this.Z = cz * CHUNK;
 
-    const ground = { park: '#8fbf55', junk: '#b09468', forest: '#5f9a45', lake: '#8fc25a', party: '#a9a35e', market: '#a7a9a0', home: '#93c058' }[this.kind];
+    const ground = { park: '#8fbf55', junk: '#b09468', forest: '#5f9a45', lake: '#8fc25a', party: '#a9a35e', market: '#a7a9a0', home: '#93c058', plot: '#9cc75c', police: '#a7a9a0', baumarkt: '#b4aea2' }[this.kind];
     this.rect(ROAD, ROAD, CHUNK - ROAD, CHUNK - ROAD, 0, ground);
     this.rect(0, 0, CHUNK, ROAD, 0, '#6d6a68');
     this.rect(0, ROAD, ROAD, CHUNK - ROAD, 0, '#6d6a68');
     for (let i = 14; i < CHUNK; i += 8) { this.rect(i, 4.3, 3.5, 0.3, 0.02, '#e8d96a'); this.rect(4.3, i, 0.3, 3.5, 0.02, '#e8d96a'); }
     // Dreck, Pfützen, Müll
-    for (let i = 0; i < 26; i++) {
+    const clean = this.kind === 'plot';
+    for (let i = 0; i < (clean ? 0 : 26); i++) {
       const s = r.range(1, 4.5);
       this.rect(r.range(1, CHUNK - 6), r.range(1, CHUNK - 6), s, s * r.range(0.4, 1.2), 0.012 + i * 0.0004, r.pick(['#8d7048', '#7a6240', '#9c8456', '#6f8f40']));
     }
-    for (let i = 0; i < 90; i++) this.litter(X + r.range(1, CHUNK - 1), Z + r.range(1, CHUNK - 1));
+    for (let i = 0; i < (clean ? 0 : 90); i++) this.litter(X + r.range(1, CHUNK - 1), Z + r.range(1, CHUNK - 1));
 
     if (this.kind === 'home') this.home();
+    else if (this.kind === 'plot') this.plot();
+    else if (this.kind === 'police') this.police();
+    else if (this.kind === 'baumarkt') this.baumarkt();
     else if (this.kind === 'lake') this.lake();
     else if (this.kind === 'forest') this.forest();
     else {
@@ -54,7 +64,9 @@ class Chunk {
         q++;
       }
     }
-    // Laterne und Wäsche am Straßenrand
+    // Findlinge zum Steine klopfen
+    if (this.kind !== 'plot' && this.kind !== 'lake') for (let i = r() * 3 | 0; i >= 0; i--) this.rock(X + r.range(11, 15), Z + r.range(12, 60));
+    // Laterne am Straßenrand
     this.cyl(X + ROAD + 0.6, Z + ROAD + 0.6, 0.22, 5, '#565b60', true);
     b.add('ball', X + ROAD + 0.6, 5.1, Z + ROAD + 0.6, 0.6, 0.4, 0.6, '#fff0a0');
 
@@ -119,6 +131,7 @@ class Chunk {
     for (const sx of [-1.4, 1.4]) for (const sz of [-1, 1]) if (this.r() > 0.25) b.add('torus', x + sx, 0.42, z + sz, 1.1, 1.1, 1.5, '#202226');
     b.add('box', x + 1.5, 1.17, z + 0.3, 1, 0.05, 0.8, '#7c4b2c');
     this.map.push([x - 2.1, z - 1, 4.2, 2, color]);
+    if (color !== '#f4f4f4') this.thing('scrap', x, z, 2.9);
   }
   sofa(x, z, face = 1) {
     const b = this.b, c = this.r.pick(['#8c5a45', '#5f6f4a', '#7a4f7a', '#a86a32']);
@@ -148,6 +161,7 @@ class Chunk {
     const c = this.r.pick(['#4f9a3c', '#62ad45', '#3f8a3f']);
     this.b.add('ball', x, 3.4 * s, z, 3 * s, 2.3 * s, 3 * s, c).add('ball', x + 0.9 * s, 2.9 * s, z + 0.4 * s, 1.9 * s, 1.5 * s, 1.9 * s, c).add('ball', x - 0.7 * s, 4.2 * s, z, 1.8 * s, 1.5 * s, 1.8 * s, c);
     this.map.push([x - 1, z - 1, 2, 2, '#3f8a3f']);
+    this.thing('tree', x, z, 1.9);
   }
   line(x, z) {
     for (const s of [-2.6, 2.6]) this.cyl(x + s, z, 0.14, 2.3, '#8a8a8a', true);
@@ -161,6 +175,46 @@ class Chunk {
     this.b.add('cyl', x, 0.45, z, 0.05, 0.9, 0.05, '#e87aa0').add('ball', x, 1.0, z, 0.65, 0.4, 0.35, '#ff85b0').add('cyl', x + 0.3, 1.3, z, 0.08, 0.55, 0.08, '#ff85b0', 0, 0, -0.3).add('ball', x + 0.4, 1.6, z, 0.24, 0.2, 0.18, '#ff85b0');
   }
   bottle(x, z) { this.thing('bottle', x, z, 1.3); }
+  rock(x, z) {
+    this.b.add('rock', x, 0.55, z, 1.9, 1.5, 1.7, '#9a958a', 0.3, x).add('rock', x + 0.8, 0.25, z + 0.5, 0.9, 0.7, 0.9, '#858075', 0, z);
+    this.circles.push([x, z, 0.8]);
+    this.thing('rock', x, z, 2.2);
+  }
+  plot() {
+    const X = this.X, Z = this.Z, x0 = PLOT.x, z0 = PLOT.z, len = PLOT.n * PLOT.cell;
+    // Grenzpfosten und Briefkasten
+    for (let i = 0; i <= len; i += 5) for (const [x, z] of [[x0 + i, z0], [x0 + i, z0 + len], [x0, z0 + i], [x0 + len, z0 + i]]) {
+      this.b.add('box', x, 0.45, z, 0.18, 0.9, 0.18, '#f4f1e6').add('box', x, 0.95, z, 0.24, 0.14, 0.24, '#ffd21f');
+    }
+    this.cyl(x0 + 2, z0 + len + 1.5, 0.15, 1.1, '#666666', true);
+    this.b.add('box', x0 + 2, 1.3, z0 + len + 1.5, 0.8, 0.45, 0.5, '#d8342c').add('box', x0 + 2.45, 1.5, z0 + len + 1.5, 0.05, 0.4, 0.2, '#ffd21f');
+    for (let i = 0; i < 5; i++) this.tree(X + 11.5, Z + 14 + i * 11, 1);
+  }
+  police() {
+    const x = this.X + 36, z = this.Z + 28, b = this.b;
+    this.solid(x, z, 16, 4.2, 8, '#e4e8ee');
+    b.add('box', x, 4.4, z, 17, 0.4, 9, '#2c4a8f').add('box', x, 3.3, z + 4.03, 16.05, 0.7, 0.05, '#2c4a8f')
+      .add('box', x, 1.3, z + 4.05, 2.2, 2.6, 0.08, '#30343a');
+    for (const dx of [-5.5, -3, 3, 5.5]) b.add('box', x + dx, 1.9, z + 4.05, 1.6, 1.2, 0.08, '#4a7fa8');
+    // Blaulicht und Schild mit Stern
+    b.add('box', x - 0.8, 4.85, z + 3, 1.4, 0.5, 0.8, '#1f6bff').add('box', x + 0.8, 4.85, z + 3, 1.4, 0.5, 0.8, '#ff2a2a')
+      .add('cyl', x, 5.6, z, 2.2, 0.2, 2.2, '#2c4a8f', Math.PI / 2).add('cone', x, 5.75, z + 0.15, 1.2, 1.2, 0.2, '#ffd21f').add('cone', x, 5.45, z + 0.15, 1.2, 1.2, 0.2, '#ffd21f', Math.PI);
+    for (const dx of [-9, 7]) { this.car(x + dx, z + 12, '#f4f4f4'); b.add('box', x + dx, 1.3, z + 13.02, 4.2, 0.3, 0.04, '#2c4a8f').add('box', x + dx - 0.3, 2.0, z + 12, 0.9, 0.22, 0.5, '#1f6bff'); }
+    this.thing('police', x, z + 5.2, 2.4);
+    this.map.push([x - 8, z - 4, 16, 8, '#2c4a8f']);
+  }
+  baumarkt() {
+    const x = this.X + 36, z = this.Z + 24, b = this.b, r = this.r;
+    this.solid(x, z, 22, 5, 10, '#f08a2a');
+    b.add('box', x, 5.2, z, 23, 0.4, 11, '#5a5f66').add('box', x, 1.6, z + 5.04, 5, 3.2, 0.08, '#30343a')
+      .add('box', x, 4.3, z + 5.06, 10, 1.0, 0.1, '#ffffff').add('box', x - 1, 6.3, z, 0.4, 2.2, 0.4, '#86623c').add('box', x - 1, 7.4, z, 2.2, 0.8, 0.9, '#8d9499');
+    for (let s = 0; s < 3; s++) for (let y = 0; y < 4; y++) for (let k = 0; k < 4; k++) b.add('box', x - 9 + s * 3.2, 0.2 + y * 0.32, z + 9 + k * 0.42, 2.8, 0.28, 0.38, (k + y) % 2 ? '#c79a5e' : '#b98a50');
+    this.boxes.push([x - 10.6, z + 8.6, x - 1.2, z + 10.8]);
+    for (let i = 0; i < 40; i++) b.add('box', x + 5 + (i % 5) * 0.75, 0.2 + Math.floor(i / 10) * 0.36, z + 9 + (Math.floor(i / 5) % 2) * 0.6, 0.66, 0.32, 0.5, r.pick(['#a8543a', '#9a958a']));
+    this.boxes.push([x + 4.6, z + 8.6, x + 8.4, z + 10]);
+    this.thing('store', x, z + 6.4, 2.6);
+    this.map.push([x - 11, z - 5, 22, 10, '#f08a2a']);
+  }
   lot(x, z) {
     const r = this.r, face = r() < 0.5 ? 1 : -1;
     this.trailer(x + r.range(-2, 2), z - face * 6, r.pick(PAINT), face, r.range(8, 12));
@@ -191,6 +245,7 @@ class Chunk {
       this.b.add(r.pick(['box', 'rock', 'cyl', 'torus']), px, r.range(0.2, 1.6), pz, r.range(0.4, 1.4), r.range(0.3, 1.1), r.range(0.4, 1.4), r.pick(JUNK), r() * 3, r() * 3, r() * 3);
     }
     this.circles.push([x + 7, z, 3.4]);
+    this.thing('scrap', x + 7, z, 4.8);
     this.bin(x - 11, z - 3); this.bin(x - 11, z - 1);
     for (let i = 0; i < 6; i++) this.bottle(x + r.range(-11, 2), z + r.range(-11, 11));
     if (r() < 0.5) this.fire(x - 7, z + 4);
@@ -228,7 +283,6 @@ class Chunk {
   home() {
     const X = this.X, Z = this.Z;
     this.trailer(X + 22, Z + 18, '#8fc7d9', 1, 11);
-    this.thing('bed', X + 20.3, Z + 20.9, 1.7);
     this.sofa(X + 15, Z + 26, 1); this.grill(X + 27, Z + 25); this.flamingo(X + 17, Z + 22); this.gnome(X + 27, Z + 21);
     this.bin(X + 30, Z + 17); this.line(X + 20, Z + 46); this.toilet(X + 13, Z + 16);
     this.kiosk(X + 49, Z + 22);
@@ -267,7 +321,10 @@ class Chunk {
 }
 
 export class World {
-  constructor(scene) { this.scene = scene; this.chunks = new Map(); this.queue = []; this.last = ''; }
+  constructor(scene) {
+    this.scene = scene; this.chunks = new Map(); this.queue = []; this.last = '';
+    this.extra = { boxes: [], circles: [], things: [] }; // selbst Gebautes
+  }
   update(x, z, all) {
     const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK), key = cx + ',' + cz;
     if (key !== this.last) {
@@ -287,6 +344,7 @@ export class World {
     }
   }
   *near(x, z) {
+    yield this.extra;
     const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
       const c = this.chunks.get((cx + dx) + ',' + (cz + dz)); if (c) yield c;

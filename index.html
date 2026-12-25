@@ -28,6 +28,8 @@ body.playing .ui{display:block}
 .bar span{width:18px;text-align:center}
 .bar div{flex:1;height:8px;background:#ffffff33;border-radius:5px;overflow:hidden}
 .bar i{display:block;height:100%}
+#res{font-size:12px;font-weight:800;white-space:nowrap}
+#map.ui{pointer-events:auto;cursor:pointer}
 #money{font-size:18px;font-weight:900;color:#ffd21f}
 #map{top:calc(8px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right));width:118px;height:118px;border-radius:50%;border:3px solid #fff;box-shadow:0 3px 10px #0006;pointer-events:none}
 #quest{top:calc(136px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right));max-width:180px;background:#1c2230cc;border-radius:10px;padding:5px 9px;font-size:12px;text-align:right;pointer-events:none}
@@ -36,12 +38,31 @@ body.playing .ui{display:block}
 #bInv{right:calc(15px + env(safe-area-inset-right));bottom:calc(124px + env(safe-area-inset-bottom))}
 #bJump{right:calc(112px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom));background:#4db8ff}
 #bHelp{right:calc(136px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top));width:42px;height:42px;font-size:19px;background:#fffc}
-#bAct{left:50%;transform:translateX(-50%);bottom:calc(200px + env(safe-area-inset-bottom));white-space:nowrap;font-size:16px;box-shadow:0 4px 0 #0005}
+#bAct{right:calc(113px + env(safe-area-inset-right));bottom:calc(102px + env(safe-area-inset-bottom));width:62px;height:62px;border-radius:50%;padding:0;box-shadow:0 4px 0 #0005;line-height:1}
+#bAct b{display:block;font-size:25px}#bAct small{display:block;font-size:9px;font-weight:800;margin-top:2px}
+#bBuild{right:calc(18px + env(safe-area-inset-right));bottom:calc(196px + env(safe-area-inset-bottom));background:#7ddc5a}
+#buildbar{display:none;position:fixed;left:0;right:0;bottom:0;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:#1c2230e6;border-radius:18px 18px 0 0}
+body.building #buildbar{display:block}
+body.building #bPunch,body.building #bJump,body.building #bInv,body.building #quest{display:none}
+#palette{display:flex;gap:6px;overflow-x:auto;touch-action:pan-x;padding-bottom:6px}
+#palette button{flex:0 0 72px;display:flex;flex-direction:column;align-items:center;font-size:11px;padding:5px 2px;background:#e9e6da;border:3px solid transparent}
+#palette span{font-size:24px}#palette small{font-size:11px;font-weight:700}
+#palette button.on,#tools button.on{background:#ffd21f;border-color:#fff}
+#tools{display:flex;gap:6px;margin-bottom:6px}
+#tools button{flex:1;padding:9px 2px;font-size:13px;background:#e9e6da;border:3px solid transparent}
+#buildbar .big{padding:12px;background:#7ddc5a}
+#bigmap{position:fixed;inset:0;z-index:2}
+#bigcanvas{width:100%;height:100%;display:block;touch-action:none}
+#mapbtns{position:fixed;top:calc(10px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));display:flex;flex-direction:column;gap:8px}
+#mapbtns button{width:46px;height:46px;padding:0;font-size:22px}
+#legend{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));background:#1c2230e6;border-radius:14px;padding:8px;display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center;font-size:12px;font-weight:700;pointer-events:none}
 #stick{position:fixed;display:none;width:110px;height:110px;margin:-55px;border-radius:50%;background:#ffffff33;border:2px solid #ffffffaa;pointer-events:none}
 #knob{position:absolute;left:30px;top:30px;width:46px;height:46px;border-radius:50%;background:#fffd}
-#toasts{position:fixed;left:50%;transform:translateX(-50%);top:calc(178px + env(safe-area-inset-top));width:min(92vw,420px);text-align:center;pointer-events:none;z-index:3}
-#toasts div{display:inline-block;background:#1c2230e6;border-radius:12px;padding:7px 12px;margin-top:5px;font-size:14px;font-weight:700}
-.bubble{position:fixed;transform:translate(-50%,-100%);background:#fff;color:#222;border-radius:12px;padding:5px 10px;font-size:13px;font-weight:700;max-width:200px;width:max-content;text-align:center;pointer-events:none}
+#feed{position:fixed;left:8px;right:8px;top:calc(186px + env(safe-area-inset-top));display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none;z-index:3;text-align:center}
+#toasts,#bubbles{display:flex;flex-direction:column;align-items:center;gap:4px}
+#toasts div{background:#1c2230d9;border-radius:10px;padding:4px 10px;font-size:12px;font-weight:700}
+.bubble{background:#fffffff0;color:#222;border-radius:10px;padding:4px 10px;font-size:12px;font-weight:700}
+.bubble b{color:#b0461c}
 #flash{position:fixed;inset:0;opacity:0;pointer-events:none}
 #black{position:fixed;inset:0;background:#000;display:flex;align-items:center;justify-content:center;text-align:center;padding:30px;font-size:22px;font-weight:800;opacity:0;pointer-events:none;transition:opacity .6s;z-index:4}
 #black.on{opacity:1;pointer-events:auto}
@@ -63,10 +84,10 @@ h1{font-size:clamp(40px,12vw,78px);line-height:.95;color:#ffd21f;-webkit-text-st
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="bubbles"></div>
 <div id="flash"></div>
 <div id="stats" class="ui">
   <div id="money"></div>
+  <div id="res"></div>
   <div class="bar" title="Gesundheit"><span>❤️</span><div><i id="m_hp" style="background:#ff4d5e"></i></div></div>
   <div class="bar" title="Hunger"><span>🍗</span><div><i id="m_food" style="background:#f2a33a"></i></div></div>
   <div class="bar" title="Durst"><span>💧</span><div><i id="m_drink" style="background:#4db8ff"></i></div></div>
@@ -80,8 +101,19 @@ h1{font-size:clamp(40px,12vw,78px);line-height:.95;color:#ffd21f;-webkit-text-st
 <button id="bJump" class="ui round" aria-label="Springen">⬆️</button>
 <button id="bHelp" class="ui round" aria-label="Hilfe">⚙️</button>
 <button id="bAct" class="ui" hidden></button>
+<button id="bBuild" class="ui round" aria-label="Bauen" hidden>🔨</button>
+<div id="buildbar">
+  <div id="palette"></div>
+  <div id="tools"><button id="bRot">↻ Drehen</button><button id="bDel">⛏️ Abriss</button><button id="bPaint">🎨 5 €</button><button id="bDone">✖ Fertig</button></div>
+  <button id="bPlace" class="big">✅ Hinstellen</button>
+</div>
+<div id="bigmap" hidden>
+  <canvas id="bigcanvas"></canvas>
+  <div id="legend"></div>
+  <div id="mapbtns"><button id="mClose">✕</button><button id="mIn">＋</button><button id="mOut">－</button><button id="mMe">🎯</button></div>
+</div>
 <div id="stick"><div id="knob"></div></div>
-<div id="toasts"></div>
+<div id="feed"><div id="bubbles"></div><div id="toasts"></div></div>
 <div id="menu" hidden><div id="panel"><div id="head"><h3 id="menuTitle"></h3><button id="close">✕</button></div><div id="menuBody"></div></div></div>
 <div id="black"></div>
 <div id="title">

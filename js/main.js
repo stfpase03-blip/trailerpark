@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { World, CHUNK, chunkKind } from './world.js';
+import { World, CHUNK, chunkKind, PLOT } from './world.js';
+import { Plot, PIECES, PAINTS, RES, START_BUILD, keys as cellKeys, inside } from './build.js';
+import { BigMap, KINDS } from './mapview.js';
 import { makeCharacter, animate, randomLook, disposeCharacter, NAMES } from './chars.js';
 import { Builder, MAT, rnd, pick, clamp } from './util.js';
 import { sfx, initAudio, toggleMute } from './audio.js';
@@ -54,7 +56,8 @@ const ITEMS = {
 const SHOP = ['bier', 'korn', 'kippe', 'roh', 'chips', 'cola'];
 const DEAL = ['tuete', 'pille', 'brause', 'pilz'];
 const fresh = () => ({
-  hp: 100, food: 80, drink: 80, fun: 50, high: 0, money: 20, x: 22, z: 30,
+  hp: 100, food: 80, drink: 80, fun: 50, high: 0, money: 20, x: 36, z: -14,
+  res: { holz: 12, stein: 4, schrott: 4 }, build: START_BUILD.map(p => ({ ...p })), paint: 0,
   inv: { kippe: 5, bier: 3, roh: 2, tuete: 1 },
   stats: { bottles: 0, ko: 0, grill: 0, drugs: 0, dist: 0 }, quest: 0,
 });
@@ -63,7 +66,7 @@ const SAVE = 'dosenbier-paradies-v1';
 function load(d) {
   try {
     d = d || JSON.parse(localStorage.getItem(SAVE));
-    if (d && d.inv) S = { ...fresh(), ...d, stats: { ...fresh().stats, ...d.stats } };
+    if (d && d.inv) S = { ...fresh(), ...d, stats: { ...fresh().stats, ...d.stats }, res: { ...fresh().res, ...d.res } };
   } catch { /* ohne Spielstand starten */ }
 }
 const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(S)); } catch { /* Speicher gesperrt */ } };
@@ -80,6 +83,7 @@ const QUESTS = [
 
 // ---------- Spieler ----------
 const world = new World(scene);
+const plot = new Plot(scene, world);
 const player = makeCharacter({ skin: '#e0a57a', shirt: '#f2f0e6', pants: '#3d5a80', hair: '#5a3618', shoe: '#2e8b6d', style: 'mullet', build: 'belly', stain: true, tank: true, shorts: true, beard: true, shades: false });
 scene.add(player);
 const P = { phase: 0, speed: 0, punch: 0, use: 0, ko: false, sit: false, hand: false, yaw: 0, cool: 0, ride: false };
@@ -94,6 +98,7 @@ function holdProp(kind, dur) {
   else if (kind === 'cola') b.add('cyl', 0, -0.74, 0.1, 0.2, 0.34, 0.2, '#c4392f');
   else if (kind === 'wurst') b.add('cyl', 0, -0.72, 0.14, 0.11, 0.4, 0.11, '#9c4a28', 0, 0, 1.3);
   else if (kind === 'kippe' || kind === 'tuete') b.add('cyl', 0, -0.7, 0.16, 0.06, 0.34, 0.06, '#f4f1e6', 1.3).add('ball', 0, -0.66, 0.33, 0.09, 0.09, 0.09, '#ff7a1f');
+  else if (kind === 'axt') b.add('cyl', 0, -0.62, 0.1, 0.09, 0.8, 0.09, '#8a5a32').add('box', 0, -0.3, 0.2, 0.08, 0.22, 0.3, '#aab2b8');
   else b.add('ball', 0, -0.72, 0.12, 0.14, 0.14, 0.14, '#ff5fd0');
   prop.add(b.mesh()); propTimer = dur;
 }
@@ -118,16 +123,18 @@ function puff(x, y, z, color, size = 0.3, vy = 1, life = 1.4) {
 
 // ---------- Sprechblasen und Meldungen ----------
 const bubbles = [];
-function say(obj, text, dur = 2.6) {
+function say(obj, text, dur = 3.2) {
+  if (obj.position.distanceTo(player.position) > 18) return;
   const old = bubbles.find(b => b.obj === obj);
   if (old) { old.el.remove(); bubbles.splice(bubbles.indexOf(old), 1); }
-  if (bubbles.length > 6) { bubbles.shift().el.remove(); }
-  const el = document.createElement('div'); el.className = 'bubble'; el.textContent = text;
-  $('bubbles').appendChild(el); bubbles.push({ el, obj, t: dur });
+  if (bubbles.length >= 2) bubbles.shift().el.remove();
+  const el = document.createElement('div'), who = document.createElement('b');
+  el.className = 'bubble'; who.textContent = (npcs.find(n => n.obj === obj)?.name || 'Jemand') + ': ';
+  el.append(who, text); $('bubbles').appendChild(el); bubbles.push({ el, obj, t: dur });
 }
 function toast(text) {
   const el = document.createElement('div'); el.textContent = text; $('toasts').appendChild(el);
-  while ($('toasts').children.length > 3) $('toasts').firstChild.remove();
+  while ($('toasts').children.length > 2) $('toasts').firstChild.remove();
   setTimeout(() => el.remove(), 3200);
 }
 
@@ -276,7 +283,7 @@ function hurt(dmg, from) {
   flash('#ff2a2a');
   if (S.hp <= 0) {
     if (from?.role === 'bulle') { wanted = 0; const f = Math.min(S.money, 15); S.money -= f; blackout(`Krause hat dich verknackt. ${f} € Strafe.`, true); }
-    else blackout('K.O.! Du wachst vor deinem Wohnwagen auf.', true);
+    else blackout('K.O.! Du wachst auf deinem Grundstück auf.', true);
   }
 }
 let flashT = 0;
@@ -286,7 +293,7 @@ function blackout(msg, home) {
   P.ko = true; P.ride = false; standUp(); closeMenu();
   $('black').textContent = msg; $('black').classList.add('on');
   setTimeout(() => {
-    if (home) player.position.set(22, 0, 30);
+    if (home) player.position.set(36, 0, -14);
     else {
       player.position.x += rnd(-90, 90); player.position.z += rnd(-90, 90);
       world.update(player.position.x, player.position.z, true);
@@ -327,9 +334,10 @@ let clock = 0, sitting = null;
 const dealer = spawnNPC(38, 34, 'dealer');
 function standUp() { if (sitting) { sitting = null; P.sit = false; } }
 const LABEL = {
-  bottle: '🍾 Flasche aufheben', grill: '🔥 Grillen', kiosk: '🏪 Kiosk', sofa: '🛋️ Hinfläzen', trash: '🗑️ Mülltonne durchwühlen',
-  toilet: '🚽 Dixi benutzen', bed: '🛏️ Pennen', shroom: '🍄 Pilz pflücken', fire: '🔥 Am Feuer wärmen', dealer: '🕶️ Mit Kalle reden',
-  moped: '🛵 Aufsteigen', off: '🛵 Absteigen', stand: '⬆️ Aufstehen', npc: '💬 Quatschen', revive: '',
+  bottle: ['🍾', 'Flasche'], grill: ['🔥', 'Grillen'], kiosk: ['🏪', 'Kiosk'], sofa: ['🛋️', 'Sitzen'], trash: ['🗑️', 'Wühlen'],
+  toilet: ['🚽', 'Dixi'], bed: ['🛏️', 'Pennen'], shroom: ['🍄', 'Pflücken'], fire: ['♨️', 'Wärmen'], dealer: ['🕶️', 'Kalle'],
+  moped: ['🛵', 'Fahren'], off: ['🛵', 'Absteigen'], stand: ['🧍', 'Aufstehen'], npc: ['💬', 'Quatschen'],
+  tree: ['🪓', 'Hacken'], rock: ['⛏️', 'Klopfen'], scrap: ['🔧', 'Schrott'], store: ['🧱', 'Baumarkt'], police: ['🚓', 'Wache'],
 };
 function target() {
   const p = player.position;
@@ -353,6 +361,11 @@ function act() {
   if (!running || menuOpen || P.ko) return;
   const t = target(); if (!t) return;
   switch (t.type) {
+    case 'tree': gather(t, 'holz', 'TreeChopping_Loop'); break;
+    case 'rock': gather(t, 'stein', 'TreeChopping_Loop'); break;
+    case 'scrap': gather(t, 'schrott', 'Interact'); break;
+    case 'store': openStore(); break;
+    case 'police': openPolice(); break;
     case 'bottle': P.action = 'PickUp_Table'; P.use = 0.9; used.set(t.id, clock + 180); t.mesh.visible = false; S.inv.leer = (S.inv.leer || 0) + 1; S.stats.bottles++; sfx.coin(); toast(`Pfandflasche! (${S.inv.leer} im Beutel)`); break;
     case 'shroom': used.set(t.id, clock + 120); S.inv.pilz = (S.inv.pilz || 0) + 1; sfx.coin(); toast('🍄 Komischer Pilz eingesteckt.'); break;
     case 'trash': {
@@ -366,25 +379,135 @@ function act() {
       else toast('Nur Windeln und Werbung.');
       break;
     }
-    case 'sofa': sitting = t; P.sit = true; player.position.set(t.x, 0, t.z); P.yaw = t.face > 0 ? 0 : Math.PI; toast('Füße hoch. Du erholst dich.'); break;
+    case 'sofa': sitting = t; P.sit = true; player.position.set(t.x, 0, t.z); P.yaw = (t.face > 0 ? 0 : Math.PI) + (t.rot || 0); toast('Füße hoch. Du erholst dich.'); break;
     case 'stand': standUp(); break;
     case 'grill': if (S.inv.roh > 0) { P.action = 'Interact'; P.use = 1.5; openGrill(); } else toast('Keine rohe Wurst. Kauf welche am Kiosk.'); break;
     case 'kiosk': openShop('kiosk'); break;
     case 'dealer': say(t.n.obj, pick(['Alles bio. Also irgendwie.', 'Du hast mich nie gesehen.', 'Beste Ware vom Platz!'])); openShop('dealer'); break;
     case 'toilet': used.set(t.id, clock + 40); add('fun', 5); add('high', -8); sfx.burp(); toast(pick(['Du willst nicht wissen, wie es da drin aussah.', 'Erleichtert. Kein Klopapier.'])); break;
     case 'fire': add('fun', 8); used.set(t.id, clock + 20); toast('Schön warm. Riecht nach verbranntem Reifen.'); break;
-    case 'bed': S.hp = 100; add('high', -100); add('food', -20); add('drink', -20); for (const k in fx) fx[k] = 0; day = 0.3; wanted = 0; moped.position.set(31, 0, 30); flash('#000000'); flashT = 1.2; toast('Ausgeschlafen. Spielstand gespeichert.'); save(); break;
+    case 'bed': S.hp = 100; add('high', -100); add('food', -20); add('drink', -20); for (const k in fx) fx[k] = 0; day = 0.3; wanted = 0; moped.position.set(52, 0, -9); flash('#000000'); flashT = 1.2; toast('Ausgeschlafen. Spielstand gespeichert.'); save(); break;
     case 'moped': P.ride = true; toast('Knatter knatter!'); break;
     case 'off': P.ride = false; P.sit = false; moped.position.copy(player.position); player.position.x += Math.cos(P.yaw) * 1.1; player.position.z -= Math.sin(P.yaw) * 1.1; world.collide(player.position, 0.45); break;
     case 'npc': {
       t.n.yaw = Math.atan2(player.position.x - t.n.obj.position.x, player.position.z - t.n.obj.position.z); t.n.state = 'idle'; t.n.t = 4;
       if (Math.random() < 0.25 && S.inv.kippe > 0) { S.inv.kippe--; S.money += 2; say(t.n.obj, 'Kippe? Danke! Hier, 2 Euro.'); }
       else if (Math.random() < 0.2) { S.inv.bier = (S.inv.bier || 0) + 1; say(t.n.obj, 'Hier, ein Bier. Frag nicht.'); }
-      else say(t.n.obj, `${pick(CHAT)} (${t.n.name})`);
+      else say(t.n.obj, pick(CHAT));
       add('fun', 3);
     }
   }
 }
+
+// ---------- Sammeln ----------
+const hits = new Map();
+function gather(t, res, action) {
+  if (P.use > 0) return;
+  P.yaw = Math.atan2(t.x - player.position.x, t.z - player.position.z);
+  P.action = action; P.use = 1; holdProp('axt', 1.1); sfx.hit(); shake = 0.15;
+  const got = 2 + (Math.random() * 3 | 0);
+  S.res[res] += got; add('food', -0.6); add('drink', -0.8);
+  puff(t.x, 1.4, t.z, res === 'holz' ? '#c79a5e' : '#b8b4aa', 0.5, 0.8, 0.7);
+  toast(`+${got} ${RES[res].i} ${RES[res].n} (${S.res[res]})`);
+  const n = (hits.get(t.id) || 0) + 1; hits.set(t.id, n);
+  if (n >= 4) { hits.delete(t.id); used.set(t.id, clock + 90); toast('Hier ist erst mal nichts mehr zu holen.'); }
+}
+
+// ---------- Bauen ----------
+let building = null; // { t, r, del }
+const onPlot = () => {
+  const p = player.position, len = PLOT.n * PLOT.cell;
+  return p.x > PLOT.x - 2 && p.x < PLOT.x + len + 2 && p.z > PLOT.z - 2 && p.z < PLOT.z + len + 2;
+};
+const costText = c => Object.entries(c).map(([k, v]) => `${v}${RES[k].i}`).join(' ') || 'gratis';
+function startBuild() {
+  if (!running || menuOpen || P.ko || P.ride || !onPlot()) return;
+  standUp();
+  building = { t: 'boden', r: 0, del: false }; camPitch = Math.max(camPitch, 0.75); camDist = Math.max(camDist, 11); camYaw = P.yaw;
+  document.body.classList.add('building');
+  $('palette').innerHTML = Object.entries(PIECES).map(([k, p]) => `<button data-piece="${k}"><span>${p.i}</span>${p.n}<small>${costText(p.cost)}</small></button>`).join('');
+  markPiece();
+}
+function stopBuild() { building = null; document.body.classList.remove('building'); plot.preview(null); save(); }
+function markPiece() {
+  for (const b of $('palette').children) b.classList.toggle('on', !building.del && b.dataset.piece === building.t);
+  $('bDel').classList.toggle('on', building.del);
+  $('bPlace').textContent = building.del ? '💥 Abreißen' : '✅ Hinstellen';
+}
+// Das Feld vor der Figur
+function spot() {
+  const p = player.position, t = building.t, w = t === 'trailer' ? (building.r % 2 ? 2 : 4) : 1, h = t === 'trailer' ? (building.r % 2 ? 4 : 2) : 1;
+  const flat = PIECES[t].slot === 'floor' || PIECES[t].slot === 'roof' || PIECES[t].slot === 'wall';
+  const d = t === 'trailer' ? 6 : flat ? 1.6 : 2.4;
+  const x = p.x + Math.sin(P.yaw) * d, z = p.z + Math.cos(P.yaw) * d;
+  return { t, r: building.r, i: Math.round((x - PLOT.x) / PLOT.cell - w / 2), j: Math.round((z - PLOT.z) / PLOT.cell - h / 2) };
+}
+function check(s) {
+  if (!inside(s)) return 'Das ist nicht mehr dein Grundstück.';
+  const taken = new Set(S.build.flatMap(cellKeys));
+  if (cellKeys(s).some(k => taken.has(k))) return 'Da steht schon was.';
+  if (s.t === 'trailer' && S.build.some(p => p.t === 'trailer')) return 'Du hast schon einen Wohnwagen. Erst abreißen.';
+  for (const [k, v] of Object.entries(PIECES[s.t].cost)) if (S.res[k] < v) return `Dir fehlt ${RES[k].n}. Sammeln oder ab zum Baumarkt.`;
+  return '';
+}
+// Was würde der Abriss treffen? Erst das gewählte Feld, dann die Nachbarn
+function victim() {
+  const p = player.position, x = p.x + Math.sin(P.yaw) * 1.6, z = p.z + Math.cos(P.yaw) * 1.6;
+  let best = -1, bd = 2.6;
+  S.build.forEach((b, n) => {
+    const big = b.t === 'trailer', w = big ? (b.r % 2 ? 2 : 4) : 1, h = big ? (b.r % 2 ? 4 : 2) : 1;
+    let bx = PLOT.x + (b.i + w / 2) * PLOT.cell, bz = PLOT.z + (b.j + h / 2) * PLOT.cell;
+    if (PIECES[b.t].slot === 'wall') { const o = [[0, -1], [-1, 0], [0, 1], [1, 0]][b.r]; bx += o[0] * PLOT.cell / 2; bz += o[1] * PLOT.cell / 2; }
+    let d = Math.hypot(bx - x, bz - z) - (big ? 3 : 0);
+    if (b.t === 'boden') d += 1; // Boden zuletzt
+    if (d < bd) { bd = d; best = n; }
+  });
+  return best;
+}
+function place() {
+  if (!building) return;
+  if (building.del) {
+    const n = victim(); if (n < 0) return toast('Da ist nichts zum Abreißen.');
+    const [gone] = S.build.splice(n, 1);
+    for (const [k, v] of Object.entries(PIECES[gone.t].cost)) S.res[k] += Math.ceil(v / 2);
+    toast(`${PIECES[gone.t].n} abgerissen.`);
+  } else {
+    const s = spot(), why = check(s);
+    if (why) { sfx.bad(); return toast(why); }
+    for (const [k, v] of Object.entries(PIECES[s.t].cost)) S.res[k] -= v;
+    S.build.push(s); P.action = 'Interact'; P.use = 0.6; holdProp('axt', 0.7);
+  }
+  sfx.hit(); plot.ghostKey = '-'; plot.rebuild(S.build, PAINTS[S.paint]); save();
+}
+function updateBuild() {
+  plot.update(player.position.x, player.position.z);
+  if (!building) return;
+  if (!onPlot() || P.ko) return stopBuild();
+  if (building.del) {
+    const n = victim(); plot.preview(n < 0 ? null : S.build[n], false);
+  } else { const s = spot(); plot.preview(s, !check(s)); }
+}
+function paintTrailer() {
+  if (S.money < 5) return toast('Farbe kostet 5 €.');
+  S.money -= 5; S.paint = (S.paint + 1) % PAINTS.length; sfx.coin(); plot.rebuild(S.build, PAINTS[S.paint]); save();
+}
+
+// ---------- Baumarkt und Wache ----------
+function openStore() {
+  openMenu('🧱 Baumarkt „Hammer-Horst“', `<p>Dein Geld: <b>${S.money} €</b></p>` + Object.entries(RES).map(([k, r]) =>
+    `<div class="row"><span class="ico">${r.i}</span><span class="grow"><b>10 × ${r.n}</b><small>Du hast ${S.res[k]}</small></span><button data-res="${k}" ${S.money < r.p * 5 ? 'disabled' : ''}>${r.p * 5} €</button></div>`).join(''));
+}
+function openPolice() {
+  const fine = Math.ceil(wanted) * 4;
+  openMenu('🚓 Wache', wanted >= 1
+    ? `<p>„Die Nachbarn haben sich beschwert.“ Bußgeld: <b>${fine} €</b></p><p><button data-fine="${fine}" ${S.money < fine ? 'disabled' : ''}>Bezahlen</button></p>`
+    : '<p>„Gegen dich liegt nichts vor. Heute. Raus jetzt.“</p>');
+}
+
+// ---------- Große Karte ----------
+const bigMap = new BigMap($('bigmap'), $('bigcanvas'), () => ({ player: player.position, yaw: P.yaw, dealer: dealer.obj.position, moped: moped.position }));
+$('legend').innerHTML = [...Object.entries(KINDS).filter(([k, v]) => v.i && k !== 'home').map(([, v]) => `${v.i} ${v.n}`), '🕶️ Kalle', '🛵 Moped'].map(t => `<span>${t}</span>`).join('');
+function openMap() { if (!running || menuOpen || P.ko) return; menuOpen = true; keys = {}; bigMap.open(); }
 
 // ---------- Menüs ----------
 let menuOpen = false, grill = null;
@@ -392,7 +515,7 @@ function openMenu(title, html) {
   menuOpen = true; $('menuTitle').textContent = title; $('menuBody').innerHTML = html; $('menu').hidden = false;
   keys = {};
 }
-function closeMenu() { menuOpen = false; grill = null; $('menu').hidden = true; }
+function closeMenu() { menuOpen = false; grill = null; $('menu').hidden = true; bigMap.close(); }
 const row = (id, label, btn, attr, off) => `<div class="row"><span class="ico">${ITEMS[id].i}</span><span class="grow"><b>${label}</b><small>${ITEMS[id].d}</small></span><button ${attr}="${id}" ${off ? 'disabled' : ''}>${btn}</button></div>`;
 function openInv() {
   const ids = Object.keys(ITEMS).filter(i => S.inv[i] > 0);
@@ -425,8 +548,10 @@ $('menu').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'close') return closeMenu();
   if (b.id === 'flip') return flip();
+  if (b.dataset.res) { const r = RES[b.dataset.res]; if (S.money >= r.p * 5) { S.money -= r.p * 5; S.res[b.dataset.res] += 10; sfx.coin(); openStore(); } return; }
+  if (b.dataset.fine) { S.money -= +b.dataset.fine; wanted = 0; for (const n of [...npcs]) if (n.role === 'bulle') removeNPC(n); toast('Bezahlt. Du bist wieder sauber.'); return closeMenu(); }
   if (b.id === 'mute') { b.textContent = toggleMute() ? 'Ton an' : 'Ton aus'; return; }
-  if (b.id === 'reset') { if (b.dataset.sure) { S = fresh(); used.clear(); player.position.set(S.x, 0, S.z); moped.position.set(31, 0, 30); save(); closeMenu(); } else { b.dataset.sure = 1; b.textContent = 'Wirklich? Nochmal tippen'; } return; }
+  if (b.id === 'reset') { if (b.dataset.sure) { S = fresh(); used.clear(); player.position.set(S.x, 0, S.z); moped.position.set(52, 0, -9); plot.rebuild(S.build, PAINTS[S.paint]); save(); closeMenu(); } else { b.dataset.sure = 1; b.textContent = 'Wirklich? Nochmal tippen'; } return; }
   if (b.dataset.use) { closeMenu(); consume(b.dataset.use); return; }
   if (b.dataset.pfand) { S.money += S.inv.leer; toast(`+${S.inv.leer} € Pfand`); S.inv.leer = 0; sfx.coin(); openShop('kiosk'); return; }
   const k = b.dataset.buyKiosk, d = b.dataset.buyDealer, id = k || d;
@@ -434,8 +559,8 @@ $('menu').addEventListener('click', e => {
 });
 function openHelp() {
   openMenu('⚙️ Hilfe', `<p><b>Handy:</b> links wischen zum Laufen (ganz außen = rennen), rechts wischen zum Umschauen.</p>
-  <p><b>PC:</b> WASD laufen, Shift rennen, Maus ziehen zum Umschauen, E benutzen, F schlagen, Leertaste springen, I Tasche.</p>
-  <p>Kalle steht neben deinem Wohnwagen. Pfandflaschen bringen Geld. Im Bett wird gespeichert (sonst alle paar Sekunden).</p>
+  <p><b>PC:</b> WASD laufen, Shift rennen, Maus ziehen zum Umschauen, E benutzen, F schlagen, Leertaste springen, I Tasche, M Karte, B Bauen (R drehen).</p><p><b>Grundstück:</b> Sammle Holz, Stein und Schrott oder kauf sie im Baumarkt und tippe auf 🔨. Deine Karte öffnest du mit einem Tipp auf die kleine Karte.</p>
+  <p>Kalle steht gegenüber von deinem Grundstück. Pfandflaschen bringen Geld. Im Bett wird gespeichert (sonst alle paar Sekunden).</p>
   <p><button id="mute">Ton aus</button> <button id="reset">Neu anfangen</button></p>`);
 }
 
@@ -444,7 +569,13 @@ let keys = {}, camYaw = Math.PI, camPitch = 0.42, camDist = touch ? 8.5 : 8;
 const stick = { id: null, x: 0, y: 0, ox: 0, oy: 0 }, look = { id: null, x: 0, y: 0 };
 addEventListener('keydown', e => {
   if (!running) return;
-  if (e.code === 'Escape') return closeMenu();
+  if (e.code === 'Escape') return building ? stopBuild() : closeMenu();
+  if (e.code === 'KeyM') return $('bigmap').hidden ? openMap() : closeMenu();
+  if (building && !menuOpen) {
+    if (e.code === 'KeyB') return stopBuild();
+    if (e.code === 'KeyR') { building.r = (building.r + 1) % 4; return; }
+    if (e.code === 'KeyE' || e.code === 'Enter') { if (!e.repeat) place(); return; }
+  } else if (e.code === 'KeyB') return startBuild();
   if (e.code === 'KeyI' || e.code === 'Tab') { e.preventDefault(); return menuOpen ? closeMenu() : openInv(); }
   if (menuOpen) { if (grill && (e.code === 'Space' || e.code === 'KeyE') && !e.repeat) { e.preventDefault(); flip(); } return; }
   keys[e.code] = true;
@@ -478,7 +609,15 @@ const lift = e => {
 canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
 canvas.addEventListener('wheel', e => { e.preventDefault(); camDist = clamp(camDist + e.deltaY * 0.01, 4, 18); }, { passive: false });
 const tap = (id, fn) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); if (running) fn(); });
-tap('bPunch', punch); tap('bJump', jump); tap('bAct', act); tap('bInv', () => menuOpen ? closeMenu() : openInv()); tap('bHelp', () => menuOpen ? closeMenu() : openHelp());
+tap('bPunch', punch); tap('bJump', jump);
+tap('bBuild', startBuild); tap('bPlace', place); tap('bDone', stopBuild); tap('bPaint', paintTrailer);
+tap('bRot', () => { if (building) building.r = (building.r + 1) % 4; });
+tap('bDel', () => { if (building) { building.del = !building.del; markPiece(); } });
+$('palette').addEventListener('click', e => { const b = e.target.closest('button'); if (b && building) { building.t = b.dataset.piece; building.del = false; markPiece(); } });
+$('map').addEventListener('click', openMap);
+$('mClose').addEventListener('click', closeMenu); $('mMe').addEventListener('click', () => bigMap.centre());
+$('mIn').addEventListener('click', () => bigMap.scale(1.4)); $('mOut').addEventListener('click', () => bigMap.scale(1 / 1.4));
+addEventListener('resize', () => bigMap.draw()); tap('bAct', act); tap('bInv', () => menuOpen ? closeMenu() : openInv()); tap('bHelp', () => menuOpen ? closeMenu() : openHelp());
 
 // ---------- Minikarte ----------
 const map = $('map').getContext('2d');
@@ -489,11 +628,12 @@ function drawMap() {
   map.translate(65, 65); map.rotate(camYaw - Math.PI); map.scale(s, s); map.translate(-p.x, -p.z);
   for (const c of world.chunks.values()) {
     if (Math.abs(c.X + 32 - p.x) > 110 || Math.abs(c.Z + 32 - p.z) > 110) continue;
-    map.fillStyle = { junk: '#b09468', forest: '#5f9a45', party: '#a9a35e', market: '#a7a9a0' }[c.kind] || '#8fbf55';
+    map.fillStyle = KINDS[c.kind].c;
     map.fillRect(c.X, c.Z, CHUNK, CHUNK);
     map.fillStyle = '#6d6a68'; map.fillRect(c.X, c.Z, CHUNK, 9); map.fillRect(c.X, c.Z, 9, CHUNK);
     for (const [x, z, w, d, col] of c.map) { map.fillStyle = col; map.fillRect(x, z, w, d); }
   }
+  for (const [x, z, w, d, col] of [[PLOT.x, PLOT.z, PLOT.n * PLOT.cell, PLOT.n * PLOT.cell, '#ffd21f55']]) { map.fillStyle = col; map.fillRect(x, z, w, d); }
   const dot = (x, z, c, r = 2.6) => { map.fillStyle = c; map.beginPath(); map.arc(x, z, r, 0, 6.29); map.fill(); };
   for (const n of npcs) dot(n.obj.position.x, n.obj.position.z, n.role === 'bulle' ? '#1f4fff' : n.role === 'dealer' ? '#c44dff' : n.state === 'fight' ? '#ff2a2a' : '#ffffff');
   dot(moped.position.x, moped.position.z, '#ff8a1f', 3);
@@ -570,6 +710,7 @@ function update(dt) {
   if (S.food <= 0 || S.drink <= 0) { S.hp -= dt * 0.8; if (S.hp <= 0) blackout('Umgekippt. Iss und trink mal was!', true); }
   wanted = Math.max(0, wanted - dt * 0.08);
 
+  updateBuild();
   populate(dt);
   for (const n of npcs) {
     updateNPC(n, dt);
@@ -612,7 +753,7 @@ function environment(dt) {
   camera.position.copy(camPos);
   shake = Math.max(0, shake - dt);
   if (shake > 0 || fx.brause > 0) { const a = shake * 0.5 + (fx.brause > 0 ? 0.05 : 0); camera.position.x += rnd(-a, a); camera.position.y += rnd(-a, a); }
-  camera.lookAt(p.x, 1.9, p.z);
+  camera.lookAt(p.x, building ? -1.6 : 1.9, p.z); // beim Bauen rutscht das Bild über die Leiste
   const drunk = clamp((S.high - 20) / 80, 0, 1);
   camera.rotation.z += Math.sin(clock * 1.4) * drunk * 0.14 + (fx.pilz > 0 ? Math.sin(clock * 0.8) * 0.08 : 0);
   const fov = 60 + (fx.pille > 0 ? Math.sin(clock * 7) * 6 : 0) + (fx.brause > 0 ? 14 : 0) + Math.sin(clock * 2) * drunk * 6;
@@ -627,23 +768,20 @@ function environment(dt) {
   flashT = Math.max(0, flashT - dt); $('flash').style.opacity = Math.min(1, flashT) * 0.7;
 }
 
-const V = new THREE.Vector3();
 function hud(dt) {
   for (let i = bubbles.length - 1; i >= 0; i--) {
     const b = bubbles[i]; b.t -= dt;
-    V.copy(b.obj.position); V.y += 3; V.project(camera);
-    const show = V.z < 1 && b.obj.position.distanceTo(player.position) < 30;
-    b.el.style.display = show ? '' : 'none';
-    b.el.style.left = (V.x + 1) / 2 * innerWidth + 'px'; b.el.style.top = (1 - V.y) / 2 * innerHeight + 'px';
     if (b.t <= 0 || !b.obj.parent) { b.el.remove(); bubbles.splice(i, 1); }
   }
   hudT -= dt; if (hudT > 0) return; hudT = 0.1;
   for (const k of ['hp', 'food', 'drink', 'fun', 'high']) $('m_' + k).style.width = S[k] + '%';
   $('money').textContent = S.money + ' €';
+  $('res').textContent = Object.entries(RES).map(([k, r]) => r.i + S.res[k]).join(' ');
+  $('bBuild').hidden = !(running && !building && !menuOpen && !P.ride && onPlot());
   const q = QUESTS[S.quest];
   $('quest').textContent = q ? `📋 ${q.t} (${Math.min(q.n, Math.floor(S.stats[q.k]))}/${q.n})` : '👑 Du bist der Platzkönig!';
-  const t = running && !menuOpen && !P.ko ? target() : null;
-  $('bAct').hidden = !t; if (t) $('bAct').textContent = LABEL[t.type] + (touch ? '' : ' [E]');
+  const t = running && !menuOpen && !P.ko && !building ? target() : null;
+  $('bAct').hidden = !t; if (t) $('bAct').innerHTML = `<b>${LABEL[t.type][0]}</b><small>${LABEL[t.type][1]}${touch ? '' : ' [E]'}</small>`;
   drawMap();
 }
 
@@ -658,17 +796,18 @@ function frame(now) {
 function boot(data) {
   load(data && data.S);
   player.position.set(S.x, 0, S.z);
-  moped.position.set(31, 0, 30);
+  moped.position.set(52, 0, -9);
+  plot.rebuild(S.build, PAINTS[S.paint]);
   world.update(S.x, S.z, true);
   $('start').disabled = false; $('start').textContent = 'Los geht\'s';
   if (data && data.running) begin();
   requestAnimationFrame(frame);
 }
 function begin() { running = true; initAudio(); $('title').hidden = true; document.body.classList.add('playing'); }
-$('start').addEventListener('click', () => { begin(); toast('Frohes Assi-Leben! Kalle wartet neben deinem Wohnwagen.'); });
+$('start').addEventListener('click', () => { begin(); toast('Dein Grundstück! Tippe auf 🔨 zum Bauen, auf die kleine Karte für die große.'); });
 function persist() { if (running && !P.ko) { S.x = player.position.x; S.z = player.position.z; save(); } }
 setInterval(persist, 5000);
 addEventListener('pagehide', persist);
 window.claude?.hot?.snapshot(() => ({ running, S: { ...S, x: player.position.x, z: player.position.z } }));
-if (location.hostname === 'localhost') window.__game = { jump, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, P, fx, player, npcs, world, act, punch, consume, openInv, openShop, openGrill, closeMenu, chunkKind };
+if (location.hostname === 'localhost') window.__game = { jump, plot, bigMap, openMap, startBuild, place, stopBuild, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, P, fx, player, npcs, world, act, punch, consume, openInv, openShop, openGrill, closeMenu, chunkKind };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});

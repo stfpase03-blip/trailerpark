@@ -1,0 +1,66 @@
+// Große Karte: die Welt ist berechenbar, also kann man auch Unbesuchtes zeigen
+import { CHUNK, ROAD, chunkKind, PLOT } from './world.js';
+
+export const KINDS = {
+  plot: { c: '#c8e86a', i: '🏠', n: 'Dein Grundstück' },
+  home: { c: '#93c058', i: '🏪', n: 'Kiosk' },
+  market: { c: '#a7a9a0', i: '🏪', n: 'Kiosk' },
+  police: { c: '#8fb0e8', i: '🚓', n: 'Polizei' },
+  baumarkt: { c: '#f0a455', i: '🧱', n: 'Baumarkt' },
+  junk: { c: '#b09468', i: '🔩', n: 'Schrottplatz' },
+  forest: { c: '#4f8a3a', i: '🌲', n: 'Wald (Holz)' },
+  lake: { c: '#8fc25a', i: '🎣', n: 'Tümpel' },
+  party: { c: '#a9a35e', i: '🎉', n: 'Party-Ecke' },
+  park: { c: '#8fbf55' },
+};
+
+export class BigMap {
+  constructor(root, canvas, info) {
+    this.root = root; this.cv = canvas; this.g = canvas.getContext('2d'); this.info = info;
+    this.x = 0; this.z = 0; this.zoom = 0.9; this.points = new Map();
+    canvas.addEventListener('pointerdown', e => { this.points.set(e.pointerId, [e.clientX, e.clientY]); canvas.setPointerCapture?.(e.pointerId); });
+    canvas.addEventListener('pointermove', e => {
+      const old = this.points.get(e.pointerId); if (!old) return;
+      const now = [e.clientX, e.clientY], other = [...this.points].find(([id]) => id !== e.pointerId)?.[1];
+      if (other) this.scale(Math.hypot(now[0] - other[0], now[1] - other[1]) / (Math.hypot(old[0] - other[0], old[1] - other[1]) || 1));
+      else { this.x -= (now[0] - old[0]) / this.zoom; this.z -= (now[1] - old[1]) / this.zoom; }
+      this.points.set(e.pointerId, now); this.draw();
+    });
+    for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, e => this.points.delete(e.pointerId));
+    canvas.addEventListener('wheel', e => { e.preventDefault(); this.scale(e.deltaY < 0 ? 1.2 : 1 / 1.2); }, { passive: false });
+  }
+  scale(f) { this.zoom = Math.max(0.3, Math.min(4, this.zoom * f)); this.draw(); }
+  centre() { const p = this.info().player; this.x = p.x; this.z = p.z; this.draw(); }
+  open() { this.root.hidden = false; this.points.clear(); this.centre(); }
+  close() { this.root.hidden = true; }
+  draw() {
+    if (this.root.hidden) return;
+    const { g, cv } = this, w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio, 2);
+    cv.width = w * d; cv.height = h * d;
+    g.setTransform(d, 0, 0, d, 0, 0); g.fillStyle = '#8fbf55'; g.fillRect(0, 0, w, h);
+    const z = this.zoom, sx = x => (x - this.x) * z + w / 2, sy = v => (v - this.z) * z + h / 2;
+    const x0 = Math.floor((this.x - w / 2 / z) / CHUNK), x1 = Math.floor((this.x + w / 2 / z) / CHUNK);
+    const z0 = Math.floor((this.z - h / 2 / z) / CHUNK), z1 = Math.floor((this.z + h / 2 / z) / CHUNK);
+    const icons = [];
+    for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) {
+      const kind = chunkKind(cx, cz), k = KINDS[kind], X = sx(cx * CHUNK), Y = sy(cz * CHUNK), s = CHUNK * z;
+      g.fillStyle = k.c; g.fillRect(X, Y, s + 1, s + 1);
+      g.fillStyle = '#6d6a68'; g.fillRect(X, Y, s + 1, ROAD * z); g.fillRect(X, Y, ROAD * z, s + 1);
+      if (kind === 'lake') { g.fillStyle = '#2f9fd0'; g.beginPath(); g.ellipse(X + 36 * z, Y + 36 * z, 19 * z, 17 * z, 0, 0, 7); g.fill(); }
+      if (kind === 'plot') { g.strokeStyle = '#ffd21f'; g.lineWidth = 3; g.strokeRect(sx(PLOT.x), sy(PLOT.z), PLOT.n * PLOT.cell * z, PLOT.n * PLOT.cell * z); }
+      // weit herausgezoomt nur noch die wichtigen Orte
+      if (k.i && (z > 0.55 || ['plot', 'police', 'baumarkt', 'home', 'market'].includes(kind))) icons.push([k.i, cx * CHUNK + 36, cz * CHUNK + 36, kind === 'plot' ? 30 : 22]);
+    }
+    const info = this.info();
+    icons.push(['🕶️', info.dealer.x, info.dealer.z, 20], ['🛵', info.moped.x, info.moped.z, 22]);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const [i, x, v, size] of icons) {
+      const X = sx(x), Y = sy(v);
+      g.fillStyle = '#ffffffdd'; g.beginPath(); g.arc(X, Y, size * 0.72, 0, 7); g.fill();
+      g.font = `${size}px sans-serif`; g.fillStyle = '#000'; g.fillText(i, X, Y + 1);
+    }
+    g.save(); g.translate(sx(info.player.x), sy(info.player.z)); g.rotate(Math.PI - info.yaw);
+    g.fillStyle = '#ff2f55'; g.strokeStyle = '#fff'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(0, -15); g.lineTo(10, 11); g.lineTo(0, 6); g.lineTo(-10, 11); g.closePath(); g.stroke(); g.fill(); g.restore();
+  }
+}
