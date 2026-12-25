@@ -33,7 +33,7 @@ export const waterLevel = (x, row) => 0.6 + noise(x / 420, row * 3.3) * 8;
 export function river(x, z) {
   const row = Math.round((Math.floor(z / 64) + 7) / 15) * 15 - 7;
   const d = Math.abs(z - riverZ(x, row));
-  return d < 90 ? { d, row, w: waterLevel(x, row) } : null;
+  return d < 170 ? { d, row, w: waterLevel(x, row) } : null;
 }
 
 // ---------- Orte ----------
@@ -100,6 +100,12 @@ function cell(i, j) {
   for (const s of sites) {
     const mx = (s.x0 + s.x1 + 1) / 2 * CHUNK, mz = (s.z0 + s.z1 + 1) / 2 * CHUNK;
     s.E = s.fixedE ?? Math.round(clamp(low(mx, mz), 0, 30));
+    // am Fluss liegen Orte tief, sonst stünde dort eine Wand über der Brücke
+    if (s.fixedE === undefined) {
+      const row = Math.round((s.z0 + 7) / 15) * 15 - 7, ry = (row + 0.5) * 64;
+      const gap = Math.max(0, s.z0 * CHUNK - ry, ry - (s.z1 + 1) * CHUNK);
+      if (gap < 320) s.E = Math.min(s.E, Math.round(waterLevel(mx, row) + 2 + Math.max(0, gap - 50) * 0.11));
+    }
   }
   const node = { x: (bx + r() * 1.6 - 0.8) * CHUNK + 32, z: (bz + r() * 1.6 - 0.8) * CHUNK + 32 };
   if (i === 1 && j === -1) Object.assign(node, { x: 352, z: -150 }); // die Landstraße bleibt südlich von deinem Revier
@@ -152,7 +158,7 @@ function edges(c) {
     // Höhenprofil: von Ort zu Ort, über die Hügel, aber sanft
     const la = low(a.x, a.z), lb = low(b.x, b.z), n = pts.length - 1;
     pts.forEach((p, q) => { const t = q / n, fade = Math.min(1, Math.min(t, 1 - t) * 6); p.h = Math.max(0, a.h + (b.h - a.h) * t + (low(p.x, p.z) - (la + (lb - la) * t)) * 0.75 * fade); });
-    const banks = () => pts.forEach(p => { const v = river(p.x, p.z); if (v && v.d < 40) p.h += (v.w + 1.6 - p.h) * (1 - smooth((v.d - 13) / 27)); });
+    const banks = () => pts.forEach(p => { const v = river(p.x, p.z); if (!v) return; const ramp = clamp(Math.abs(v.w + 1.6 - p.h) * 7, 27, 150); if (v.d < 13 + ramp) p.h += (v.w + 1.6 - p.h) * (1 - smooth((v.d - 13) / ramp)); });
     banks();
     for (let pass = 0; pass < 3; pass++) for (let q = 1; q < n; q++) pts[q].h = (pts[q - 1].h + pts[q].h * 2 + pts[q + 1].h) / 4;
     banks();
@@ -169,7 +175,7 @@ function edges(c) {
   }
   // versteckte Zufahrt zu deinem Grundstück
   if (c.i === 1 && c.j === -1) { const way = []; curve({ x: 352, z: -150 }, { x: 322, z: -185 }, { x: 378, z: -220 }, { x: 352.5, z: -256 }, way); c.edges.push({ pts: way, road: false }); }
-  c.edges.forEach(index);
+  c.edges.forEach(e => { e.id = ++edgeIds; index(e); }); nearby.clear();
   return c.edges;
 }
 const ensured = new Set();
@@ -191,6 +197,17 @@ export function near(x, z, road = true) {
     if (e < d) { d = e; h = s.a.h === undefined ? 0 : s.a.h + (s.b.h - s.a.h) * t; }
   }
   return { d, h };
+}
+// Liegt der Punkt auch auf dem Asphalt einer anderen Straße? first: nur die zuerst gebauten zählen
+let edgeIds = 0;
+export function otherRoad(x, z, edge, reach, first) {
+  const bx = Math.floor(x / B), bz = Math.floor(z / B);
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const s of hash.get((bx + i) + ',' + (bz + j)) || []) {
+    if (s.edge === edge || !s.edge.road || (first && s.edge.id > edge.id)) continue;
+    const ax = s.a.x, az = s.a.z, vx = s.b.x - ax, vz = s.b.z - az, t = clamp(((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz || 1), 0, 1);
+    if (Math.hypot(x - ax - vx * t, z - az - vz * t) < reach) return true;
+  }
+  return false;
 }
 // Alle Straßenstücke, deren Mitte in der Kachel liegt
 export function segmentsIn(cx, cz) {
@@ -246,20 +263,57 @@ export function hasRoad(cx, cz, side) {
 
 // ---------- Höhe ----------
 const rect = (x, z, s) => Math.hypot(Math.max(s.x0 * CHUNK - 10 - x, 0, x - (s.x1 + 1) * CHUNK - 10), Math.max(s.z0 * CHUNK - 10 - z, 0, z - (s.z1 + 1) * CHUNK - 10));
+// Straßenstücke im Umkreis von 60 m, je Feld nur einmal zusammengesucht (spart Ladezeit)
+const nearby = new Map();
+function around(bx, bz) {
+  const k = bx + ',' + bz;
+  let list = nearby.get(k);
+  if (!list) {
+    const all = new Set();
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const s of hash.get((bx + i) + ',' + (bz + j)) || []) if (s.edge.road) all.add(s);
+    nearby.set(k, list = [...all]);
+  }
+  return list;
+}
+// Höhe aller Straßen ringsum, weich gemischt: bei zwei Wegen nebeneinander entsteht keine Stufe
+function roadBlend(x, z, base) {
+  ensure(x, z);
+  const best = new Map();
+  for (const s of around(Math.floor(x / B), Math.floor(z / B))) {
+    const ax = s.a.x, az = s.a.z, vx = s.b.x - ax, vz = s.b.z - az, t = clamp(((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz || 1), 0, 1);
+    const d = Math.hypot(x - ax - vx * t, z - az - vz * t), o = best.get(s.edge);
+    if (d < 60 && (!o || d < o.d)) best.set(s.edge, { d, h: s.a.h + (s.b.h - s.a.h) * t });
+  }
+  let sum = 0, all = 0, pull = 0, d = 99;
+  for (const r of best.values()) {
+    const w = 1 - smooth((r.d - 6) / clamp(Math.abs(r.h - base) * 4, 22, 52)), k = w * w / (r.d * r.d + 9);
+    sum += r.h * k; all += k; pull = Math.max(pull, w); d = Math.min(d, r.d);
+  }
+  return { h: all ? sum / all : 0, pull: all ? pull : 0, d };
+}
 function raw(x, z) {
   let h = natural(x, z), edge = 99;
-  const road = near(x, z);
-  if (road.d < 28) h += (road.h - h) * (1 - smooth((road.d - 6) / 22));
+  const road = roadBlend(x, z, h);
+  h += (road.h - h) * road.pull;
+  // Orte ziehen das Gelände auf ihre Höhe; je größer der Unterschied, desto länger die Rampe
+  let sum = 0, all = 0, pull = 0;
   for (const s of sitesNear(Math.floor(x / CHUNK), Math.floor(z / CHUNK))) {
     const d = rect(x, z, s);
-    if (d === 0) return s.E;
     edge = Math.min(edge, d);
-    if (d < 60) h += (s.E - h) * (1 - smooth(d / 60));
+    const reach = clamp(Math.abs(s.E - h) * 6, 60, 150);
+    if (d >= reach) continue;
+    const w = 1 - smooth(d / reach), k = w * w / (d * d + 0.01);
+    sum += s.E * k; all += k; pull = Math.max(pull, w);
   }
+  if (all) h += (sum / all - h) * pull;
   const v = river(x, z);
-  if (v && v.d < 60) {
-    if (road.d >= 8 || v.d < 12) h += (v.w + 0.5 - h) * (1 - smooth((v.d - 9) / 45)) * smooth(edge / 20);
-    if (v.d < 10) h = Math.min(h, v.w + 0.5 - 2.6 * (1 - smooth((v.d - 5) / 5)));
+  if (v) {
+    // je höher das Land, desto breiter das Tal, sonst gibt's Klippen
+    const drop = Math.abs(h - v.w - 0.5), reach = clamp(drop * 5, 45, 155);
+    // Flusstal; neben der Straße bleibt der Damm bis kurz vor die Brücke stehen
+    const open = Math.max(smooth((road.d - 6) / 10), 1 - smooth((v.d - 10) / 5));
+    if (v.d < 9 + reach) h += (v.w + 0.5 - h) * (1 - smooth((v.d - 9) / reach)) * smooth(edge / clamp(drop * 4, 20, 100)) * open;
+    if (v.d < 11) h += (Math.min(h, v.w - 2.1) - h) * (1 - smooth((v.d - 6) / 5));
   }
   return h;
 }

@@ -123,10 +123,13 @@ export function makeStory(ctx) {
     for (const i of items.splice(0)) { scene.remove(i.m); i.m.geometry.dispose(); }
     rain.visible = false; ev = null;
   }
+  // gibt es beim Ereignis noch etwas zu sehen?
+  const live = () => !!ev?.at && (items.length > 0 || crowd.some(o => npcs.includes(o) && !o.ko));
   function updateEvent(dt) {
     const p = player.position;
     if (!ev) { if ((next -= dt) <= 0) { next = rnd(120, 220); start(pick(Object.keys(EVENTS))); } return; }
     ev.t -= dt;
+    if (ev.at && !items.length && !crowd.some(o => npcs.includes(o))) return stop();
     for (const i of [...items]) if (Math.hypot(i.m.position.x - p.x, i.m.position.z - p.z) < 1.3) {
       if (i.kind === 'geld') { S().money += 2 + (Math.random() * 4 | 0); } else { S().inv.bier = (S().inv.bier || 0) + 3; toast('🍺 +3 Dosenbier'); }
       sfx.coin(); xp(2); scene.remove(i.m); i.m.geometry.dispose(); items.splice(items.indexOf(i), 1);
@@ -150,9 +153,14 @@ export function makeStory(ctx) {
   return {
     xp, talk, accept, deliver, start,
     storm: () => ev?.kind === 'sturm',
-    marker() { const j = S().job; return j?.x !== undefined ? j : ev?.at || ctx.saga() || null; },
+    marker() { const j = S().job; return j?.x !== undefined ? j : (live() && ev.at) || ctx.saga() || null; },
     line() {
-      const j = S().job; if (!j) return null;
+      const j = S().job;
+      if (!j) {
+        if (!live()) return null;
+        const p = player.position;
+        return `${{ fest: '🎉 Grillfest', schlaegerei: '🥊 Schlägerei', geld: '💸 Geldscheine', bierlaster: '🚚 Bierkisten' }[ev.kind]} · ${Math.round(Math.hypot(ev.at.x - p.x, ev.at.z - p.z))} m`;
+      }
       const p = player.position, dist = j.x !== undefined ? ` · ${Math.round(Math.hypot(j.x - p.x, j.z - p.z))} m` : '';
       const prog = j.item ? `${Math.min(j.n, S().inv[j.item] || 0)}/${j.n} → ${j.name}` : j.kind === 'pfand' ? `${clamp(S().stats.bottles - j.from, 0, j.n)}/${j.n} → ${j.name}` : { paket: 'Päckchen abliefern', klopper: 'Typen umhauen', zwerg: 'Zwerg retten' }[j.kind];
       return `❗ ${prog}${dist}`;

@@ -5,7 +5,7 @@ import { DECO, YARD } from './deco.js';
 import { PLACES, scatter } from './outskirts.js';
 import { blob, stream } from './water.js';
 import { GANGS } from './zones.js';
-import { chunkKind, zoneOf, hasRoad, siteAt, near, segmentsIn, river, riverZ, waterLevel, isRiver } from './layout.js';
+import { chunkKind, zoneOf, hasRoad, siteAt, near, segmentsIn, otherRoad, river, riverZ, waterLevel, isRiver } from './layout.js';
 import { camp, homeCamp, sign } from './camp.js';
 import { PLACES as QUARTERS } from './districts.js';
 import { makeCar, freeCar } from './vehicles.js';
@@ -88,8 +88,13 @@ function road(cx, cz) {
     const na = dir(k - 1), nb = dir(k), A = o => [a.x + na[0] * o, a.z + na[1] * o], Bq = o => [b.x + nb[0] * o, b.z + nb[1] * o];
     const lanes = [-4, -2, 0, 2, 4];
     for (let n = 0; n < 4; n++) quad(A(lanes[n]), A(lanes[n + 1]), Bq(lanes[n]), Bq(lanes[n + 1]), '#6d6a68', 0.07);
-    if (k % 3) quad(A(-0.14), A(0.14), Bq(-0.14), Bq(0.14), '#e8d96a', 0.09);
-    for (const s of [-3.6, 3.6]) quad(A(s - 0.08), A(s + 0.08), Bq(s - 0.08), Bq(s + 0.08), '#d8d4c8', 0.09);
+    const free = (o, reach, first) => {
+      const [x, z] = [(A(o)[0] + Bq(o)[0]) / 2, (A(o)[1] + Bq(o)[1]) / 2], i = Math.floor(x / CHUNK), j = Math.floor(z / CHUNK);
+      if (z - j * CHUNK < ROAD && hasRoad(i, j, 'top') || x - i * CHUNK < ROAD && hasRoad(i, j, 'left')) return false;
+      return !otherRoad(x, z, edge, reach, first);
+    };
+    if (k % 3 && free(0, 3.8, true)) quad(A(-0.14), A(0.14), Bq(-0.14), Bq(0.14), '#e8d96a', 0.09);
+    for (const s of [-3.6, 3.6]) if (free(s, 3.7, false)) quad(A(s - 0.08), A(s + 0.08), Bq(s - 0.08), Bq(s + 0.08), '#d8d4c8', 0.09);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -336,11 +341,15 @@ export class Chunk {
     }
     for (const [x, z] of [[24, 6.5], [6.5, 40]]) this.flat.add('cyl', X + x, -0.043, Z + z, 1.1, 0.1, 1.1, '#43403e').add('cyl', X + x, -0.04, Z + z, 0.7, 0.1, 0.7, '#57534f');
     for (let i = 0; i < 5; i++) this.flat.add('box', X + 1.4 + i * 1.5, -0.038, Z + ROAD + 0.4, 0.8, 0.1, 0.6, '#d8d4c8');
-    const z = Z + ROAD + 0.8;
-    for (const px of [X + 28, X + 60]) {
+    const z = Z + ROAD + 0.8, cx = this.cx, cz = this.cz;
+    // ein Mast steht nur in Orten mit Straße und nie mitten auf der Landstraße
+    const mast = (i, px) => siteAt(i, cz) && (hasRoad(i, cz, 'top') || hasRoad(i, cz, 'left')) && near(px, z).d > 5.5;
+    for (const [px, next, nx] of [[X + 28, cx, X + 60], [X + 60, cx + 1, X + CHUNK + 28]]) {
+      if (!mast(cx, px)) continue;
       this.cyl(px, z, 0.3, 6.6, '#6e4d33', true);
       this.d.add('box', px, 6.35, z, 0.14, 0.14, 1.7, '#4a3424');
       for (const s of [-0.7, 0, 0.7]) this.d.add('cyl', px, 6.52, z + s, 0.12, 0.2, 0.12, '#7fb6a0');
+      if (!mast(next, nx) || (siteAt(next, cz).E !== this.base)) continue;
       for (let k = 0; k < 10; k++) {
         const y = t => 6.6 - 4 * t * (1 - t) * 0.6, a = k / 10, b = (k + 1) / 10, dx = 3.2, dy = y(b) - y(a);
         for (const s of [-0.7, 0.7]) this.b.add('box', px + (a + b) * 16, (y(a) + y(b)) / 2, z + s, Math.hypot(dx, dy) + 0.02, 0.035, 0.035, '#2a2a2e', 0, 0, Math.atan2(dy, dx));
