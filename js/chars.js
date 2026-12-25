@@ -1,98 +1,416 @@
+// Figuren: EIN durchgehender Körper (weich verschmolzene Formen) an einem Skelett
 import * as THREE from 'three';
-import { Builder, pick, rnd } from './util.js';
+import { pick, rnd } from './util.js';
 
 const SKIN = ['#f2c29b', '#e0a57a', '#c98a5e', '#a86d47', '#7d4e32', '#f5cdb0', '#eaa98c'];
 const SHIRT = ['#f2f0e6', '#e8e4d0', '#d8442f', '#2f7fd8', '#8a4fc2', '#f2b01e', '#3f9b55', '#ee6fa8', '#333a42'];
-const PANTS = ['#3d5a80', '#2b2b33', '#6b6f57', '#8d5a3b', '#9aa0a6', '#b23b6b', '#1f3b2f'];
-const HAIR = ['#2a1a10', '#5a3618', '#c9a24a', '#b4552d', '#8c8c8c', '#111111', '#e24fa0'];
+const PANTS = ['#3d5a80', '#2b2b33', '#6b6f57', '#8d5a3b', '#777f8a', '#b23b6b', '#1f3b2f'];
+const HAIR = ['#2a1a10', '#5a3618', '#c9a24a', '#b4552d', '#8c8c8c', '#141414', '#e24fa0'];
+const SHOE = ['#e86a8f', '#3b3b3b', '#2e8b6d', '#f0ead6', '#c4392f'];
 export const NAMES = ['Kevin', 'Schantall', 'Ronny', 'Mandy', 'Uwe', 'Jacqueline', 'Dieter', 'Cindy', 'Horst', 'Peggy', 'Maik', 'Sabrina', 'Günni', 'Biggi', 'Manni', 'Doreen', 'Enrico', 'Uschi', 'Bernd', 'Chantal'];
 
 export function randomLook() {
   return {
-    skin: pick(SKIN), shirt: pick(SHIRT), pants: pick(PANTS), hair: pick(HAIR),
-    style: pick(['bald', 'mullet', 'cap', 'curlers', 'mohawk', 'bun', 'hat']),
-    belly: Math.random() < 0.45, stain: Math.random() < 0.5, shades: Math.random() < 0.15,
-    beard: Math.random() < 0.3, tank: Math.random() < 0.5,
+    skin: pick(SKIN), shirt: pick(SHIRT), pants: pick(PANTS), hair: pick(HAIR), shoe: pick(SHOE),
+    build: pick(['normal', 'normal', 'belly', 'belly', 'slim', 'wide']),
+    style: pick(['bald', 'short', 'mullet', 'cap', 'curlers', 'mohawk', 'bun', 'hat']),
+    stain: Math.random() < 0.4, stripes: Math.random() < 0.25,
+    shorts: Math.random() < 0.45, tank: Math.random() < 0.4, shades: Math.random() < 0.12, beard: Math.random() < 0.25,
   };
 }
 
-function part(fn) { const b = new Builder(); fn(b); return b.mesh(undefined, true, false); }
+// ---------- Form-Werkzeug: weiche Kapseln -> geschlossene Oberfläche ----------
+// Kapsel: [ax,ay,az, bx,by,bz, radiusA, radiusB, knochen, bereich]
+function capsule(c, x, y, z) {
+  const bx = c[3] - c[0], by = c[4] - c[1], bz = c[5] - c[2];
+  const l = bx * bx + by * by + bz * bz;
+  let t = l ? ((x - c[0]) * bx + (y - c[1]) * by + (z - c[2]) * bz) / l : 0;
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  const dx = x - c[0] - bx * t, dy = y - c[1] - by * t, dz = z - c[2] - bz * t;
+  return Math.sqrt(dx * dx + dy * dy + dz * dz) - (c[6] + (c[7] - c[6]) * t);
+}
+const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
 
-export function makeCharacter(look = randomLook()) {
-  const g = new THREE.Group(), body = new THREE.Group();
-  g.add(body);
-  const l = look, w = l.belly ? 1.25 : 1;
-  const torso = part(b => {
-    b.add('cyl', 0, 1.02, 0, 0.66 * w, 0.62, 0.5 * w, l.shirt);
-    b.add('ball', 0, 1.3, 0, 0.68 * w, 0.34, 0.5 * w, l.tank ? l.skin : l.shirt);
-    if (l.tank) for (const s of [-1, 1]) b.add('box', s * 0.17, 1.38, 0, 0.1, 0.16, 0.44, l.shirt);
-    if (l.belly) { b.add('ball', 0, 0.94, 0.14, 0.66, 0.5, 0.55, l.shirt); b.add('ball', 0, 0.76, 0.2, 0.5, 0.2, 0.4, l.skin); }
-    if (l.stain) b.add('ball', 0.1, 1.08, 0.25 * w, 0.17, 0.2, 0.05, '#9a7a45');
-    b.add('cyl', 0, 0.72, 0, 0.62 * w, 0.14, 0.46 * w, l.pants);
-  });
-  body.add(torso);
-
-  const head = new THREE.Group(); head.position.y = 1.45; body.add(head);
-  head.add(part(b => {
-    b.add('cyl', 0, 0.04, 0, 0.2, 0.18, 0.2, l.skin);
-    b.add('ball', 0, 0.46, 0, 0.82, 0.86, 0.76, l.skin);
-    for (const s of [-1, 1]) {
-      b.add('ball', s * 0.17, 0.53, 0.32, 0.27, 0.29, 0.14, '#ffffff');
-      b.add('ball', s * 0.16 + rnd(-0.02, 0.02), 0.52, 0.395, 0.08, 0.09, 0.04, '#141414');
-      b.add('box', s * 0.17, 0.7, 0.34, 0.22, 0.045, 0.08, l.hair, 0, 0, s * rnd(-0.3, 0.25));
-      b.add('ball', s * 0.41, 0.45, 0, 0.14, 0.2, 0.1, l.skin);
+// "Surface Nets": macht aus den Kapseln ein glattes Dreiecksnetz
+function surface(groups, cell, k) {
+  const all = groups.flat();
+  const min = [1e9, 1e9, 1e9], max = [-1e9, -1e9, -1e9];
+  for (const c of all) for (let i = 0; i < 3; i++) {
+    const r = Math.max(c[6], c[7]) + cell * 2;
+    min[i] = Math.min(min[i], c[i] - r, c[i + 3] - r); max[i] = Math.max(max[i], c[i] + r, c[i + 3] + r);
+  }
+  const [nx, ny, nz] = min.map((m, i) => Math.ceil((max[i] - m) / cell) + 1);
+  const dist = (x, y, z) => {
+    let d = 1e9;
+    for (const g of groups) {
+      let e = 1e9;
+      for (const c of g) e = smin(e, capsule(c, x, y, z), k);
+      d = smin(d, e, g.k ?? k);
     }
-    b.add('ball', 0, 0.4, 0.4, 0.17, 0.2, 0.2, l.skin);
-    b.add('ball', 0, 0.21, 0.33, 0.24, 0.07, 0.08, '#6e2b2b');
-    if (l.beard) b.add('ball', 0, 0.15, 0.2, 0.55, 0.3, 0.36, l.hair);
-    if (l.shades) { for (const s of [-1, 1]) b.add('box', s * 0.18, 0.53, 0.42, 0.26, 0.15, 0.04, '#111111'); b.add('box', 0, 0.56, 0.42, 0.12, 0.03, 0.03, '#111111'); }
-    const h = l.hair;
-    if (l.style === 'mullet') { b.add('ball', 0, 0.74, -0.05, 0.84, 0.4, 0.78, h); b.add('ball', 0, 0.34, -0.28, 0.66, 0.66, 0.34, h); }
-    if (l.style === 'cap') { b.add('ball', 0, 0.74, 0, 0.84, 0.44, 0.8, l.pants); b.add('box', 0, 0.76, -0.45, 0.4, 0.05, 0.32, l.pants); }
-    if (l.style === 'curlers') { b.add('ball', 0, 0.72, -0.06, 0.82, 0.4, 0.74, h); for (let i = 0; i < 9; i++) b.add('cyl', rnd(-0.28, 0.28), rnd(0.86, 0.96), rnd(-0.25, 0.15), 0.14, 0.24, 0.14, '#ff77c8', 0, 0, Math.PI / 2); }
-    if (l.style === 'mohawk') for (let i = 0; i < 6; i++) b.add('cone', 0, 0.92 - Math.abs(i - 2) * 0.05, 0.24 - i * 0.11, 0.12, 0.32, 0.14, h);
-    if (l.style === 'bun') { b.add('ball', 0, 0.7, -0.08, 0.86, 0.48, 0.76, h); b.add('ball', 0, 1.0, -0.1, 0.34, 0.34, 0.34, h); }
-    if (l.style === 'hat') { b.add('cyl', 0, 0.78, 0, 1.04, 0.05, 1.0, '#7a7048'); b.add('cyl', 0, 0.92, 0, 0.66, 0.26, 0.64, '#8a8052'); }
-  }));
-
-  const limb = (x, y, len, thick, upper, lower, foot) => {
-    const p = new THREE.Group(); p.position.set(x, y, 0); body.add(p);
-    p.add(part(b => {
-      b.add('cyl', 0, -len * 0.25, 0, thick, len * 0.52, thick, upper);
-      b.add('cyl', 0, -len * 0.72, 0, thick * 0.85, len * 0.48, thick * 0.85, lower);
-      if (foot) { b.add('box', 0, -len + 0.03, 0.07, 0.23, 0.1, 0.36, foot); }
-      else b.add('ball', 0, -len, 0, 0.21, 0.21, 0.21, l.skin);
-    }));
-    return p;
+    return d;
   };
-  const sleeve = l.tank ? l.skin : l.shirt;
-  const armL = limb(-0.43 * w, 1.3, 0.66, 0.17, sleeve, l.skin);
-  const armR = limb(0.43 * w, 1.3, 0.66, 0.17, sleeve, l.skin);
-  const shoe = pick(['#e86a8f', '#3b3b3b', '#2e8b6d', '#f0ead6']);
-  const legL = limb(-0.18, 0.7, 0.66, 0.23, l.pants, l.skin, shoe);
-  const legR = limb(0.18, 0.7, 0.66, 0.23, l.pants, l.skin, shoe);
-  g.userData = { body, head, armL, armR, legL, legR };
+  const val = new Float32Array(nx * ny * nz), id = (i, j, l) => i + nx * (j + ny * l);
+  for (let l = 0; l < nz; l++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++)
+    val[id(i, j, l)] = dist(min[0] + i * cell, min[1] + j * cell, min[2] + l * cell);
+  const vert = new Int32Array(nx * ny * nz).fill(-1), pos = [];
+  for (let l = 0; l < nz - 1; l++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    let sx = 0, sy = 0, sz = 0, n = 0;
+    for (let e = 0; e < 8; e++) for (const bit of [1, 2, 4]) {
+      if (e & bit) continue;
+      const f = e | bit, a = val[id(i + (e & 1), j + (e >> 1 & 1), l + (e >> 2))], b = val[id(i + (f & 1), j + (f >> 1 & 1), l + (f >> 2))];
+      if (a < 0 === b < 0) continue;
+      const t = a / (a - b);
+      sx += (e & 1) + ((f & 1) - (e & 1)) * t; sy += (e >> 1 & 1) + ((f >> 1 & 1) - (e >> 1 & 1)) * t; sz += (e >> 2) + ((f >> 2) - (e >> 2)) * t; n++;
+    }
+    if (!n) continue;
+    vert[id(i, j, l)] = pos.length / 3;
+    pos.push(min[0] + (i + sx / n) * cell, min[1] + (j + sy / n) * cell, min[2] + (l + sz / n) * cell);
+  }
+  const tri = [], step = [1, nx, nx * ny];
+  for (let l = 1; l < nz - 1; l++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
+    const o = id(i, j, l);
+    for (let a = 0; a < 3; a++) {
+      const inside = val[o] < 0;
+      if (inside === val[o + step[a]] < 0) continue;
+      const u = step[(a + 1) % 3], v = step[(a + 2) % 3];
+      const q = [vert[o - u - v], vert[o - v], vert[o], vert[o - u]];
+      if (!inside) q.reverse();
+      tri.push(q[0], q[1], q[2], q[0], q[2], q[3]);
+    }
+  }
+  const normal = [];
+  for (let p = 0; p < pos.length; p += 3) {
+    const [x, y, z] = pos.slice(p, p + 3), h = cell * 0.5;
+    const n = new THREE.Vector3(dist(x + h, y, z) - dist(x - h, y, z), dist(x, y + h, z) - dist(x, y - h, z), dist(x, y, z + h) - dist(x, y, z - h)).normalize();
+    normal.push(n.x, n.y, n.z);
+  }
+  return { pos, normal, tri, all };
+}
+
+// ---------- Skelett und Animationen (Quaternius, CC0) ----------
+const url = f => new URL('../anims/' + f, import.meta.url);
+const [SKEL, BIN] = await Promise.all([
+  fetch(url('skeleton.json')).then(r => r.json()),
+  fetch(url('clips.bin')).then(r => r.arrayBuffer()).then(b => new Int16Array(b)),
+]);
+// Comic-Proportionen: kürzere Beine und Arme als beim Original-Mannequin
+const SHORT = { calf_l: 0.82, calf_r: 0.82, foot_l: 0.82, foot_r: 0.82, lowerarm_l: 0.93, lowerarm_r: 0.93, hand_l: 0.93, hand_r: 0.93, spine_02: 0.93, spine_03: 0.93 };
+const HIP = 0.84;          // Hüfthöhe im Verhältnis zum Original
+const SIZE = 1.12;         // Gesamtgröße passend zur Spielwelt
+
+function makeBones() {
+  const bones = SKEL.bones.map(b => {
+    const o = new THREE.Bone(); o.name = b.n;
+    o.position.fromArray(b.t).multiplyScalar(SHORT[b.n] || 1);
+    if (b.n === 'pelvis') o.position.multiplyScalar(HIP);
+    if (b.n.startsWith('thigh')) o.position.x *= 1.55; // breiterer Stand, sonst verschmelzen die Beine
+    o.quaternion.fromArray(b.q); return o;
+  });
+  SKEL.bones.forEach((b, i) => b.p >= 0 && bones[b.p].add(bones[i]));
+  return bones;
+}
+
+const UPPER = /^(spine|neck|Head|clavicle|upperarm|lowerarm|hand)/;
+const CLIPS = {}, TOP = {};
+for (const c of SKEL.clips) {
+  const times = Float32Array.from({ length: c.f }, (_, i) => c.d * i / (c.f - 1)), tracks = [];
+  let o = c.o;
+  for (const b of SKEL.bones.slice(1)) {
+    const v = new Float32Array(c.f * 4);
+    for (let i = 0; i < v.length; i++) v[i] = BIN[o++] / 32767;
+    tracks.push(new THREE.QuaternionKeyframeTrack(b.n + '.quaternion', times, v));
+  }
+  const p = new Float32Array(c.f * 3);
+  for (let i = 0; i < p.length; i++) p[i] = BIN[o++] / 10000 * HIP;
+  tracks.push(new THREE.VectorKeyframeTrack('pelvis.position', times, p));
+  CLIPS[c.n] = new THREE.AnimationClip(c.n, c.d, tracks);
+  TOP[c.n] = new THREE.AnimationClip(c.n + '_oben', c.d, tracks.filter(t => UPPER.test(t.name)));
+}
+
+// Gelenkpositionen in der Grundhaltung: daraus entsteht der Körper
+const JOINT = (() => {
+  const bones = makeBones(); bones[0].updateMatrixWorld(true);
+  return Object.fromEntries(bones.map((b, i) => [b.name, { i, p: b.getWorldPosition(new THREE.Vector3()), q: b.getWorldQuaternion(new THREE.Quaternion()) }]));
+})();
+
+function bodyShapes(build) {
+  const w = { slim: 0.86, normal: 1, belly: 1.08, wide: 1.22 }[build];
+  const th = build === 'slim' ? 0.9 : build === 'wide' ? 1.14 : 1;
+  const J = n => JOINT[n].p.toArray();
+  const mix = (a, b, t) => JOINT[a].p.clone().lerp(JOINT[b].p, t).toArray();
+  const off = (p, x, y, z) => [p[0] + x, p[1] + y, p[2] + z];
+  const c = (a, b, ra, rb, bone, part) => [...a, ...b, ra, rb, JOINT[bone].i, part];
+  const torso = [
+    c(off(J('pelvis'), 0, -0.02, 0), J('spine_01'), 0.165 * w, 0.15 * w, 'pelvis', 'waist'),
+    c(J('spine_01'), J('spine_02'), 0.15 * w, 0.165 * w, 'spine_01', 'torso'),
+    c(J('spine_02'), J('spine_03'), 0.165 * w, 0.19 * w, 'spine_02', 'torso'),
+    c(off(J('spine_03'), 0, 0.02, 0), off(J('spine_03'), 0, 0.11, 0), 0.19 * w, 0.14 * w, 'spine_03', 'torso'),
+    c(J('neck_01'), off(J('Head'), 0, 0.05, 0), 0.085, 0.08, 'neck_01', 'neck'),
+  ];
+  for (const s of ['l', 'r']) torso.push(c(J('spine_03'), J('upperarm_' + s), 0.12, 0.09 * th, 'clavicle_' + s, 'shoulder'));
+  if (build === 'belly' || build === 'wide') torso.push(c(off(J('spine_01'), 0, 0.06, 0.08), off(J('spine_01'), 0, 0.02, 0.09), 0.17 * w, 0.165 * w, 'spine_01', 'torso'));
+  const groups = [torso];
+  for (const s of ['l', 'r']) {
+    const U = 'upperarm_' + s, L = 'lowerarm_' + s, H = 'hand_' + s;
+    const dir = JOINT[H].p.clone().sub(JOINT[L].p).normalize();
+    const along = d => JOINT[H].p.clone().addScaledVector(dir, d).toArray();
+    const arm = [
+      c(J(U), mix(U, L, 0.45), 0.09 * th, 0.074 * th, U, 'upperTop'),
+      c(mix(U, L, 0.45), J(L), 0.072 * th, 0.06 * th, U, 'upper'),
+      c(J(L), J(H), 0.064 * th, 0.047 * th, L, 'fore'),
+      c(along(0.04), along(0.1), 0.066, 0.058, H, 'hand'),
+      c(off(along(0.03), 0, 0, 0.04), off(along(0.07), 0, -0.01, 0.085), 0.027, 0.024, H, 'hand'),
+    ];
+    arm.k = 0.035;
+    const leg = [
+      c(J('thigh_' + s), J('calf_' + s), 0.098 * th, 0.07 * th, 'thigh_' + s, 'thigh'),
+      c(J('calf_' + s), J('foot_' + s), 0.077 * th, 0.055 * th, 'calf_' + s, 'shin'),
+      c(off(J('foot_' + s), 0, -0.02, 0), off(J('ball_' + s), 0, 0.035, 0.02), 0.07, 0.06, 'foot_' + s, 'shoe'),
+      c(off(J('ball_' + s), 0, 0.035, 0.02), off(J('ball_' + s), 0, 0.03, 0.08), 0.06, 0.052, 'ball_' + s, 'shoe'),
+    ];
+    leg.k = 0.028;
+    groups.push(arm, leg);
+  }
+  return groups;
+}
+
+const cache = new Map();
+const Y = n => JOINT[n].p.y;
+const SEAM = { waist: Y('pelvis') + 0.07, ankle: Y('foot_l') + 0.09, knee: Y('calf_l') + 0.02, neck: Y('neck_01') + 0.01, sole: 0.035, shoe: Y('foot_l') + 0.035, stripe: 1 / 14 };
+const ARM = ['l', 'r'].map(s => {
+  const a = JOINT['upperarm_' + s].p, dir = JOINT['lowerarm_' + s].p.clone().sub(a).normalize();
+  return { a, dir, end: a.distanceTo(JOINT['lowerarm_' + s].p) };
+});
+
+// Schneidet Dreiecke an einer Ebene auf, damit Kleidungskanten sauber werden
+function slice(m, nx, ny, nz, d) {
+  const { pos, normal, tri } = m, out = [], mid = new Map();
+  const side = i => nx * pos[i * 3] + ny * pos[i * 3 + 1] + nz * pos[i * 3 + 2] - d;
+  const cut = (a, b) => {
+    const key = a < b ? a + ':' + b : b + ':' + a;
+    if (mid.has(key)) return mid.get(key);
+    const t = side(a) / (side(a) - side(b)), i = pos.length / 3;
+    for (let k = 0; k < 3; k++) {
+      pos.push(pos[a * 3 + k] + (pos[b * 3 + k] - pos[a * 3 + k]) * t);
+      normal.push(normal[a * 3 + k] + (normal[b * 3 + k] - normal[a * 3 + k]) * t);
+    }
+    mid.set(key, i); return i;
+  };
+  for (let f = 0; f < tri.length; f += 3) {
+    const v = [tri[f], tri[f + 1], tri[f + 2]], up = v.map(i => side(i) > 0);
+    if (up[0] === up[1] && up[1] === up[2]) { out.push(...v); continue; }
+    const k = up[0] === up[1] ? 2 : up[0] === up[2] ? 1 : 0; // die einzelne Ecke
+    const a = v[k], b = v[(k + 1) % 3], c = v[(k + 2) % 3], ab = cut(a, b), ac = cut(a, c);
+    out.push(a, ab, ac, ab, b, c, ab, c, ac);
+  }
+  m.tri = out;
+}
+
+function bodyBase(build) {
+  if (cache.has(build)) return cache.get(build);
+  const m = surface(bodyShapes(build), 0.033, 0.06);
+  for (const y of [SEAM.waist - 0.025, SEAM.waist + 0.025, SEAM.ankle, SEAM.knee, SEAM.neck, SEAM.sole, SEAM.shoe]) slice(m, 0, 1, 0, y);
+  for (let y = SEAM.waist + SEAM.stripe; y < SEAM.neck; y += SEAM.stripe) slice(m, 0, 1, 0, y);
+  for (const x of [-0.155, -0.085, 0.085, 0.155]) slice(m, 1, 0, 0, x);
+  for (const r of ARM) slice(m, r.dir.x, r.dir.y, r.dir.z, r.dir.dot(r.a) + r.end * 0.8);
+  const n = m.pos.length / 3, skinIndex = new Uint16Array(n * 4), skinWeight = new Float32Array(n * 4), part = [];
+  for (let v = 0; v < n; v++) {
+    const near = new Map(); let best = 1e9, name = '';
+    for (const c of m.all) {
+      const d = capsule(c, m.pos[v * 3], m.pos[v * 3 + 1], m.pos[v * 3 + 2]);
+      if (d < (near.get(c[8]) ?? 1e9)) near.set(c[8], d);
+      if (d < best) { best = d; name = c[9]; }
+    }
+    part.push(name);
+    // Gewichte: nahe Knochen teilen sich den Punkt, so bleiben Gelenke geschlossen
+    const w = [...near].map(([bone, d]) => [bone, Math.max(0, 1 - (d - best) / 0.085) ** 2]).sort((a, b) => b[1] - a[1]).slice(0, 4);
+    const sum = w.reduce((a, b) => a + b[1], 0);
+    w.forEach(([bone, x], i) => { skinIndex[v * 4 + i] = bone; skinWeight[v * 4 + i] = x / sum; });
+  }
+  const base = { part, pos: m.pos, normal: m.normal, tri: m.tri, skinIndex, skinWeight };
+  cache.set(build, base); return base;
+}
+
+// Kleidung = Farbe je Fläche; an den Nähten werden Ecken verdoppelt
+function colorAt(l, p, x, y, z) {
+  const arm = p === 'upperTop' || p === 'upper' || p === 'fore';
+  if (arm) {
+    const r = ARM[x * ARM[0].a.x > 0 ? 0 : 1];
+    const along = (x - r.a.x) * r.dir.x + (y - r.a.y) * r.dir.y + (z - r.a.z) * r.dir.z;
+    if (l.tank || along > r.end * 0.8) return l.skin;
+    return l.stripes && Math.floor((y - SEAM.waist) / SEAM.stripe) % 2 ? '#f4f1e6' : l.shirt;
+  }
+  if ((p === 'shoe' || p === 'shin') && y < SEAM.shoe) return y < SEAM.sole ? '#e8e4da' : l.shoe;
+  if (p === 'shoe') return '#f4f1e6';
+  if (p === 'hand') return l.skin;
+  if (p === 'thigh' || p === 'shin') return y < SEAM.ankle ? '#f4f1e6' : l.shorts && y < SEAM.knee ? l.skin : l.pants;
+  if (Math.abs(y - SEAM.waist) < 0.025) return '#26221c';
+  if (y < SEAM.waist) return l.pants;
+  if (y > SEAM.neck && Math.abs(x) < 0.12) return l.skin;
+  if (p === 'neck' && l.tank) return l.skin;
+  if (p === 'shoulder' && l.tank && !(Math.abs(x) > 0.085 && Math.abs(x) < 0.155)) return l.skin;
+  if (l.stain && z > 0 && Math.hypot(x - 0.06, y - Y('spine_02')) < 0.075) return '#a08450';
+  return l.stripes && Math.floor((y - SEAM.waist) / SEAM.stripe) % 2 ? '#f4f1e6' : l.shirt;
+}
+function bodyColors(base, l) {
+  const pos = [], nor = [], col = [], si = [], sw = [], index = [], seen = new Map(), C = new THREE.Color();
+  const { tri } = base;
+  for (let f = 0; f < tri.length; f += 3) {
+    const [a, b, c] = [tri[f], tri[f + 1], tri[f + 2]];
+    const mid = [0, 1, 2].map(k => (base.pos[a * 3 + k] + base.pos[b * 3 + k] + base.pos[c * 3 + k]) / 3);
+    // Körperteil der Fläche: das, was mindestens zwei Ecken gemeinsam haben
+    const color = colorAt(l, base.part[b] === base.part[c] ? base.part[b] : base.part[a], ...mid);
+    for (const v of [a, b, c]) {
+      const key = v + color; // eine Ecke je Farbe
+      let i = seen.get(key);
+      if (i === undefined) {
+        i = pos.length / 3; seen.set(key, i); C.set(color); col.push(C.r, C.g, C.b);
+        for (let k = 0; k < 3; k++) { pos.push(base.pos[v * 3 + k]); nor.push(base.normal[v * 3 + k]); }
+        for (let k = 0; k < 4; k++) { si.push(base.skinIndex[v * 4 + k]); sw.push(base.skinWeight[v * 4 + k]); }
+      }
+      index.push(i);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
+  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  g.setIndex(index);
   return g;
 }
 
-// Laufen, Schlagen, Trinken/Rauchen, Umfallen, Sitzen
-export function animate(g, s, dt) {
-  const u = g.userData;
-  s.phase = (s.phase || 0) + dt * (s.speed || 0) * 2.6;
-  const amp = Math.min(1, (s.speed || 0) / 3), sw = Math.sin(s.phase) * 0.8 * amp;
-  u.legL.rotation.x = sw; u.legR.rotation.x = -sw;
-  let al = -sw * 0.8, ar = sw * 0.8;
-  if (s.punch > 0) {
-    s.punch -= dt;
-    const k = Math.sin((1 - Math.max(0, s.punch) / 0.3) * Math.PI) * -1.7;
-    if (s.hand) al = k; else ar = k;
+let headGeo;
+function headBase() {
+  if (headGeo) return headGeo;
+  const c = (a, b, ra, rb) => [...a, ...b, ra, rb, 0, ''];
+  const skull = [c([0, 1.71, 0.035], [0, 1.87, 0], 0.215, 0.29)];
+  const nose = [c([0, 1.8, 0.27], [0, 1.73, 0.34], 0.035, 0.062)]; nose.k = 0.035;
+  const ears = [-1, 1].map(s => { const e = [c([s * 0.28, 1.81, -0.01], [s * 0.3, 1.77, -0.01], 0.062, 0.045)]; e.k = 0.025; return e; });
+  const m = surface([skull, nose, ...ears], 0.028, 0.06);
+  headGeo = new THREE.BufferGeometry();
+  headGeo.setAttribute('position', new THREE.Float32BufferAttribute(m.pos, 3));
+  headGeo.setAttribute('normal', new THREE.Float32BufferAttribute(m.normal, 3));
+  headGeo.setIndex(m.tri);
+  return headGeo;
+}
+
+// ---------- Gesicht, Haare, Zubehör ----------
+const mats = new Map();
+const mat = color => mats.get(color) || mats.set(color, new THREE.MeshLambertMaterial({ color })).get(color);
+const skinMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+const ball = new THREE.SphereGeometry(1, 16, 12);
+const cap = new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
+const lid = new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.42);
+const tube = new THREE.CylinderGeometry(1, 1, 1, 18);
+const cone = new THREE.ConeGeometry(1, 1, 10);
+const arc = new THREE.TorusGeometry(1, 0.2, 6, 14, Math.PI);
+
+function add(parent, geo, color, x, y, z, sx, sy = sx, sz = sx, rx = 0, ry = 0, rz = 0) {
+  const m = new THREE.Mesh(geo, mat(color));
+  m.position.set(x, y - 1.5, z); m.scale.set(sx, sy, sz); m.rotation.set(rx, ry, rz);
+  parent.add(m); return m;
+}
+
+function buildHead(head, l) {
+  const skull = new THREE.Mesh(headBase(), mat(l.skin)); skull.position.y = -1.5; skull.castShadow = true; head.add(skull);
+  const eyes = [];
+  for (const s of [-1, 1]) {
+    const eye = new THREE.Group(); eye.position.set(s * 0.108, 1.855 - 1.5, 0.235); head.add(eye); eyes.push(eye);
+    const e = (geo, color, x, y, z, sx, sy, sz, rx = 0) => { const m = new THREE.Mesh(geo, mat(color)); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.x = rx; eye.add(m); };
+    e(ball, '#ffffff', 0, 0, 0, 0.088, 0.092, 0.07);
+    e(ball, '#17120e', -s * 0.008, -0.008, 0.064, 0.03, 0.034, 0.016);
+    e(ball, '#ffffff', -s * 0.018, 0.006, 0.079, 0.008, 0.008, 0.005);
+    e(lid, l.skin, 0, 0.002, 0.002, 0.094, 0.099, 0.077, rnd(0, 0.3));
+    add(head, ball, l.hair, s * 0.115, 1.975, 0.262, 0.085, 0.022, 0.03, 0, 0, s * rnd(-0.3, 0.3));
   }
-  if (s.use > 0) { s.use -= dt; ar = -2.0 + Math.sin(s.use * 5) * 0.15; }
-  u.armL.rotation.x = al; u.armR.rotation.x = ar;
-  u.armL.rotation.z = -0.12; u.armR.rotation.z = 0.12;
-  u.body.position.y = Math.abs(Math.cos(s.phase)) * 0.07 * amp;
-  if (s.sit) { u.legL.rotation.x = u.legR.rotation.x = -1.45; u.body.position.y = -0.2; }
-  const lie = s.ko ? -Math.PI / 2 : 0;
-  u.body.rotation.x += (lie - u.body.rotation.x) * Math.min(1, dt * 9);
-  if (s.ko) u.body.position.y = 0.3;
+  add(head, arc, '#6e2b2b', 0, 1.655, 0.248, 0.065, 0.03, 0.05, 0.1, 0, Math.random() < 0.5 ? 0 : Math.PI);
+  const h = l.hair, hair = (color, y = 1.885, s = 0.302, tilt = -0.42) => add(head, cap, color, 0, y, -0.008, s, s * 0.98, s, tilt);
+  if (l.style === 'short') hair(h);
+  if (l.style === 'mullet') { hair(h); add(head, ball, h, 0, 1.74, -0.19, 0.23, 0.22, 0.12); }
+  if (l.style === 'cap') { hair(l.pants, 1.9, 0.312, -0.22); add(head, ball, l.pants, 0, 1.98, -0.31, 0.14, 0.022, 0.13); add(head, ball, '#f4f1e6', 0, 2.2, -0.075, 0.035); }
+  if (l.style === 'curlers') { hair(h); for (let i = 0; i < 8; i++) { const a = i * 0.8; add(head, tube, '#ff77c8', Math.cos(a) * (i < 6 ? 0.17 : 0.05), i < 6 ? 2.11 : 2.19, Math.sin(a) * (i < 6 ? 0.16 : 0.05) - 0.06, 0.05, 0.13, 0.05, 0, a, Math.PI / 2); } }
+  if (l.style === 'mohawk') for (let i = 0; i < 6; i++) { const a = 0.75 - i * 0.36; add(head, cone, h, 0, 1.87 + Math.cos(a) * 0.34, Math.sin(a) * 0.3, 0.035, 0.17, 0.065, a); }
+  if (l.style === 'bun') { hair(h, 1.88, 0.31); add(head, ball, h, 0, 2.2, -0.11, 0.13); }
+  if (l.style === 'hat') { add(head, tube, '#8a8052', 0, 2.03, -0.03, 0.39, 0.025, 0.39, -0.14); add(head, tube, '#8a8052', 0, 2.11, -0.04, 0.23, 0.15, 0.23, -0.14); add(head, tube, '#4f4a30', 0, 2.06, -0.033, 0.234, 0.04, 0.234, -0.14); }
+  if (l.style === 'bald') add(head, ball, h, 0, 1.78, -0.2, 0.22, 0.09, 0.1);
+  if (l.beard) { add(head, ball, h, 0, 1.6, 0.13, 0.19, 0.11, 0.15); add(head, ball, h, 0, 1.685, 0.275, 0.11, 0.028, 0.03); }
+  if (l.shades) { for (const s of [-1, 1]) add(head, ball, '#101014', s * 0.11, 1.855, 0.32, 0.098, 0.062, 0.02); add(head, tube, '#101014', 0, 1.875, 0.335, 0.008, 0.08, 0.008, 0, 0, Math.PI / 2); }
+  return eyes;
+}
+
+// Gruppe an einem Knochen, die in der Grundhaltung wie die Welt ausgerichtet ist
+function anchor(bone) {
+  const g = new THREE.Group(); g.quaternion.copy(JOINT[bone.name].q).invert(); bone.add(g); return g;
+}
+
+export function makeCharacter(look = randomLook()) {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body); body.scale.setScalar(SIZE);
+  const bones = makeBones();
+  const mesh = new THREE.SkinnedMesh(bodyColors(bodyBase(look.build), look), skinMat);
+  body.add(mesh); mesh.add(bones[0]); g.updateMatrixWorld(true);
+  mesh.bind(new THREE.Skeleton(bones), mesh.matrixWorld);
+  mesh.castShadow = true;
+  mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.6);
+  const bone = n => bones[JOINT[n].i];
+  const head = anchor(bone('Head')), face = new THREE.Group(); face.scale.setScalar(0.92); head.add(face);
+  const eyes = buildHead(face, look);
+  const hand = new THREE.Group(); hand.position.set(-0.08, 0, 0.02); hand.rotation.x = Math.PI / 2; anchor(bone('hand_r')).add(hand);
+  const mixer = new THREE.AnimationMixer(mesh);
+  g.userData = { body, mesh, head, hand, eyes, mixer, base: null, shot: null, last: {}, t: Math.random() * 10 };
+  return g;
+}
+
+export function disposeCharacter(g) { g.userData.mixer.stopAllAction(); g.userData.mesh.geometry.dispose(); g.userData.mesh.skeleton.dispose(); }
+
+function setBase(u, name, speed, once) {
+  const a = u.mixer.clipAction(CLIPS[name]);
+  if (u.base !== a) {
+    a.reset().setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity); a.clampWhenFinished = true;
+    if (!once) a.time = Math.random() * a.getClip().duration;
+    a.play();
+    if (u.base) a.crossFadeFrom(u.base, 0.2, false);
+    u.base = a;
+  }
+  a.timeScale = speed;
+}
+// Einmalige Bewegung nur mit dem Oberkörper, die Beine laufen weiter
+function shot(u, name, seconds) {
+  const a = u.mixer.clipAction(TOP[name]);
+  if (u.shot && u.shot !== a) u.shot.stop();
+  a.reset().setLoop(THREE.LoopOnce); a.timeScale = a.getClip().duration / seconds; a.weight = 12; a.fadeIn(0.06).play();
+  u.shot = a; u.shotEnd = seconds;
+}
+
+// Wählt anhand des Zustands die passende Animation
+export function animate(g, s, dt) {
+  const u = g.userData, sp = s.speed || 0;
+  u.t += dt;
+  if (s.punch > 0) s.punch -= dt;
+  if (s.use > 0) s.use -= dt;
+  if (s.hit > 0) s.hit -= dt;
+  const started = k => { const now = s[k] || 0, was = u.last[k] || 0; u.last[k] = now; return now > was + 0.001 || (now > 0 && !was); };
+  const punch = started('punch'), use = started('use'), hit = started('hit');
+  if (s.ko) {
+    if (u.shot) { u.shot.stop(); u.shot = null; }
+    setBase(u, 'Death01', 1.3, true); u.down = true;
+  } else {
+    if (u.down) { u.down = false; u.rise = 1.3; }
+    if (punch) shot(u, s.hand ? 'Punch_Jab' : (s.hook ? 'Melee_Hook' : 'Punch_Cross'), 0.5);
+    else if (use) shot(u, s.action || 'Consume', Math.max(0.8, s.use));
+    else if (hit) shot(u, Math.random() < 0.5 ? 'Hit_Head' : 'Hit_Chest', 0.45);
+    if (u.rise > 0 && !sp) { u.rise -= dt; setBase(u, 'LayToIdle', CLIPS.LayToIdle.duration / 1.3, true); }
+    else if (s.ride) setBase(u, 'Driving_Loop', 1);
+    else if (s.sit) setBase(u, s.idle === 'Sitting_Talking_Loop' ? s.idle : 'Sitting_Idle_Loop', 1);
+    else if (sp > 5.5) setBase(u, 'Sprint_Loop', sp / 6.8);
+    else if (s.drunk && sp > 0.3) setBase(u, 'Zombie_Walk_Fwd_Loop', Math.max(1, sp / 1.4));
+    else if (sp > 2.4) setBase(u, 'Jog_Fwd_Loop', sp / 3.9);
+    else if (sp > 0.2) setBase(u, 'Walk_Loop', sp / 1.5);
+    else setBase(u, s.idle || 'Idle_Loop', 1);
+  }
+  if (u.shot && (u.shotEnd -= dt) <= 0.12) { u.shot.fadeOut(0.12); u.shot = null; }
+  u.mixer.update(dt);
+  const blink = s.ko || (u.t % 3.7) < 0.12 ? 0.12 : 1;
+  for (const e of u.eyes) e.scale.y = blink;
 }
