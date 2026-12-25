@@ -1145,7 +1145,7 @@ function applyOpt() {
 }
 // Automatik: ruckelt es, wird sofort gespart; läuft es lange glatt, gibt's wieder mehr
 function autoQuality(seconds) {
-  if ((opt.q ?? -1) >= 0 || !running || document.hidden || seconds > 0.5) return;
+  if (opt.eco || (opt.q ?? -1) >= 0 || !running || document.hidden || seconds > 0.5) return;
   fpsFrames++; fpsTime += seconds;
   if (fpsTime < 2.5) return;
   const fps = fpsFrames / fpsTime; fpsFrames = 0; fpsTime = 0;
@@ -1157,7 +1157,7 @@ function openHelp() {
   const slider = (k, label, min = 0, max = 100, val = opt[k]) => `<label class="set"><span>${label}</span><input type="range" min="${min}" max="${max}" value="${val}" data-slide="${k}"></label>`;
   const choice = (k, label, names, val) => `<div class="set"><span>${label}</span><span>${names.map(([v, n]) => `<button data-opt="${k}:${v}" class="${val === v ? 'on' : ''}">${n}</button>`).join('')}</span></div>`;
   openMenu('⚙️ Einstellungen', `<h4>Spiel</h4><p><button data-reset="1">🗑️ Neues Spiel</button></p><h4>Ton</h4>${slider('master', 'Gesamt')}${slider('sfx', 'Geräusche')}${slider('voice', 'Stimmen')}${slider('amb', 'Umgebung & Motoren')}
-  <h4>Bild</h4>${choice('q', 'Grafik', [[-1, 'Automatik'], [0, 'Sparsam'], [1, 'Mittel'], [2, 'Schön']], opt.q ?? -1)}${choice('subs', 'Untertitel', [[1, 'An'], [0, 'Aus']], opt.subs ?? 1)}
+  <h4>Bild</h4>${choice('q', 'Grafik', [[-1, 'Automatik'], [0, 'Sparsam'], [1, 'Mittel'], [2, 'Schön']], opt.q ?? -1)}${choice('eco', 'Akkusparmodus (30 Bilder)', [[1, 'An'], [0, 'Aus']], opt.eco ?? 0)}${choice('subs', 'Untertitel', [[1, 'An'], [0, 'Aus']], opt.subs ?? 1)}
   <h4>Steuerung</h4>${slider('sens', 'Kamera-Tempo', 40, 200, opt.sens ?? 100)}${choice('follow', 'Kamera dreht mit', [[1, 'An'], [0, 'Aus']], opt.follow ?? 1)}
   <h4>So geht's</h4><p><b>Handy:</b> links wischen zum Laufen (ganz außen = rennen), rechts wischen zum Umschauen.</p>
   <p><b>PC:</b> WASD, Shift rennen, E benutzen, F schlagen, Leertaste springen, I Tasche, M Karte, B Bauen (R drehen).</p>
@@ -1469,6 +1469,8 @@ function hud(dt) {
 let frames = 0;
 let step = 1 / 60;
 function frame(now) {
+  // Akkusparmodus: nur 30 Bilder je Sekunde, dann bleibt das Handy kühler
+  if (opt.eco && now - last < 30) return requestAnimationFrame(frame);
   const raw = Math.min(0.05, (now - last) / 1000); autoQuality((now - last) / 1000); last = now;
   step += (raw - step) * 0.15; const dt = step; // einzelne lange Bilder werden weich verteilt
   renderer.shadowMap.needsUpdate = true; // jedes Bild gleich teuer, sonst zittert es
