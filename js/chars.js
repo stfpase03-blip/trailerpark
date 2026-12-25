@@ -135,8 +135,9 @@ const JOINT = (() => {
 })();
 
 function bodyShapes(build) {
-  const w = { slim: 0.86, normal: 1, belly: 1.08, wide: 1.22 }[build];
-  const th = build === 'slim' ? 0.9 : build === 'wide' ? 1.14 : 1;
+  const female = build.startsWith('f_'), size = female ? build.slice(2) : build;
+  const w = { slim: 0.86, normal: 1, belly: 1.08, wide: 1.22 }[size] * (female ? 0.86 : 1);
+  const th = (size === 'slim' ? 0.9 : size === 'wide' ? 1.14 : 1) * (female ? 0.88 : 1);
   const J = n => JOINT[n].p.toArray();
   const mix = (a, b, t) => JOINT[a].p.clone().lerp(JOINT[b].p, t).toArray();
   const off = (p, x, y, z) => [p[0] + x, p[1] + y, p[2] + z];
@@ -148,8 +149,13 @@ function bodyShapes(build) {
     c(off(J('spine_03'), 0, 0.02, 0), off(J('spine_03'), 0, 0.11, 0), 0.19 * w, 0.14 * w, 'spine_03', 'torso'),
     c(J('neck_01'), off(J('Head'), 0, 0.05, 0), 0.085, 0.08, 'neck_01', 'neck'),
   ];
-  for (const s of ['l', 'r']) torso.push(c(J('spine_03'), J('upperarm_' + s), 0.12, 0.09 * th, 'clavicle_' + s, 'shoulder'));
-  if (build === 'belly' || build === 'wide') torso.push(c(off(J('spine_01'), 0, 0.06, 0.08), off(J('spine_01'), 0, 0.02, 0.09), 0.17 * w, 0.165 * w, 'spine_01', 'torso'));
+  for (const s of ['l', 'r']) torso.push(c(J('spine_03'), J('upperarm_' + s), female ? 0.092 : 0.12, 0.09 * th, 'clavicle_' + s, 'shoulder'));
+  if (female) { // schmalere Taille, breitere Hüfte, leicht gewölbter Oberkörper
+    torso[1] = c(J('spine_01'), J('spine_02'), 0.128 * w, 0.132 * w, 'spine_01', 'torso');
+    torso.push(c(off(J('pelvis'), -0.085, -0.02, -0.01), off(J('pelvis'), 0.085, -0.02, -0.01), 0.14 * w, 0.14 * w, 'pelvis', 'waist'));
+    torso.push(c(off(J('spine_03'), -0.06, -0.035, 0.085), off(J('spine_03'), 0.06, -0.035, 0.085), 0.092, 0.092, 'spine_03', 'torso'));
+  }
+  if (size === 'belly' || size === 'wide') torso.push(c(off(J('spine_01'), 0, 0.06, 0.08), off(J('spine_01'), 0, 0.02, 0.09), 0.17 * w, 0.165 * w, 'spine_01', 'torso'));
   const groups = [torso];
   for (const s of ['l', 'r']) {
     const U = 'upperarm_' + s, L = 'lowerarm_' + s, H = 'hand_' + s;
@@ -327,7 +333,7 @@ function buildHead(head, l) {
     e(lid, l.skin, 0, 0.002, 0.002, 0.094, 0.099, 0.077, rnd(0, 0.3));
     add(head, ball, l.hair, s * 0.115, 1.975, 0.262, 0.085, 0.022, 0.03, 0, 0, s * rnd(-0.3, 0.3));
   }
-  add(head, arc, '#6e2b2b', 0, 1.655, 0.248, 0.065, 0.03, 0.05, 0.1, 0, Math.random() < 0.5 ? 0 : Math.PI);
+  if (!l.female) add(head, arc, '#6e2b2b', 0, 1.655, 0.248, 0.065, 0.03, 0.05, 0.1, 0, Math.random() < 0.5 ? 0 : Math.PI);
   const h = l.hair, hair = (color, y = 1.885, s = 0.302, tilt = -0.42) => add(head, cap, color, 0, y, -0.008, s, s * 0.98, s, tilt);
   if (l.style === 'short') hair(h);
   if (l.style === 'mullet') { hair(h); add(head, ball, h, 0, 1.74, -0.19, 0.23, 0.22, 0.12); }
@@ -338,6 +344,18 @@ function buildHead(head, l) {
   if (l.style === 'hat') { add(head, tube, '#8a8052', 0, 2.03, -0.03, 0.39, 0.025, 0.39, -0.14); add(head, tube, '#8a8052', 0, 2.11, -0.04, 0.23, 0.15, 0.23, -0.14); add(head, tube, '#4f4a30', 0, 2.06, -0.033, 0.234, 0.04, 0.234, -0.14); }
   if (l.style === 'bald') add(head, ball, h, 0, 1.78, -0.2, 0.22, 0.09, 0.1);
   if (l.beard) { add(head, ball, h, 0, 1.6, 0.13, 0.19, 0.11, 0.15); add(head, ball, h, 0, 1.685, 0.275, 0.11, 0.028, 0.03); }
+  if (l.female) {
+    const long = l.style === 'long' || l.style === 'cap' || l.style === 'curlers' || l.style === 'mohawk';
+    if (long) { add(head, ball, h, 0, 1.68, -0.17, 0.27, 0.34, 0.13); for (const s of [-1, 1]) add(head, ball, h, s * 0.25, 1.7, -0.02, 0.085, 0.27, 0.12); }
+    if (l.style === 'long') hair(h, 1.89, 0.315, -0.5);
+    if (l.style === 'ponytail') { hair(h, 1.89, 0.31, -0.45); add(head, ball, '#ff4fa0', 0, 2.03, -0.3, 0.07); add(head, ball, h, 0, 1.86, -0.37, 0.11, 0.24, 0.11, 0.45); }
+    if (l.style === 'bob') { hair(h, 1.88, 0.32, -0.5); for (const s of [-1, 1]) add(head, ball, h, s * 0.26, 1.77, -0.03, 0.09, 0.19, 0.16); add(head, ball, h, 0, 1.76, -0.17, 0.27, 0.2, 0.13); }
+    for (const s of [-1, 1]) {
+      add(head, ball, '#14100c', s * 0.14, 1.925, 0.3, 0.06, 0.012, 0.012, 0, 0, s * 0.45); // Wimpern
+      add(head, ball, '#ffd23a', s * 0.3, 1.715, 0.0, 0.028);
+    }
+    add(head, ball, l.lips || '#c4485a', 0, 1.65, 0.262, 0.062, 0.022, 0.025);
+  }
   if (l.shades) { for (const s of [-1, 1]) add(head, ball, '#101014', s * 0.11, 1.855, 0.32, 0.098, 0.062, 0.02); add(head, tube, '#101014', 0, 1.875, 0.335, 0.008, 0.08, 0.008, 0, 0, Math.PI / 2); }
   return eyes;
 }
@@ -348,7 +366,16 @@ function anchor(bone) {
 }
 
 const patchGeo = new THREE.CircleGeometry(1, 20), l_patch = l => !!l.patch;
+// Was eine Frau anhat und wie sie die Haare trägt (Gang-Kluft bleibt, wie sie ist)
+export function femaleLook(look) {
+  const base = { ...look, female: true, beard: false };
+  if (look.uniform) return base;
+  return { ...base, style: pick(['long', 'long', 'ponytail', 'ponytail', 'bob', 'bun', 'curlers']), hair: pick(['#2a1a10', '#5a3618', '#e0bc5a', '#e0bc5a', '#b4552d', '#141414', '#e24fa0']),
+    shirt: pick(['#ee6fa8', '#d8442f', '#8a4fc2', '#1fa8a0', '#f2b01e', '#f2f0e6', '#2f7fd8']), pants: pick(['#3d5a80', '#3d5a80', '#2b2b33', '#b23b6b', '#5a7aa8']),
+    shoe: pick(['#e86a8f', '#f0ead6', '#3b3b3b']), stain: false, stripes: Math.random() < 0.2, tank: Math.random() < 0.3, shorts: Math.random() < 0.2 };
+}
 export function makeCharacter(look = randomLook()) {
+  if (look.female) look = { ...look, build: 'f_' + (look.build === 'slim' ? 'slim' : look.build === 'normal' ? 'normal' : look.build === 'wide' ? 'wide' : 'normal') };
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body); body.scale.setScalar(SIZE);
   const bones = makeBones();
   const mesh = new THREE.SkinnedMesh(bodyColors(bodyBase(look.build), look), skinMat);

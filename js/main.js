@@ -10,7 +10,7 @@ import { makeStory, levelOf, RANKS } from './story.js';
 import { Plot, PIECES, PAINTS, RES, START_BUILD, keys as cellKeys, inside, GROW, stage } from './build.js';
 import { BigMap, KINDS } from './mapview.js';
 import { GOALS, nearest, path, length } from './route.js';
-import { makeCharacter, animate, randomLook, disposeCharacter, NAMES } from './chars.js';
+import { makeCharacter, femaleLook, animate, randomLook, disposeCharacter, NAMES } from './chars.js';
 import { Builder, MAT, rnd, pick, clamp } from './util.js';
 import { initAudio, preload, play, speak, opt, saveOpt } from './audio.js';
 import { makeAmbience } from './ambience.js';
@@ -189,8 +189,8 @@ function spawnNPC(x, z, role = 'bewohner', spot = null, extra = null, fix = null
     ? { ...randomLook(), shirt: '#2c4a8f', pants: '#1c2540', style: 'cap', tank: false, stain: false, stripes: false, shorts: false, shades: true }
     : role === 'dealer' ? { ...randomLook(), shirt: '#333a42', pants: '#2b2b33', style: 'hat', shades: true, tank: false, shorts: false } : randomLook();
   look = { ...look, ...extra };
-  const name = pick(NAMES), female = fix ? fix.female : role === 'bewohner' && FEMALE.has(name) || role === 'gang' && FEMALE.has(name);
-  if (female && !look.uniform && !fix) Object.assign(look, { beard: false, style: pick(['bun', 'curlers', 'bun', 'cap']) });
+  const name = pick(NAMES), female = fix ? fix.female : role === 'dealer' ? /Gisela|Nadine/.test(spot.name) : ['bewohner', 'gang', 'owner'].includes(role) && FEMALE.has(name);
+  if (female) look = fix ? { ...look, female: true, beard: false } : femaleLook(look);
   const obj = makeCharacter(look);
   obj.position.set(x, 0, z); scene.add(obj);
   obj.userData.voice = fix?.voice || (female ? pick(['f1', 'f2', 'f3']) : pick(['m1', 'm2', 'm3'])); obj.userData.pitch = rnd(0.9, 1.12);
@@ -281,7 +281,7 @@ function updateNPC(n, dt) {
   } else if (n.role === 'owner' || n.party || n.quest) {
     if (p.distanceTo(player.position) < 6) n.yaw = Math.atan2(player.position.x - p.x, player.position.z - p.z);
   } else if (n.role === 'mate') saga.follow(n);
-  else if (!['dealer', 'boss', 'fence', 'crew', 'gf', 'friend'].includes(n.role)) {
+  else if (!['dealer', 'boss', 'fence', 'crew', 'gf', 'friend', 'worker'].includes(n.role)) {
     if (n.state === 'flee') { n.yaw = Math.atan2(p.x - player.position.x, p.z - player.position.z); n.speed = 4.4; if (n.t <= 0) n.state = 'idle'; }
     else if (n.state === 'walk') { n.speed = 1.6; if (n.t <= 0) { n.state = 'idle'; n.t = rnd(1, 5); } }
     else if (n.t <= 0) {
@@ -322,7 +322,7 @@ function jump() {
 }
 
 const crime = makeCrime({ npcs, player, world, say, toast, spawnNPC, P });
-const biz = makeBiz({ npcs, player, say, toast, spawnNPC, removeNPC, P, state: () => S, add: (k, v) => add(k, v), openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), addWanted: v => { wanted += v; }, story: { xp: v => story.xp(v) }, fade: t => fade(t) });
+const biz = makeBiz({ world, npcs, player, say, toast, spawnNPC, removeNPC, P, state: () => S, add: (k, v) => add(k, v), openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), addWanted: v => { wanted += v; }, story: { xp: v => story.xp(v) }, fade: t => fade(t) });
 const saga = makeSaga({ npcs, player, say, toast, spawnNPC, removeNPC, P, state: () => S, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), story: { xp: v => story.xp(v) }, save: () => save(), takeCar: () => { exitCar(); sellNearest(); } });
 const story = makeStory({ saga: () => saga.marker(), npcs, player, scene, world, say, toast, sfx, spawnNPC, removeNPC, state: () => S, add: (k, v) => add(k, v), openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu() });
 const under = makeUnderworld({ npcs, player, scene, world, say, toast, spawnNPC, removeNPC, animate, P, story, state: () => S, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), addWanted: v => { wanted += v; }, dress: () => wear(S.outfit), nearCar: () => !!(P.car || nearParked()), sellCar: () => { const t = nearParked(); if (P.car) { exitCar(); return sellNearest(); } if (t) { world.takeCar(t); freeCar(t.car.mesh); return true; } return false; } });
@@ -370,7 +370,7 @@ function punch() {
   const p = player.position;
   let best = null, bd = 2.4;
   for (const n of npcs) {
-    if (n.ko || ['gf', 'crew', 'friend', 'mate'].includes(n.role)) continue;
+    if (n.ko || ['gf', 'crew', 'friend', 'mate', 'worker'].includes(n.role)) continue;
     const dx = n.obj.position.x - p.x, dz = n.obj.position.z - p.z, d = Math.hypot(dx, dz);
     const front = (dx * Math.sin(P.yaw) + dz * Math.cos(P.yaw)) / (d || 1);
     if (d < bd && (front > 0.1 || d < 1.3)) { best = n; bd = d; }
@@ -472,7 +472,7 @@ const used = new Map(); // id -> Zeitpunkt, ab dem es wieder geht
 let clock = 0, sitting = null;
 function standUp() { if (sitting) { sitting = null; P.sit = false; } }
 const LABEL = {
-  stash: ['💰', 'Klauen'], hire: ['💼', 'Anheuern'], flirt: ['💘', 'Flirten'], gf: ['❤️', 'Schatzi'], puff: ['💋', 'Puff'], friend: ['🤝', 'Reden'], grow: ['🌱', 'Anbau'], car: ['🚗', 'Klauen'], exit: ['🚗', 'Aussteigen'], mode: ['👕', 'Klamotten'], sell: ['💵', 'Verkaufen'], boss: ['🤝', 'Boss'], fence: ['♻️', 'Hehler'], loot: ['📦', 'Durchsuchen'],
+  stash: ['💰', 'Klauen'], hire: ['💼', 'Anheuern'], flirt: ['💘', 'Flirten'], gf: ['❤️', 'Schatzi'], puff: ['💋', 'Puff'], friend: ['🤝', 'Reden'], worker: ['💋', 'Freier'], grow: ['🌱', 'Anbau'], car: ['🚗', 'Klauen'], exit: ['🚗', 'Aussteigen'], mode: ['👕', 'Klamotten'], sell: ['💵', 'Verkaufen'], boss: ['🤝', 'Boss'], fence: ['♻️', 'Hehler'], loot: ['📦', 'Durchsuchen'],
   pet: ['🐶', 'Streicheln'], fridge: ['🧊', 'Kühlschrank'], tv: ['📺', 'Glotzen'],
   bottle: ['🍾', 'Flasche'], grill: ['🔥', 'Grillen'], kiosk: ['🏪', 'Kiosk'], sofa: ['🛋️', 'Sitzen'], trash: ['🗑️', 'Wühlen'],
   toilet: ['🚽', 'Dixi'], bed: ['🛏️', 'Pennen'], fire: ['♨️', 'Wärmen'], dealer: ['🕶️', 'Dealer'],
@@ -498,7 +498,8 @@ function target() {
     if ((n.offer || n.client) && d < 2.4 && !n.ko && n.state !== 'fight' && (!best || best.type === 'npc' || n.offer)) return { type: 'npc', n };
     if ((n.role === 'boss' || n.role === 'fence') && d < 2.8 && !n.ko && n.state !== 'fight') return { type: n.role, n };
     if (n.role === 'friend' && d < 3 && !n.ko) return { type: 'friend', n };
-    if (n.role === 'mate' || n.role === 'friend') continue;
+    if (n.role === 'worker' && d < 2.4 && !n.ko) return { type: 'worker', n };
+    if (['mate', 'friend', 'worker'].includes(n.role)) continue;
     const own = (!best || best.type === 'npc') && d < 2.2 && !n.ko && n.state !== 'fight' && biz.actionFor(n);
     if (own) return { type: own, n };
     if ((!best || best.type === 'npc') && under.canSell(n) && d < 2 && !n.ko && n.state !== 'fight') return { type: 'sell', n };
@@ -528,6 +529,7 @@ function act() {
     case 'gf': t.n.yaw = Math.atan2(player.position.x - t.n.obj.position.x, player.position.z - t.n.obj.position.z); biz.gfMenu(t.n); break;
     case 'puff': biz.puffMenu(); break;
     case 'friend': saga.talk(t.n); break;
+    case 'worker': t.n.yaw = Math.atan2(player.position.x - t.n.obj.position.x, player.position.z - t.n.obj.position.z); biz.workerMenu(t.n); break;
     case 'exit': exitCar(); break;
     case 'mode': openMode(); break;
     case 'sell': under.sell(t.n); break;

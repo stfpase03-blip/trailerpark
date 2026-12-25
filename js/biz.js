@@ -4,6 +4,7 @@ import { DRUGS } from './drugs.js';
 import { PLOT } from './world.js';
 import { L } from './lines.js';
 import { play } from './audio.js';
+import { femaleLook, randomLook } from './chars.js';
 import { pick, rnd } from './util.js';
 
 const PRICE = { ...Object.fromEntries(Object.entries(DRUGS).map(([k, d]) => [k, d.p])), schnaps: 9 };
@@ -23,7 +24,7 @@ function badge(sign) {
 }
 
 export function makeBiz(ctx) {
-  const { npcs, player, say, toast, spawnNPC, removeNPC, P } = ctx;
+  const { world, npcs, player, say, toast, spawnNPC, removeNPC, P } = ctx;
   const S = () => ctx.state();
   const dist = n => n.obj.position.distanceTo(player.position);
   const unlocked = () => (S().stats.brewed || 0) > 0 || S().crew.length > 0;
@@ -126,9 +127,29 @@ export function makeBiz(ctx) {
   }
 
   // ---------- Puff ----------
+  // Frauen vor dem Haus: alle erwachsen, in normalen Klamotten
+  const LADIES = [['Chantal', 27, 'f1'], ['Mandy', 34, 'f2'], ['Jacqueline', 41, 'f3'], ['Peggy', 29, 'f2'], ['Doreen', 38, 'f1']];
+  function ladies() {
+    let door = null;
+    for (const c of world.near(player.position.x, player.position.z)) for (const t of c.things) if (t.type === 'puff') door = t;
+    if (!door) return;
+    const count = Math.max(3, S().puff?.staff || 0);
+    LADIES.slice(0, count).forEach(([name, age, voice], i) => {
+      const key = `lady:${door.id}:${i}`;
+      if (npcs.some(n => n.spot?.key === key)) return;
+      const spot = { key, age, x: door.x + [-5, 5, -2.6, 2.6, 7.4][i], z: door.z + [1.5, 1.5, 3, 3, 0.5][i] };
+      const look = femaleLook({ ...randomLook(), build: i % 2 ? 'normal' : 'slim' });
+      const w = spawnNPC(spot.x, spot.z, 'worker', spot, { ...look, tank: false, shorts: false }, { female: true, voice });
+      w.name = name; w.idle = i % 2 ? 'Idle_Talking_Loop' : 'Idle_FoldArms_Loop'; w.hp = 200;
+    });
+  }
+  function workerMenu(n) {
+    who = n; say(n.obj, pick(L.lady));
+    ctx.openMenu(`💋 ${n.name} (${n.spot.age})`, money() + big('puff:visit', 'Als Freier mitgehen (40 €)', S().money < 40));
+  }
   function puffMenu() {
     const s = S(), puff = s.puff;
-    let html = money() + big('puff:visit', '💋 Besuchen (40 €)', s.money < 40);
+    let html = money() + '<p>Die Damen stehen vor der Tür. Sprich eine an.</p>' + big('puff:visit', '💋 Besuchen (40 €)', s.money < 40);
     if (!puff) html += '<p>Der Besitzer will aussteigen. Übernimmst du den Laden, arbeiten die Leute hier freiwillig weiter und du bekommst deinen Anteil.</p>' + big('puff:buy', '🗝️ Laden übernehmen (400 €)', s.money < 400);
     else html += `<p><b>Dein Laden</b> · ${puff.staff} von ${MAX_WORKERS} Mitarbeiterinnen · Kasse: <b>${puff.cash} €</b></p>` +
       big('puff:collect', `💶 Kasse leeren (${puff.cash} €)`, !puff.cash) +
@@ -138,7 +159,8 @@ export function makeBiz(ctx) {
   function puff(what) {
     const s = S();
     if (what === 'visit' && s.money >= 40) {
-      s.money -= 40; ctx.add('fun', 40); ctx.fade('Eine nette halbe Stunde. Dein Portemonnaie ist jetzt auch entspannt.');
+      const lady = who?.role === 'worker' ? who.name : null; who = null;
+      s.money -= 40; ctx.add('fun', 40); ctx.fade(`${lady ? `Eine nette halbe Stunde mit ${lady}.` : 'Eine nette halbe Stunde.'} Dein Portemonnaie ist jetzt auch entspannt.`);
       if (s.love?.together && Math.random() < 0.35) { s.love.pts -= 45; toast(`😠 ${s.love.name} hat davon Wind bekommen.`); if (s.love.pts <= 0) breakup(); }
       return;
     }
@@ -204,12 +226,12 @@ export function makeBiz(ctx) {
     if ((incomeT += dt) > 30) { incomeT = 0; income(); }
     if (S().love?.together && (S().love.pts -= dt / 40) <= 0) breakup();
     if ((tick -= dt) > 0) return; tick = 1;
-    hangouts(); girlfriend();
+    hangouts(); girlfriend(); ladies();
     // ein paar Nachbarn suchen Arbeit oder jemanden fürs Herz
     const free = npcs.filter(n => n.role === 'bewohner' && !n.snob && !n.mugger && !n.homeless && !n.offer && !n.client && !n.tag && !n.ko && dist(n) < 45);
     const count = k => npcs.filter(n => n[k]).length;
     if (unlocked() && S().crew.length < MAX_CREW && count('seek') < 2) { const n = pick(free.filter(n => !n.single)); if (n) { n.seek = true; n.tag = badge('💼'); n.obj.add(n.tag); } }
     if (!S().love?.together && count('single') < 2) { const n = pick(free.filter(n => n.female && !n.tag)); if (n) { n.single = true; n.tag = badge('💘'); n.obj.add(n.tag); } }
   }
-  return { update, button, actionFor, hireMenu, flirtMenu, gfMenu, puffMenu, crewMenu, protect };
+  return { update, button, workerMenu, actionFor, hireMenu, flirtMenu, gfMenu, puffMenu, crewMenu, protect };
 }
