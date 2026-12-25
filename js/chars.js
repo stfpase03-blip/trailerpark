@@ -250,6 +250,7 @@ function colorAt(l, p, x, y, z) {
   if (y > SEAM.neck && Math.abs(x) < 0.12) return l.skin;
   if (p === 'neck' && l.tank) return l.skin;
   if (p === 'shoulder' && l.tank && !(Math.abs(x) > 0.085 && Math.abs(x) < 0.155)) return l.skin;
+  if (l.vest && !(Math.abs(x) < 0.085 && z > 0)) return l.vest;
   if (l.stain && z > 0 && Math.hypot(x - 0.06, y - Y('spine_02')) < 0.075) return '#a08450';
   return l.stripes && Math.floor((y - SEAM.waist) / SEAM.stripe) % 2 ? '#f4f1e6' : l.shirt;
 }
@@ -330,7 +331,7 @@ function buildHead(head, l) {
   const h = l.hair, hair = (color, y = 1.885, s = 0.302, tilt = -0.42) => add(head, cap, color, 0, y, -0.008, s, s * 0.98, s, tilt);
   if (l.style === 'short') hair(h);
   if (l.style === 'mullet') { hair(h); add(head, ball, h, 0, 1.74, -0.19, 0.23, 0.22, 0.12); }
-  if (l.style === 'cap') { hair(l.pants, 1.9, 0.312, -0.22); add(head, ball, l.pants, 0, 1.98, -0.31, 0.14, 0.022, 0.13); add(head, ball, '#f4f1e6', 0, 2.2, -0.075, 0.035); }
+  if (l.style === 'cap') { const cc = l.capColor || l.pants; hair(cc, 1.9, 0.312, -0.22); add(head, ball, cc, 0, 1.98, -0.31, 0.14, 0.022, 0.13); add(head, ball, '#f4f1e6', 0, 2.2, -0.075, 0.035); }
   if (l.style === 'curlers') { hair(h); for (let i = 0; i < 8; i++) { const a = i * 0.8; add(head, tube, '#ff77c8', Math.cos(a) * (i < 6 ? 0.17 : 0.05), i < 6 ? 2.11 : 2.19, Math.sin(a) * (i < 6 ? 0.16 : 0.05) - 0.06, 0.05, 0.13, 0.05, 0, a, Math.PI / 2); } }
   if (l.style === 'mohawk') for (let i = 0; i < 6; i++) { const a = 0.75 - i * 0.36; add(head, cone, h, 0, 1.87 + Math.cos(a) * 0.34, Math.sin(a) * 0.3, 0.035, 0.17, 0.065, a); }
   if (l.style === 'bun') { hair(h, 1.88, 0.31); add(head, ball, h, 0, 2.2, -0.11, 0.13); }
@@ -346,6 +347,7 @@ function anchor(bone) {
   const g = new THREE.Group(); g.quaternion.copy(JOINT[bone.name].q).invert(); bone.add(g); return g;
 }
 
+const patchGeo = new THREE.CircleGeometry(1, 20), l_patch = l => !!l.patch;
 export function makeCharacter(look = randomLook()) {
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body); body.scale.setScalar(SIZE);
   const bones = makeBones();
@@ -359,6 +361,16 @@ export function makeCharacter(look = randomLook()) {
   const eyes = buildHead(face, look);
   const hand = new THREE.Group(); hand.position.set(-0.08, 0, 0.02); hand.rotation.x = Math.PI / 2; anchor(bone('hand_r')).add(hand);
   const mixer = new THREE.AnimationMixer(mesh);
+  if (l_patch(look)) {
+    // Abzeichen auf dem Rücken, knapp über der Kleidung
+    const sp = bone('spine_03'), j = JOINT.spine_03.p, p = bodyBase(look.build).pos;
+    let back = 0;
+    for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i]) < 0.1 && Math.abs(p[i + 1] - j.y) < 0.09) back = Math.min(back, p[i + 2]);
+    const patch = anchor(sp);
+    for (const [r, color, d] of [[0.13, look.patch, 0.012], [0.085, look.vest || look.shirt, 0.02], [0.045, look.patch, 0.028]]) {
+      const m = new THREE.Mesh(patchGeo, mat(color)); m.scale.set(r, r, 1); m.position.set(0, 0, back - j.z - d); m.rotation.y = Math.PI; patch.add(m);
+    }
+  }
   const mouth = new THREE.Object3D(); mouth.position.set(0, 0.16, 0.31); face.add(mouth);
   const arm = ['upperarm_r', 'lowerarm_r', 'hand_r', 'neck_01'].map(bone);
   g.userData = { bones: Object.fromEntries(bones.map(b => [b.name, b])), body, mesh, head, hand, eyes, mixer, mouth, arm, base: null, shot: null, last: {}, t: Math.random() * 10 };

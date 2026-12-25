@@ -1,6 +1,6 @@
 // Viertelbewohner, Gangs, Abzocker, Streife, Hehler, Klamottenladen
 import { CHUNK } from './world.js';
-import { zoneOf, GANGS } from './zones.js';
+import { zoneOf, GANGS, UNIFORM } from './zones.js';
 import { DRUGS } from './drugs.js';
 import { randomLook } from './chars.js';
 import { makeMoped, rollMoped, ride } from './moped.js';
@@ -30,7 +30,7 @@ export function makeUnderworld(ctx) {
   function ambient(pos) {
     const z = zoneAt(pos), r = Math.random();
     if (GANGS[z] && r < 0.55) {
-      const g = GANGS[z], n = spawnNPC(pos.x, pos.z, 'gang', null, { shirt: g.color, pants: '#23242c', tank: false, stripes: z === 'kartell', shorts: false, stain: false, shades: r < 0.3, style: z === 'ratten' ? 'mohawk' : pick(['cap', 'bald', 'short']) });
+      const g = GANGS[z], n = spawnNPC(pos.x, pos.z, 'gang', null, { ...UNIFORM[z], uniform: true });
       n.gang = z; n.brave = true; n.hp = rnd(55, 85); n.name = `${n.name} (${g.i})`; return n;
     }
     if (z === 'suburb') {
@@ -50,6 +50,10 @@ export function makeUnderworld(ctx) {
 
   // Abzocker trifft: Taschen leeren und abhauen
   function rob(n) {
+    if (n.gang) { // Gang nimmt die Ware mit
+      const taken = stash(); if (taken.length) { for (const k of taken) S().inv[k] = 0; toast('🫳 Die haben dir die ganze Ware abgenommen.'); }
+      for (const m of npcs) if (m.gang === n.gang) m.mug = false;
+    }
     const money = Math.ceil(S().money * 0.4), goods = Object.keys(S().goods).find(k => S().goods[k] > 0);
     n.loot = { money, goods }; S().money -= money; if (goods) S().goods[goods]--;
     n.mug = false; n.state = 'flee'; n.t = 14; say(n.obj, pick(L.muggerwin));
@@ -65,13 +69,14 @@ export function makeUnderworld(ctx) {
     if (n.snob && !n.snitched) { n.snitched = true; ctx.addWanted(3.5); say(n.obj, L.snobhit[0]); }
     const own = S().gang?.id;
     if (n.gang) {
-      if (n.gang === own) { toast('Deine eigenen Leute? Raus aus der Gang!'); S().gang = null; }
+      if (n.gang === own) { toast('Deine eigenen Leute? Raus aus der Gang!'); S().gang = null; ctx.dress(); }
       for (const m of npcs) if (m.gang === n.gang && m !== n && !m.ko && m.obj.position.distanceTo(n.obj.position) < 18) attack(m);
     } else if (own) for (const m of npcs) if (m.gang === own && !m.ko && dist(m) < 15) attack(m, n);
   }
 
   // ---------- Verkaufen, Erwischtwerden ----------
-  const stash = () => Object.keys(DRUGS).filter(k => S().inv[k] > 0);
+  const WARES = { ...DRUGS, schnaps: { n: 'Selbstgebrannter', i: '🍶', p: 9 } };
+  const stash = () => Object.keys(WARES).filter(k => S().inv[k] > 0);
   const cop = () => npcs.find(n => n.role === 'bulle' && !n.ko && dist(n) < 13);
   function caughtByCop(what) {
     const c = cop(); if (!c) return false;
@@ -83,13 +88,23 @@ export function makeUnderworld(ctx) {
     const boss = npcs.find(n => (n.gang === g.id || n.role === 'boss' && n.spot.gang === g.id) && !n.ko && dist(n) < 12);
     if (boss) { attack(boss); say(boss.obj, pick(L.caught)); g.debt += 5; toast('Erwischt! +5 € Schulden und Prügel.'); }
   }
-  const canSell = n => n.role === 'bewohner' && !n.snob && !n.mugger && !n.sold && stash().length > 0 && !!S().gang;
+  const canSell = n => n.role === 'bewohner' && !n.snob && !n.mugger && !n.sold && stash().length > 0;
+  // Dealen in fremdem Revier: die Gang hat überall Augen
+  function turfCheck() {
+    const z = zoneAt(player.position);
+    if (!GANGS[z] || S().gang?.id === z) return;
+    let seen = npcs.filter(n => n.gang === z && n.role !== 'biker' && !n.ko && dist(n) < 20);
+    if (!seen.length && Math.random() < 0.5) { const p = player.position, n = spawnNPC(p.x + rnd(-7, 7), p.z + 8, 'gang', null, { ...UNIFORM[z], uniform: true }); n.gang = z; n.brave = true; n.hp = 70; seen = [n]; }
+    if (!seen.length) return;
+    for (const n of seen) { attack(n); n.mug = true; }
+    say(seen[0].obj, pick(L.gangwarn)); toast(`${GANGS[z].i} Die ${GANGS[z].n} haben dich beim Dealen erwischt!`);
+  }
   function sell(n) {
     const d = pick(stash()); n.sold = true; n.yaw = Math.atan2(player.position.x - n.obj.position.x, player.position.z - n.obj.position.z); n.state = 'idle'; n.t = 4;
     if (Math.random() < 0.68) {
-      const price = Math.round(DRUGS[d].p * rnd(1.05, 1.5));
+      const price = Math.round(WARES[d].p * rnd(1.05, 1.5));
       S().inv[d]--; S().money += price; ctx.story.xp(8); say(n.obj, pick(L.buy)); play('coin'); P.action = 'Interact'; P.use = 0.8;
-      toast(`${DRUGS[d].i} verkauft: +${price} €`); caughtByCop('Dealen');
+      toast(`${WARES[d].i} verkauft: +${price} €`); caughtByCop('Dealen'); turfCheck();
     } else { say(n.obj, pick(L.nobuy)); if (Math.random() < 0.2) { ctx.addWanted(4.5); toast('📱 Der ruft die Bullen.'); } }
   }
 
@@ -109,8 +124,8 @@ export function makeUnderworld(ctx) {
   }
   function gangButton(cmd) {
     const [what, arg] = cmd.split(':'), me = S().gang;
-    if (what === 'join') { S().gang = { id: arg, debt: 0 }; toast(`${GANGS[arg].i} Willkommen bei den ${GANGS[arg].n}.`); ctx.story.xp(20); ctx.closeMenu(); return; }
-    if (what === 'leave') { S().gang = null; ctx.closeMenu(); return; }
+    if (what === 'join') { S().gang = { id: arg, debt: 0 }; ctx.dress(); toast(`${GANGS[arg].i} Willkommen bei den ${GANGS[arg].n}.`); ctx.story.xp(20); ctx.closeMenu(); return; }
+    if (what === 'leave') { S().gang = null; ctx.dress(); ctx.closeMenu(); return; }
     if (what === 'pay') { const v = Math.min(S().money, me.debt); S().money -= v; me.debt -= v; play('coin'); if (!me.debt) ctx.story.xp(30); }
     if (what === 'ware') { S().inv[arg] = (S().inv[arg] || 0) + 6; me.debt = Math.round(DRUGS[arg].p * 4.2); play('plastic'); }
     bossMenu(me.id);
@@ -142,7 +157,7 @@ export function makeUnderworld(ctx) {
     const p = player.position, cx = Math.floor(p.x / CHUNK), cz = Math.floor(p.z / CHUNK), alongX = Math.random() < 0.5, dir = Math.random() < 0.5 ? 1 : -1;
     const x = alongX ? p.x - dir * 55 : (cx + (Math.random() < 0.5 ? 0 : 1)) * CHUNK + 4.5, z = alongX ? (cz + (Math.random() < 0.5 ? 0 : 1)) * CHUNK + 4.5 : p.z - dir * 55;
     if (zoneAt({ x, z }) !== 'geier' && zoneAt(p) !== 'geier') return;
-    const n = spawnNPC(x, z, 'biker', null, { shirt: '#1c1c22', pants: '#23242c', tank: false, shorts: false, stain: false, style: 'cap', shades: true, beard: true });
+    const n = spawnNPC(x, z, 'biker', null, { ...UNIFORM.geier, uniform: true });
     n.name = 'Kutte (🏍️)'; n.gang = 'geier'; n.hp = 60; n.yaw = alongX ? dir * Math.PI / 2 : dir > 0 ? 0 : Math.PI;
     const m = makeMoped('#1c1c22'); scene.add(m); bikes.push({ n, m });
   }
@@ -174,7 +189,7 @@ export function makeUnderworld(ctx) {
     // Boss und Hehler stehen an ihren Plätzen
     for (const c of world.near(player.position.x, player.position.z)) for (const th of c.things) if ((th.type === 'boss' || th.type === 'fence') && !npcs.some(n => n.spot?.key === th.id)) {
       const g = th.gang && GANGS[th.gang];
-      const n = spawnNPC(th.x, th.z, th.type, { key: th.id, x: th.x, z: th.z, gang: th.gang, name: g ? `Boss (${g.i})` : 'Schrott-Ede' }, g ? { shirt: g.color, pants: '#1c1c22', build: 'wide', style: 'bald', beard: true, shades: true, tank: false, shorts: false, stain: false } : { shirt: '#6a7a3a', pants: '#4a3a2a', build: 'belly', style: 'cap', tank: false });
+      const n = spawnNPC(th.x, th.z, th.type, { key: th.id, x: th.x, z: th.z, gang: th.gang, name: g ? `Boss (${g.i})` : 'Schrott-Ede' }, g ? { ...UNIFORM[th.gang], uniform: true, build: 'wide', beard: true, shades: true } : { shirt: '#6a7a3a', pants: '#4a3a2a', build: 'belly', style: 'cap', tank: false });
       n.name = n.spot.name; n.hp = 160; n.brave = true; n.idle = 'Idle_FoldArms_Loop';
     }
     for (const n of npcs) {

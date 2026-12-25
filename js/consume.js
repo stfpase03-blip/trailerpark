@@ -2,15 +2,15 @@
 import * as THREE from 'three';
 import { Builder, clamp } from './util.js';
 
-export const DUR = { bier: 3.4, korn: 2.8, cola: 3.2, wurst: 4.2, chips: 4.2, pilz: 2.6, pille: 1.4, koks: 1.6, pappe: 1.4, schmerz: 1.4, ana: 1.4, brause: 1.8, kippe: 9, tuete: 9 };
-const TYPE = { bier: 'drink', korn: 'drink', cola: 'drink', brause: 'drink', wurst: 'eat', chips: 'eat', pilz: 'eat', pille: 'pill', koks: 'pill', pappe: 'pill', schmerz: 'pill', ana: 'pill', kippe: 'smoke', tuete: 'smoke' };
+export const DUR = { bier: 3.4, korn: 2.8, cola: 3.2, wurst: 4.2, chips: 4.2, pilz: 2.6, pille: 1.4, koks: 1.6, pappe: 1.4, schmerz: 1.4, ana: 1.4, brause: 1.8, kippe: 9, tuete: 9, schnaps: 2.8 };
+const TYPE = { bier: 'drink', korn: 'drink', schnaps: 'drink', cola: 'drink', brause: 'drink', wurst: 'eat', chips: 'eat', pilz: 'eat', pille: 'pill', koks: 'pill', pappe: 'pill', schmerz: 'pill', ana: 'pill', kippe: 'smoke', tuete: 'smoke' };
 
 // Gegenstände zeigen mit +y zum Mund
 function prop(kind) {
   const b = new Builder();
   if (kind === 'bier') b.add('cyl', 0, 0.04, 0, 0.14, 0.26, 0.14, '#2f8f4a').add('cyl', 0, 0.04, 0, 0.143, 0.09, 0.143, '#f4f1e6').add('cyl', 0, 0.18, 0, 0.11, 0.025, 0.11, '#c7ccd1').add('cyl', 0, -0.1, 0, 0.12, 0.02, 0.12, '#c7ccd1');
   else if (kind === 'cola') b.add('cyl', 0, 0, 0, 0.14, 0.24, 0.14, '#c4392f').add('cyl', 0, 0.15, 0, 0.08, 0.08, 0.08, '#c4392f').add('cyl', 0, 0.2, 0, 0.06, 0.04, 0.06, '#f4f1e6');
-  else if (kind === 'korn') b.add('cyl', 0, 0, 0, 0.14, 0.24, 0.14, '#d9e8ee').add('cyl', 0, 0.16, 0, 0.055, 0.1, 0.055, '#d9e8ee').add('cyl', 0, 0.22, 0, 0.065, 0.04, 0.065, '#c4392f').add('cyl', 0, -0.01, 0, 0.143, 0.09, 0.143, '#e8c24a');
+  else if (kind === 'korn' || kind === 'schnaps') b.add('cyl', 0, 0, 0, 0.14, 0.24, 0.14, '#d9e8ee').add('cyl', 0, 0.16, 0, 0.055, 0.1, 0.055, '#d9e8ee').add('cyl', 0, 0.22, 0, 0.065, 0.04, 0.065, '#c4392f').add('cyl', 0, -0.01, 0, 0.143, 0.09, 0.143, '#e8c24a');
   else if (kind === 'brause') b.add('cyl', 0, 0.02, 0, 0.11, 0.26, 0.11, '#2c6bff').add('cyl', 0, 0.02, 0, 0.113, 0.07, 0.113, '#ffe04a').add('cyl', 0, 0.16, 0, 0.09, 0.02, 0.09, '#c7ccd1');
   else if (kind === 'wurst') b.add('ball', 0, 0.02, -0.045, 0.1, 0.26, 0.07, '#e2b36a').add('cyl', 0, 0.09, 0, 0.085, 0.24, 0.085, '#a8502a').add('ball', 0, 0.21, 0, 0.085, 0.085, 0.085, '#a8502a').add('ball', 0, 0.02, 0.045, 0.1, 0.26, 0.07, '#e2b36a').add('box', 0, 0.13, 0.05, 0.025, 0.14, 0.02, '#f2c418');
   else if (kind === 'chips') b.add('box', 0, 0, 0, 0.2, 0.26, 0.11, '#e8483a').add('box', 0, 0, 0.058, 0.14, 0.12, 0.005, '#ffd23a').add('ball', 0, 0.16, 0, 0.12, 0.05, 0.08, '#f2c95a').add('ball', 0.04, 0.19, 0, 0.09, 0.04, 0.07, '#f2c95a');

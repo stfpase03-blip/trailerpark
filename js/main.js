@@ -7,14 +7,14 @@ import { makeMoped, rollMoped, ride } from './moped.js';
 import { uTime } from './water.js';
 import { makeCrime } from './crime.js';
 import { makeStory, levelOf, RANKS } from './story.js';
-import { Plot, PIECES, PAINTS, RES, START_BUILD, keys as cellKeys, inside } from './build.js';
+import { Plot, PIECES, PAINTS, RES, START_BUILD, keys as cellKeys, inside, GROW, stage } from './build.js';
 import { BigMap, KINDS } from './mapview.js';
 import { GOALS, nearest, path, length } from './route.js';
 import { makeCharacter, animate, randomLook, disposeCharacter, NAMES } from './chars.js';
 import { Builder, MAT, rnd, pick, clamp } from './util.js';
 import { initAudio, play, loop, speak, listener, opt, saveOpt } from './audio.js';
 import { L } from './lines.js';
-import { GANGS } from './zones.js';
+import { GANGS, UNIFORM } from './zones.js';
 import { rollCar, freeCar } from './vehicles.js';
 import { makeUnderworld, GOODS, GEAR, OUTFITS } from './underworld.js';
 
@@ -88,15 +88,17 @@ const ITEMS = {
   korn: { n: 'Fusel', i: '🥃', p: 6, d: 'Füllt den Pegel kräftig. Knallt rein.' },
   wurst: { n: 'Grillwurst', i: '🌭', p: 3, d: 'Macht satt. Vom eigenen Grill noch besser.' },
   roh: { n: 'Rohe Wurst', i: '🥩', p: 1, d: 'Ab auf den Grill damit.' },
+  schnaps: { n: 'Selbstgebrannter', i: '🍶', p: 9, d: 'Aus der eigenen Brennerei. Knallt böse.' },
   chips: { n: 'Chips', i: '🍟', p: 2, d: 'Fettig und gut.' },
   cola: { n: 'Billig-Cola', i: '🥤', p: 1, d: 'Macht nüchterner. Füllt den Pegel nicht.' },
   ...DRUGS,
 };
 const SHOP = ['bier', 'korn', 'kippe', 'roh', 'chips', 'cola'];
+const SUPPLY = { samen: { n: 'Hanfsamen', i: '🌱', p: 6 }, sporen: { n: 'Pilzsporen', i: '🫙', p: 5 }, zucker: { n: 'Zucker & Hefe', i: '🧂', p: 3 } };
 const fresh = () => ({
   hp: 100, food: 80, drink: 80, fun: 50, high: 0, money: 20, x: 36, z: -14,
   res: { holz: 12, stein: 4, schrott: 4 }, xp: 0, job: null, build: START_BUILD.map(p => ({ ...p })), paint: 0,
-  inv: { kippe: 5, bier: 5, roh: 2 }, goods: {}, gear: {}, gang: null, outfit: 0,
+  inv: { kippe: 5, bier: 5, roh: 2 }, goods: {}, supply: {}, gear: {}, gang: null, outfit: 0,
   stats: { bottles: 0, ko: 0, grill: 0, drugs: 0, dist: 0 }, quest: 0,
 });
 let S = fresh();
@@ -191,7 +193,7 @@ function spawnNPC(x, z, role = 'bewohner', spot = null, extra = null) {
     : role === 'dealer' ? { ...randomLook(), shirt: '#333a42', pants: '#2b2b33', style: 'hat', shades: true, tank: false, shorts: false } : randomLook();
   look = { ...look, ...extra };
   const name = pick(NAMES), female = role === 'bewohner' && FEMALE.has(name) || role === 'gang' && FEMALE.has(name);
-  if (female) Object.assign(look, { beard: false, style: pick(['bun', 'curlers', 'bun', 'cap']) });
+  if (female && !look.uniform) Object.assign(look, { beard: false, style: pick(['bun', 'curlers', 'bun', 'cap']) });
   const obj = makeCharacter(look);
   obj.position.set(x, 0, z); scene.add(obj);
   obj.userData.voice = female ? pick(['f1', 'f2', 'f3']) : pick(['m1', 'm2', 'm3']); obj.userData.pitch = rnd(0.9, 1.12);
@@ -323,7 +325,7 @@ function jump() {
 
 const crime = makeCrime({ npcs, player, world, say, toast, spawnNPC, P });
 const story = makeStory({ npcs, player, scene, world, say, toast, sfx, spawnNPC, removeNPC, state: () => S, add: (k, v) => add(k, v), openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu() });
-const under = makeUnderworld({ npcs, player, scene, world, say, toast, spawnNPC, removeNPC, animate, P, story, state: () => S, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), addWanted: v => { wanted += v; }, nearCar: () => !!(P.car || nearParked()), sellCar: () => { const t = nearParked(); if (P.car) { exitCar(); return sellNearest(); } if (t) { world.takeCar(t); freeCar(t.car.mesh); return true; } return false; } });
+const under = makeUnderworld({ npcs, player, scene, world, say, toast, spawnNPC, removeNPC, animate, P, story, state: () => S, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), addWanted: v => { wanted += v; }, dress: () => wear(S.outfit), nearCar: () => !!(P.car || nearParked()), sellCar: () => { const t = nearParked(); if (P.car) { exitCar(); return sellNearest(); } if (t) { world.takeCar(t); freeCar(t.car.mesh); return true; } return false; } });
 const nearParked = () => world.loose.things.find(t => Math.hypot(t.x - player.position.x, t.z - player.position.z) < 14);
 function sellNearest() { const t = nearParked(); if (!t) return false; world.takeCar(t); freeCar(t.car.mesh); return true; }
 
@@ -439,6 +441,7 @@ function consume(id) {
     () => { sfx.eat(); const m = player.userData.mouth.getWorldPosition(new THREE.Vector3()); for (let i = 0; i < 3; i++) puff(m.x, m.y - 0.15, m.z, '#c99a5a', 0.06, -1.2, 0.5); });
   if (id === 'bier') { play('hiss', { vol: 0.5 }); add('drink', 30); add('fun', 9); add('high', 11); later(0.9, sfx.drink); later(2.9, () => speak(player.userData, L.ahh[0])); S.inv.leer = (S.inv.leer || 0) + 1; }
   if (id === 'korn') { add('drink', 40); add('fun', 14); add('high', 30); later(0.9, sfx.drink); later(2.4, () => speak(player.userData, L.ahh[1])); }
+  if (id === 'schnaps') { under.consumed(); add('drink', 45); add('fun', 18); add('high', 34); add('hp', -4); later(0.9, sfx.drink); later(2.4, () => speak(player.userData, L.ahh[1])); }
   if (id === 'cola') { add('high', -20); add('hp', 4); later(0.9, sfx.drink); }
   if (id === 'wurst') { add('food', 40); add('hp', 18); add('fun', 6); }
   if (id === 'chips') { add('food', 18); add('drink', -6); }
@@ -463,7 +466,7 @@ const used = new Map(); // id -> Zeitpunkt, ab dem es wieder geht
 let clock = 0, sitting = null;
 function standUp() { if (sitting) { sitting = null; P.sit = false; } }
 const LABEL = {
-  stash: ['💰', 'Klauen'], car: ['🚗', 'Klauen'], exit: ['🚗', 'Aussteigen'], mode: ['👕', 'Klamotten'], sell: ['💵', 'Verkaufen'], boss: ['🤝', 'Boss'], fence: ['♻️', 'Hehler'], loot: ['📦', 'Durchsuchen'],
+  stash: ['💰', 'Klauen'], grow: ['🌱', 'Anbau'], car: ['🚗', 'Klauen'], exit: ['🚗', 'Aussteigen'], mode: ['👕', 'Klamotten'], sell: ['💵', 'Verkaufen'], boss: ['🤝', 'Boss'], fence: ['♻️', 'Hehler'], loot: ['📦', 'Durchsuchen'],
   pet: ['🐶', 'Streicheln'], fridge: ['🧊', 'Kühlschrank'], tv: ['📺', 'Glotzen'],
   bottle: ['🍾', 'Flasche'], grill: ['🔥', 'Grillen'], kiosk: ['🏪', 'Kiosk'], sofa: ['🛋️', 'Sitzen'], trash: ['🗑️', 'Wühlen'],
   toilet: ['🚽', 'Dixi'], bed: ['🛏️', 'Pennen'], fire: ['♨️', 'Wärmen'], dealer: ['🕶️', 'Dealer'],
@@ -498,6 +501,17 @@ function act() {
   if (!running || menuOpen || P.ko) return;
   const t = target(); if (!t) return;
   switch (t.type) {
+    case 'grow': {
+      const b = t.p, g = GROW[b.t], sup = SUPPLY[g.need];
+      if (b.g === undefined) {
+        if ((S.supply[g.need] || 0) < g.n) { toast(`Dir fehlt ${g.n}× ${sup.n}. Gibt's im Baumarkt.`); break; }
+        S.supply[g.need] -= g.n; b.g = g.time; play(b.t === 'brenner' ? 'pour' : 'paper'); toast(`${PIECES[b.t].i} Läuft. Fertig in ${Math.round(g.time / 60 * 10) / 10} Minuten.`);
+      } else if (b.g > 0) { toast(`Noch ${Math.ceil(b.g)} Sekunden.`); break; }
+      else {
+        S.inv[g.out] = (S.inv[g.out] || 0) + g.yield; delete b.g; story.xp(10); play(b.t === 'brenner' ? 'clink' : 'paper'); toast(`${ITEMS[g.out].i} Geerntet: ${g.yield}× ${ITEMS[g.out].n}`);
+      }
+      P.action = 'PickUp_Table'; P.use = 1; plot.rebuild(S.build, PAINTS[S.paint]); save(); break;
+    }
     case 'car': stealCar(t); break;
     case 'exit': exitCar(); break;
     case 'mode': openMode(); break;
@@ -552,7 +566,7 @@ function act() {
     case 'dealer': say(t.n.obj, pick(L.dealer)); openDealer(t.n.spot); break;
     case 'toilet': used.set(t.id, clock + 40); add('fun', 5); add('high', -8); play('toilet'); toast(pick(['Du willst nicht wissen, wie es da drin aussah.', 'Erleichtert. Kein Klopapier.'])); break;
     case 'fire': add('fun', 8); used.set(t.id, clock + 20); toast('Schön warm. Riecht nach verbranntem Reifen.'); break;
-    case 'bed': S.hp = 100; add('high', -100); add('food', -12); add('drink', -10); for (const k in fx) fx[k] = 0; day = 0.3; wanted = 0; moped.position.set(52, 0, -9); flash('#000000'); flashT = 1.2; toast('Ausgeschlafen. Spielstand gespeichert.'); save(); break;
+    case 'bed': S.hp = 100; add('high', -100); add('food', -12); add('drink', -10); for (const k in fx) fx[k] = 0; day = 0.3; wanted = 0; grow(120); moped.position.set(52, 0, -9); flash('#000000'); flashT = 1.2; toast('Ausgeschlafen. Spielstand gespeichert.'); save(); break;
     case 'moped': P.ride = true; play('carstart', { rate: 1.6, vol: 0.5 }); break;
     case 'off': P.ride = false; P.sit = false; moped.position.set(player.position.x, 0, player.position.z); player.position.x += Math.cos(P.yaw) * 1.1; player.position.z -= Math.sin(P.yaw) * 1.1; world.collide(player.position, 0.45); break;
     case 'npc': {
@@ -564,6 +578,16 @@ function act() {
       add('fun', 3);
     }
   }
+}
+
+// ---------- Anbau ----------
+function grow(dt) {
+  let changed = false;
+  for (const b of S.build) if (b.g > 0) {
+    const before = stage(b); b.g = Math.max(0, b.g - dt);
+    if (stage(b) !== before) { changed = true; if (b.g === 0) toast(`${PIECES[b.t].i} ${PIECES[b.t].n} ist fertig!`); }
+  }
+  if (changed) plot.rebuild(S.build, PAINTS[S.paint]);
 }
 
 // ---------- Sammeln ----------
@@ -666,7 +690,8 @@ function paintTrailer() {
 // ---------- Baumarkt und Wache ----------
 function openStore() {
   openMenu('🧱 Baumarkt „Hammer-Horst“', `<p>Dein Geld: <b>${S.money} €</b></p>` + Object.entries(RES).map(([k, r]) =>
-    `<div class="row"><span class="ico">${r.i}</span><span class="grow"><b>10 × ${r.n}</b><small>Du hast ${S.res[k]}</small></span><button data-res="${k}" ${S.money < r.p * 5 ? 'disabled' : ''}>${r.p * 5} €</button></div>`).join(''));
+    `<div class="row"><span class="ico">${r.i}</span><span class="grow"><b>10 × ${r.n}</b><small>Du hast ${S.res[k]}</small></span><button data-res="${k}" ${S.money < r.p * 5 ? 'disabled' : ''}>${r.p * 5} €</button></div>`).join('') + '<p><b>Gartenecke</b></p>' + Object.entries(SUPPLY).map(([k, r]) =>
+    `<div class="row"><span class="ico">${r.i}</span><span class="grow"><b>${r.n}</b><small>Du hast ${S.supply[k] || 0}</small></span><button data-supply="${k}" ${S.money < r.p ? 'disabled' : ''}>${r.p} €</button></div>`).join(''));
 }
 function openPolice() {
   const fine = Math.ceil(wanted) * 4;
@@ -678,7 +703,7 @@ function openPolice() {
 // ---------- Klamottenladen ----------
 function wear(i) {
   S.outfit = i;
-  const fresh2 = makeCharacter({ skin: '#e0a57a', hair: '#5a3618', build: 'belly', beard: true, ...OUTFITS[i].look });
+  const fresh2 = makeCharacter({ skin: '#e0a57a', hair: '#5a3618', build: 'belly', beard: true, ...OUTFITS[i].look, ...(S.gang && { ...UNIFORM[S.gang.id], beard: true, hair: '#5a3618' }) });
   disposeCharacter(player); player.clear();
   player.add(...fresh2.children); player.userData = fresh2.userData; player.userData.voice = 'm1'; player.userData.pitch = 0.92;
   player.userData.hand.add(prop); P.consume = null;
@@ -761,8 +786,9 @@ $('menu').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   play('metal_light', { vol: 0.12, rate: 1.8 });
   if (b.dataset.gang) return under.gangButton(b.dataset.gang);
+  if (b.dataset.supply) { const k = b.dataset.supply; if (S.money >= SUPPLY[k].p) { S.money -= SUPPLY[k].p; S.supply[k] = (S.supply[k] || 0) + 1; sfx.coin(); openStore(); } return; }
   if (b.dataset.fence) return under.fenceButton(b.dataset.fence);
-  if (b.dataset.wear) { const i = +b.dataset.wear; S.owned = S.owned || {}; if (!S.owned[i] && i) { S.money -= OUTFITS[i].p; S.owned[i] = 1; sfx.coin(); } play('zipper'); wear(i); return openMode(); }
+  if (b.dataset.wear) { const i = +b.dataset.wear; S.owned = S.owned || {}; if (!S.owned[i] && i) { S.money -= OUTFITS[i].p; S.owned[i] = 1; sfx.coin(); } play('zipper'); wear(i); if (S.gang) toast('Solange du in der Gang bist, trägst du deren Kluft.'); return openMode(); }
   if (b.dataset.opt) { const [k, v] = b.dataset.opt.split(':'); opt[k] = +v; saveOpt(); applyOpt(); return openHelp(); }
   if (b.id === 'close') return closeMenu();
   if (b.id === 'flip') return flip();
@@ -792,7 +818,7 @@ function openHelp() {
   <h4>Steuerung</h4>${slider('sens', 'Kamera-Tempo', 40, 200, opt.sens ?? 100)}${choice('follow', 'Kamera dreht mit', [[1, 'An'], [0, 'Aus']], opt.follow ?? 1)}
   <h4>So geht's</h4><p><b>Handy:</b> links wischen zum Laufen (ganz außen = rennen), rechts wischen zum Umschauen.</p>
   <p><b>PC:</b> WASD, Shift rennen, E benutzen, F schlagen, Leertaste springen, I Tasche, M Karte, B Bauen (R drehen).</p>
-  <p>Autos knacken, Beute und Karren bei Schrott-Ede verkaufen. Gangs haben Reviere: beim Boss beitreten, Ware verkaufen, abzahlen. Nachbarn mit ❗ haben Aufträge. Halte deinen 🍺-Pegel oben.</p>`);
+  <p>Autos knacken, Beute und Karren bei Schrott-Ede verkaufen. Gangs haben Reviere: beim Boss beitreten, Ware verkaufen, abzahlen. Auf dem Grundstück kannst du Hanftöpfe, Pilzkisten und eine Brennerei bauen (Zubehör im Baumarkt). Verkauf nicht in fremden Gang-Revieren. Nachbarn mit ❗ haben Aufträge. Halte deinen 🍺-Pegel oben.</p>`);
 }
 $('menu').addEventListener('input', e => { const k = e.target.dataset.slide; if (k) { opt[k] = +e.target.value; saveOpt(); } });
 
@@ -978,6 +1004,7 @@ function update(dt) {
   wanted = Math.max(0, wanted - dt * 0.08);
 
   updateBuild();
+  grow(dt);
   const biker = under.update(dt);
   soundscape(dt, biker);
   crime.update(dt); story.update(dt, clock); ripple(dt);
@@ -1118,7 +1145,7 @@ function frame(now) {
 
 function boot(data) {
   load(data && data.S);
-  player.userData.voice = 'm1'; player.userData.pitch = 0.92; if (S.outfit) wear(S.outfit); applyOpt();
+  player.userData.voice = 'm1'; player.userData.pitch = 0.92; if (S.outfit || S.gang) wear(S.outfit); applyOpt();
   player.position.set(S.x, 0, S.z);
   moped.position.set(52, 0, -9);
   plot.rebuild(S.build, PAINTS[S.paint]);

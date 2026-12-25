@@ -25,6 +25,9 @@ export const PIECES = {
   schirm: { n: 'Sonnenschirm', i: '⛱️', slot: 'obj', cost: { holz: 3, schrott: 2 }, lv: 3 },
   trampolin: { n: 'Trampolin', i: '🤸', slot: 'obj', cost: { schrott: 8 }, lv: 4 },
   huette: { n: 'Hundehütte', i: '🐶', slot: 'obj', cost: { holz: 8 }, lv: 5 },
+  hanf: { n: 'Hanftopf', i: '🌿', slot: 'obj', cost: { holz: 2 } },
+  pilzkiste: { n: 'Pilzkiste', i: '🍄', slot: 'obj', cost: { holz: 4 } },
+  brenner: { n: 'Brennerei', i: '⚗️', slot: 'obj', cost: { schrott: 6, stein: 2 } },
   trailer: { n: 'Wohnwagen', i: '🚐', slot: 'obj', cost: {} },
 };
 export const PAINTS = ['#8fc7d9', '#e9e4d4', '#f0c26b', '#d98a8a', '#c9d98f', '#b9a6c9', '#e86a8f', '#3c4048'];
@@ -76,6 +79,7 @@ function piece(p, paint, out, roofs) {
     case 'schirm': DECO.parasol(o, 0, 0); break;
     case 'trampolin': DECO.trampoline(o, 0, 0); break;
     case 'huette': DECO.doghouse(o, 0, 0); break;
+    case 'hanf': case 'pilzkiste': case 'brenner': grower(o, p); break;
     case 'trailer': o.trailer(0, 0, paint, 1, 9.6, true); break;
   }
   // Drehen (in 90°-Schritten) und verschieben
@@ -109,6 +113,39 @@ function piece(p, paint, out, roofs) {
     const [ax, az] = turn(t.x, t.z);
     out.things.push({ ...t, x: ax + cx, z: az + cz, rot: a, yaw: t.yaw === undefined ? undefined : t.yaw + a, id: `bau:${t.type}:${p.i}:${p.j}` });
   }
+}
+
+// Anbau und Brennerei. p.g: undefined = leer, >0 läuft noch, 0 = fertig
+export const GROW = {
+  hanf: { time: 150, need: 'samen', n: 1, out: 'tuete', yield: 3, start: 'Anpflanzen' },
+  pilzkiste: { time: 120, need: 'sporen', n: 1, out: 'pilz', yield: 3, start: 'Ansetzen' },
+  brenner: { time: 90, need: 'zucker', n: 2, out: 'schnaps', yield: 3, start: 'Brennen' },
+};
+export const stage = p => p.g === undefined ? 0 : p.g <= 0 ? 3 : p.g > GROW[p.t].time / 2 ? 1 : 2;
+function grower(o, p) {
+  const b = o.b, s = stage(p), r = o.r;
+  if (p.t === 'hanf') {
+    b.add('cyl', 0, 0.3, 0, 0.9, 0.6, 0.9, '#a8542f').add('cyl', 0, 0.6, 0, 1.0, 0.1, 1.0, '#8a4224').add('cyl', 0, 0.63, 0, 0.82, 0.06, 0.82, '#4a3424');
+    const h = [0, 0.45, 1.0, 1.6][s];
+    if (s) {
+      b.add('cyl', 0, 0.65 + h / 2, 0, 0.08, h, 0.08, '#4f7a2f');
+      for (let k = 0; k < s * 6; k++) { const a = k * 2.4, y = 0.75 + h * (k / (s * 6)), w = 0.65 * (1 - k / (s * 9)); b.add('cone', Math.cos(a) * w * 0.4, y, Math.sin(a) * w * 0.4, 0.14, w, 0.05, k % 2 ? '#3f9a3a' : '#56b045', Math.sin(a) * 1.2, 0, -Math.cos(a) * 1.2); }
+      if (s === 3) for (let k = 0; k < 7; k++) b.add('rock', r.range(-0.22, 0.22), 0.9 + k * 0.22, r.range(-0.22, 0.22), 0.2, 0.28, 0.2, '#a9c86a');
+    }
+    o.circles.push([0, 0, 0.45]);
+  } else if (p.t === 'pilzkiste') {
+    b.add('box', 0, 0.25, 0, 1.5, 0.5, 1.0, '#8a6a48').add('box', 0, 0.52, 0, 1.36, 0.05, 0.86, '#3f2f20');
+    for (let k = 0; k < [0, 5, 9, 12][s]; k++) { const x = -0.55 + (k % 4) * 0.36, z = -0.28 + (k / 4 | 0) * 0.28, h = [0, 0.1, 0.2, 0.32][s]; b.add('cyl', x, 0.54 + h / 2, z, 0.07, h, 0.07, '#e8e0cc').add('ball', x, 0.54 + h, z, h, h * 0.7, h, k % 3 ? '#c4392f' : '#a9702f'); }
+    o.circles.push([0, 0, 0.7]);
+  } else {
+    b.add('cyl', -0.35, 0.75, 0, 0.9, 1.0, 0.9, '#c07a3a').add('ball', -0.35, 1.25, 0, 0.9, 0.55, 0.9, '#c07a3a').add('cyl', -0.35, 1.65, 0, 0.12, 0.35, 0.12, '#9a5a28')
+      .add('box', 0.05, 1.8, 0, 0.85, 0.09, 0.09, '#9a5a28').add('cyl', 0.5, 0.45, 0, 0.6, 0.9, 0.6, '#6a5238').add('torus', 0.5, 1.45, 0, 0.45, 0.45, 1.6, '#c07a3a', 1.57).add('cyl', 0.5, 1.2, 0, 0.07, 0.7, 0.07, '#9a5a28');
+    for (const x of [-0.65, -0.05]) b.add('box', x, 0.12, 0, 0.14, 0.24, 0.8, '#4a4a4a');
+    if (s === 1 || s === 2) o.glow.add('cone', -0.35, 0.22, 0.2, 0.3, 0.35, 0.3, '#ff8a1f').add('cone', -0.2, 0.18, 0.1, 0.2, 0.25, 0.2, '#ffd23a');
+    if (s === 3) for (let k = 0; k < 3; k++) b.add('cyl', 0.15 + k * 0.28, 0.2, 0.55, 0.2, 0.4, 0.2, '#d9e8ee').add('cyl', 0.15 + k * 0.28, 0.46, 0.55, 0.08, 0.12, 0.08, '#c4392f');
+    o.circles.push([-0.35, 0, 0.55], [0.5, 0, 0.35]);
+  }
+  o.thing('grow', 0, 0, 1.7, { p });
 }
 
 export class Plot {
