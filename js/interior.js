@@ -110,6 +110,8 @@ export function buildTrailer(o, x, z, color, f, len, own) {
   o.thing('tv', x + tx, Z(0.85), 1.1);
   o.thing('sofa', x + L - 0.65, Z(-0.55), 1.3, { face: 1, yaw: -Math.PI / 2 });
   o.tops.push({ top, glow });
-  o.rooms.push({ box: [x - L, z - D, x + L, z + D], top: o.tops.length - 1 });
+  o.rooms.push({ box: [x - L, z - D, x + L, z + D], top: o.tops.length - 1, own, door: { x: door, z: Z(D), dx: 0, dz: f } });
+  if (!own) { o.thing('stash', x + 1.3, Z(-0.85), 1.0); o.thing('loot', x - L + 2.2, Z(-0.9), 1.0); }
+  d.add('box', x, 0.008, z, len + 1.2, 0.015, D * 2 + 1.0, '#4f6a34'); // Schlagschatten
   o.map.push([x - L, z - D, len, D * 2, color]);
 }

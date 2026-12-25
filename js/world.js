@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { Builder, seeded, MAT } from './util.js';
 import { buildTrailer } from './interior.js';
 import { DECO, YARD } from './deco.js';
+import { PLACES, scatter } from './outskirts.js';
+import { blob } from './water.js';
 
 export const CHUNK = 64;
 export const ROAD = 9;
@@ -15,13 +17,9 @@ export function chunkKind(cx, cz) {
   if (cx === 0 && cz === -1) return 'plot';
   if ((cx === -1 && cz === 0) || (mod(cx, 6) === 2 && mod(cz, 6) === 4)) return 'baumarkt';
   if ((cx === 1 && cz === 0) || (mod(cx, 7) === 4 && mod(cz, 7) === 3)) return 'police';
-  const r = seeded(cx * 3 + 11, cz * 3 - 7)();
-  if (r < 0.55) return 'park';
-  if (r < 0.66) return 'junk';
-  if (r < 0.77) return 'forest';
-  if (r < 0.86) return 'lake';
-  if (r < 0.94) return 'party';
-  return 'market';
+  let r = seeded(cx * 3 + 11, cz * 3 - 7)();
+  for (const [kind, share] of [['park', .42], ['junk', .07], ['forest', .1], ['lake', .08], ['party', .07], ['market', .06], ['farm', .1], ['playground', .04], ['bolz', .03], ['tanke', .03]]) if ((r -= share) < 0) return kind;
+  return 'park';
 }
 
 const PAINT = ['#e9e4d4', '#9fd0c7', '#f0c26b', '#d98a8a', '#a9bbe0', '#c9d98f', '#e8a15c', '#b9a6c9'];
@@ -58,7 +56,7 @@ export class Chunk {
     const solid = o.b.mesh(), small = o.d.mesh(MAT, false, true), glow = o.glow.mesh(GLOW, false, false);
     group.add(solid, small, glow);
     const tops = o.tops.map(t => { const g = new THREE.Group(); g.add(t.top.mesh(), t.glow.mesh(GLOW, false, false)); group.add(g); return g; });
-    return { small, tops, rooms: o.rooms.map(r => ({ box: r.box, top: tops[r.top] })) };
+    return { small, tops, rooms: o.rooms.map(r => ({ ...r, top: tops[r.top] })) };
   }
 
   constructor(cx, cz) {
@@ -70,7 +68,7 @@ export class Chunk {
     const r = this.r = seeded(cx, cz);
     const X = this.X = cx * CHUNK, Z = this.Z = cz * CHUNK;
 
-    const ground = { park: '#8fbf55', junk: '#b09468', forest: '#5f9a45', lake: '#8fc25a', party: '#a9a35e', market: '#a7a9a0', home: '#93c058', plot: '#9cc75c', police: '#a7a9a0', baumarkt: '#b4aea2' }[this.kind];
+    const ground = { park: '#8fbf55', junk: '#b09468', forest: '#5f9a45', lake: '#8fc25a', party: '#a9a35e', market: '#a7a9a0', home: '#93c058', plot: '#9cc75c', police: '#a7a9a0', baumarkt: '#b4aea2', farm: '#9a8a52', tanke: '#a3a79a', playground: '#8fbf55', bolz: '#86b552' }[this.kind];
     this.rect(ROAD, ROAD, CHUNK - ROAD, CHUNK - ROAD, 0, ground);
     this.rect(0, 0, CHUNK, ROAD, 0, '#6d6a68');
     this.rect(0, ROAD, ROAD, CHUNK - ROAD, 0, '#6d6a68');
@@ -84,6 +82,7 @@ export class Chunk {
     for (let i = 0; i < (clean ? 0 : 90); i++) this.litter(X + r.range(1, CHUNK - 1), Z + r.range(1, CHUNK - 1));
 
     if (this.kind === 'home') this.home();
+    else if (PLACES[this.kind]) PLACES[this.kind](this);
     else if (this.kind === 'plot') this.plot();
     else if (this.kind === 'police') this.police();
     else if (this.kind === 'baumarkt') this.baumarkt();
@@ -106,9 +105,10 @@ export class Chunk {
     this.cyl(X + ROAD + 0.6, Z + ROAD + 0.6, 0.22, 5, '#565b60', true);
     this.glow.add('ball', X + ROAD + 0.6, 5.1, Z + ROAD + 0.6, 0.6, 0.4, 0.6, '#fff0a0');
     this.streets();
+    if (!['plot', 'lake', 'police', 'baumarkt', 'tanke', 'bolz'].includes(this.kind)) scatter(this);
     if (this.kind !== 'lake') for (let i = 0; i < (clean ? 45 : 90); i++) {
       const x = X + r.range(ROAD + 0.5, CHUNK - 0.5), z = Z + r.range(ROAD + 0.5, CHUNK - 0.5);
-      if (!this.rooms.some(m => x > m.box[0] - 0.3 && x < m.box[2] + 0.3 && z > m.box[1] - 0.3 && z < m.box[3] + 0.3) && this.kind !== 'baumarkt' && this.kind !== 'police') {
+      if (!this.rooms.some(m => x > m.box[0] - 0.3 && x < m.box[2] + 0.3 && z > m.box[1] - 0.3 && z < m.box[3] + 0.3) && !['baumarkt', 'police', 'tanke', 'playground', 'bolz', 'farm'].includes(this.kind)) {
         if (r() < 0.2) DECO.flower(this, x, z); else DECO.tuft(this, x, z);
       }
     }
@@ -208,9 +208,16 @@ export class Chunk {
     }
     for (const [x, z] of [[24, 6.5], [6.5, 40]]) this.flat.add('cyl', X + x, -0.043, Z + z, 1.1, 0.1, 1.1, '#43403e').add('cyl', X + x, -0.04, Z + z, 0.7, 0.1, 0.7, '#57534f');
     for (let i = 0; i < 5; i++) this.flat.add('box', X + 1.4 + i * 1.5, -0.038, Z + ROAD + 0.4, 0.8, 0.1, 0.6, '#d8d4c8');
-    this.cyl(X + CHUNK - 4, Z + ROAD + 0.8, 0.28, 6.5, '#6e4d33', true);
-    this.d.add('box', X + CHUNK - 4, 6.2, Z + ROAD + 0.8, 0.12, 0.12, 1.6, '#4a3424');
-    for (const s of [-0.6, 0.6]) for (let k = 0; k < 8; k++) this.d.add('box', X + CHUNK - 4 - 4 - k * 8, 6.1 - Math.sin((k + 0.5) / 8 * Math.PI) * 0.5, Z + ROAD + 0.8 + s, 8.05, 0.025, 0.025, '#222222');
+    const z = Z + ROAD + 0.8;
+    for (const px of [X + 28, X + 60]) {
+      this.cyl(px, z, 0.3, 6.6, '#6e4d33', true);
+      this.d.add('box', px, 6.35, z, 0.14, 0.14, 1.7, '#4a3424');
+      for (const s of [-0.7, 0, 0.7]) this.d.add('cyl', px, 6.52, z + s, 0.12, 0.2, 0.12, '#7fb6a0');
+      for (let k = 0; k < 10; k++) {
+        const y = t => 6.6 - 4 * t * (1 - t) * 0.6, a = k / 10, b = (k + 1) / 10, dx = 3.2, dy = y(b) - y(a);
+        for (const s of [-0.7, 0.7]) this.b.add('box', px + (a + b) * 16, (y(a) + y(b)) / 2, z + s, Math.hypot(dx, dy) + 0.02, 0.035, 0.035, '#2a2a2e', 0, 0, Math.atan2(dy, dx));
+      }
+    }
   }
   rock(x, z) {
     this.b.add('rock', x, 0.55, z, 1.9, 1.5, 1.7, '#9a958a', 0.3, x).add('rock', x + 0.8, 0.25, z + 0.5, 0.9, 0.7, 0.9, '#858075', 0, z);
@@ -350,19 +357,38 @@ export class Chunk {
     }
   }
   lake() {
-    const b = this.b, r = this.r, x = this.X + 36, z = this.Z + 36;
-    this.flat.add('cyl', x, -0.02, z, 44, 0.1, 40, '#cdb67c').add('cyl', x, 0, z, 39, 0.1, 35, '#2f9fd0').add('cyl', x, 0.008, z, 26, 0.1, 22, '#2389bd');
+    const b = this.b, d = this.d, r = this.r, x = this.X + 36, z = this.Z + 36;
+    const p1 = r() * 6.28, p2 = r() * 6.28, shape = a => 1 + Math.sin(a * 3 + p1) * 0.06 + Math.sin(a * 5 + p2) * 0.035;
+    this.group.add(blob(x, z, 22.5, 20.5, 0.016, shape, [[0, '#cdb67c'], [0.93, '#cdb67c'], [1, '#a9a063']], GROUND),
+      blob(x, z, 19.8, 17.8, 0.026, shape, [[0, '#8d7a55'], [1, '#9b8a62']], GROUND),
+      blob(x, z, 19, 17, 0.06, shape, [[0, '#14506e'], [0.35, '#1c6c8c'], [0.62, '#2a8fa8'], [0.82, '#4fb0b4'], [0.9, '#7cc8bc'], [1, '#b4dcc8']]));
     this.water = [x, z, 19, 17];
-    for (let i = 0; i < 7; i++) {
-      const a = r() * 6.28;
-      this.tire(x + Math.cos(a) * r.range(4, 16), z + Math.sin(a) * r.range(4, 14), 0.08);
+    const rim = (a, f) => [x + Math.cos(a) * 19 * shape(a) * f, z + Math.sin(a) * 17 * shape(a) * f];
+    // Schilf und Seerosen
+    for (let i = 0; i < 26; i++) {
+      const a = r() * 6.28; if (a > 1.2 && a < 1.95) continue;
+      const [px, pz] = rim(a, r.range(0.9, 1.04));
+      for (let k = 0; k < 7; k++) { const sx = px + r.range(-0.6, 0.6), sz = pz + r.range(-0.6, 0.6), h = r.range(0.7, 1.6); d.add('cone', sx, h / 2, sz, 0.08, h, 0.08, k % 2 ? '#6f8f3a' : '#8aa84a', r.range(-0.15, 0.15)); if (k < 2) d.add('cyl', sx, h, sz, 0.12, 0.3, 0.12, '#6e4a2a'); }
     }
-    b.add('box', x - 8, 0.45, z + 3, 4, 0.5, 1.6, '#5fb8d8').add('box', x - 8, 0.72, z + 3, 3.4, 0.1, 1.2, '#8a6a48');
-    for (let i = 0; i < 8; i++) {
-      const a = i / 8 * 6.28 + 0.4, px = x + Math.cos(a) * 25, pz = z + Math.sin(a) * 23;
-      if (i % 2) this.tree(px, pz, r.range(0.8, 1.1)); else this.bottle(px, pz);
+    for (let i = 0; i < 22; i++) { const [px, pz] = rim(r() * 6.28, r.range(0.45, 0.82)); d.add('cyl', px, 0.085, pz, r.range(0.5, 1), 0.02, r.range(0.5, 0.9), '#3f8a3f'); if (r() < 0.35) d.add('cone', px, 0.18, pz, 0.28, 0.18, 0.28, '#ff9ac0'); }
+    // Steg
+    const [jx, jz] = rim(1.57, 1.08);
+    for (let i = 0; i < 16; i++) b.add('box', jx + r.range(-0.05, 0.05), 0.24, jz - i * 0.5, 2.2, 0.1, 0.44, i % 3 ? '#a8804f' : '#96704a');
+    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) b.add('cyl', jx + s * 1.05, 0.3, jz - i * 2.4, 0.22, 0.9, 0.22, '#6e4d33');
+    d.add('cyl', jx + 0.8, 0.45, jz - 6.6, 0.4, 0.32, 0.4, '#8d9499').add('cyl', jx - 0.7, 0.9, jz - 7.2, 0.04, 1.8, 0.04, '#444444', -0.8);
+    // Kahn, versunkener Reifen, Quietscheenten, Einkaufswagen im Schlamm
+    const bx = x - 7, bz = z + 2;
+    b.add('box', bx, 0.16, bz, 3.4, 0.16, 1.4, '#8a5a3a');
+    for (const s of [-0.75, 0.75]) b.add('box', bx, 0.34, bz + s, 3.5, 0.36, 0.14, '#3f8fb8', -s * 0.25);
+    for (const s of [-1, 1]) b.add('box', bx + s * 1.95, 0.34, bz, 0.9, 0.34, 0.95, '#3f8fb8', 0, s * 0.78).add('box', bx + s * 0.6, 0.4, bz, 0.35, 0.07, 1.4, '#a8804f');
+    for (let i = 0; i < 4; i++) { const [px, pz] = rim(r() * 6.28, r.range(0.3, 0.8)); b.add('torus', px, 0.04, pz, 1.2, 1.2, 1.2, '#1f2125', 1.2, r() * 3); }
+    for (let i = 0; i < 5; i++) { const [px, pz] = rim(r() * 6.28, r.range(0.2, 0.8)); d.add('ball', px, 0.2, pz, 0.45, 0.3, 0.6, '#ffd23a').add('ball', px, 0.45, pz + 0.2, 0.28, 0.28, 0.28, '#ffd23a').add('cone', px, 0.43, pz + 0.4, 0.1, 0.16, 0.1, '#ff8a1f', 1.57); }
+    DECO.cart(this, x + 12, z - 9);
+    for (let i = 0; i < 10; i++) {
+      const a = i / 10 * 6.28 + 0.4, px = x + Math.cos(a) * 25.5, pz = z + Math.sin(a) * 23;
+      if (i % 3) this.tree(px, pz, r.range(0.8, 1.2)); else this.bottle(px, pz);
     }
-    this.sofa(x + 20, z - 19, 1); this.grill(x + 15, z - 21);
+    this.sofa(x + 20, z - 19, 1); this.grill(x + 15, z - 21); DECO.parasol(this, x - 20, z + 19); DECO.chair(this, x - 17, z + 20); DECO.sign(this, x - 14, z - 21);
     this.map.push([x - 19, z - 17, 38, 34, '#2f9fd0']);
   }
 }

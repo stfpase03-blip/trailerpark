@@ -29,6 +29,7 @@ body.playing .ui{display:block}
 .bar div{flex:1;height:8px;background:#ffffff33;border-radius:5px;overflow:hidden}
 .bar i{display:block;height:100%}
 #fx{font-size:11px;font-weight:800;color:#e8c8ff;line-height:1.5}
+#lvl{font-size:11px;font-weight:800}#xpbar{height:4px;background:#ffffff33;border-radius:3px;overflow:hidden;margin:2px 0}#xpbar i{display:block;height:100%;background:#ffd21f}
 #res{font-size:12px;font-weight:800;white-space:nowrap}
 #map.ui{pointer-events:auto;cursor:pointer}
 #money{font-size:18px;font-weight:900;color:#ffd21f}
@@ -57,12 +58,18 @@ body.building #bPunch,body.building #bJump,body.building #bInv,body.building #qu
 #mapbtns{position:fixed;top:calc(10px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));display:flex;flex-direction:column;gap:8px}
 #mapbtns button{width:46px;height:46px;padding:0;font-size:22px}
 #legend{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));background:#1c2230e6;border-radius:14px;padding:8px;display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center;font-size:12px;font-weight:700;pointer-events:none}
+.bubble{opacity:.92}
+@media (orientation:landscape){
+  #feed{top:calc(6px + env(safe-area-inset-top));left:calc(170px + env(safe-area-inset-left));right:calc(190px + env(safe-area-inset-right))}
+  #stats{padding:5px 9px}.bar{margin-top:1px}
+  #bBuild{right:calc(186px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom))}
+}
 #stick{position:fixed;display:none;width:110px;height:110px;margin:-55px;border-radius:50%;background:#ffffff33;border:2px solid #ffffffaa;pointer-events:none}
 #knob{position:absolute;left:30px;top:30px;width:46px;height:46px;border-radius:50%;background:#fffd}
 #feed{position:fixed;left:8px;right:8px;top:calc(186px + env(safe-area-inset-top));display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none;z-index:3;text-align:center}
 #toasts,#bubbles{display:flex;flex-direction:column;align-items:center;gap:4px}
-#toasts div{background:#1c2230d9;border-radius:10px;padding:4px 10px;font-size:12px;font-weight:700}
-.bubble{background:#fffffff0;color:#222;border-radius:10px;padding:4px 10px;font-size:12px;font-weight:700}
+#toasts div{background:#1c2230b8;border-radius:10px;padding:2px 8px;font-size:11px;font-weight:700}
+.bubble{background:#fffffff0;color:#222;border-radius:10px;padding:2px 8px;font-size:11px;font-weight:700}
 .bubble b{color:#b0461c}
 #flash{position:fixed;inset:0;opacity:0;pointer-events:none}
 #black{position:fixed;inset:0;background:#000;display:flex;align-items:center;justify-content:center;text-align:center;padding:30px;font-size:22px;font-weight:800;opacity:0;pointer-events:none;transition:opacity .6s;z-index:4}
@@ -88,6 +95,7 @@ h1{font-size:clamp(40px,12vw,78px);line-height:.95;color:#ffd21f;-webkit-text-st
 <div id="flash"></div>
 <div id="stats" class="ui">
   <div id="money"></div>
+  <div id="lvl"></div><div id="xpbar"><i id="xp"></i></div>
   <div id="res"></div>
   <div id="fx"></div>
   <div class="bar" title="Gesundheit"><span>❤️</span><div><i id="m_hp" style="background:#ff4d5e"></i></div></div>
@@ -123,5 +131,6 @@ h1{font-size:clamp(40px,12vw,78px);line-height:.95;color:#ffd21f;-webkit-text-st
   <div><button id="start" disabled>Lädt…</button><p>Ab 18 · Alles erfunden, nichts nachmachen</p></div>
 </div>
 <script type="module" src="js/main.js"></script>
+<script>navigator.serviceWorker?.register('sw.js').catch(() => {});</script>
 </body>
 </html>

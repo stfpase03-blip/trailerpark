@@ -13,6 +13,10 @@ export const KINDS = {
   lake: { c: '#8fc25a', i: '🎣', n: 'Tümpel' },
   party: { c: '#a9a35e', i: '🎉', n: 'Party-Ecke' },
   park: { c: '#8fbf55' },
+  farm: { c: '#c9a94a', i: '🚜', n: 'Acker' },
+  tanke: { c: '#4fb0a0', i: '⛽', n: 'Tankstelle' },
+  playground: { c: '#d8c48c', i: '🛝', n: 'Spielplatz' },
+  bolz: { c: '#6f9a45', i: '⚽', n: 'Bolzplatz' },
 };
 
 const A = ['Pfand', 'Dosen', 'Jogginghosen', 'Grill', 'Kippen', 'Gartenzwerg', 'Wellblech', 'Mettwurst', 'Sperrmüll', 'Flamingo', 'Bierkasten', 'Schrott'];
@@ -60,6 +64,7 @@ export class BigMap {
       if (k.i && (z > 0.55 || ['plot', 'police', 'baumarkt', 'home', 'market'].includes(kind))) icons.push([k.i, cx * CHUNK + 36, cz * CHUNK + 36, kind === 'plot' ? 30 : 22]);
     }
     for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) { const d = dealerAt(cx, cz); if (d && z > 0.4) icons.push(['🕶️', d.x, d.z, 20]); }
+    if (info.mark) icons.push(['⭐', info.mark.x, info.mark.z, 30]);
     icons.push(['🛵', info.moped.x, info.moped.z, 22]);
     g.textAlign = 'center'; g.textBaseline = 'middle';
     for (const [i, x, v, size] of icons) {

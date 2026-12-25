@@ -39,6 +39,23 @@ function aim(bone, from, to) {
   bone.updateMatrixWorld(true);
 }
 
+export function turnBone(bone, axis, angle) {
+  qa.setFromAxisAngle(axis, angle); bone.getWorldQuaternion(qb); bone.parent.getWorldQuaternion(qc);
+  bone.quaternion.copy(qc.invert().multiply(qa).multiply(qb)); bone.updateMatrixWorld(true);
+}
+// Zwei Knochen so beugen, dass das Ende am Ziel liegt; pole gibt die Richtung von Ellbogen/Knie an
+export function ik(upper, lower, end, target, pole) {
+  const S = upper.getWorldPosition(V()), E = lower.getWorldPosition(V()), H = end.getWorldPosition(V());
+  const a = S.distanceTo(E), b = E.distanceTo(H), dir = target.clone().sub(S), d = clamp(dir.length(), Math.abs(a - b) + 0.02, a + b - 0.01); dir.normalize();
+  const goal = S.clone().addScaledVector(dir, d);
+  pole.addScaledVector(dir, -pole.dot(dir)).normalize();
+  const cos = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1);
+  const E2 = S.clone().addScaledVector(dir, a * cos).addScaledVector(pole, a * Math.sqrt(1 - cos * cos));
+  aim(upper, E.sub(S), E2.sub(S));
+  const E3 = lower.getWorldPosition(V());
+  aim(lower, end.getWorldPosition(V()).sub(E3), goal.sub(E3));
+}
+
 export function startConsume(kind, onPuff, onBite) { return { kind, t: 0, dur: DUR[kind] || 2, onPuff, onBite, puffs: 0, bites: 0 }; }
 
 export function endConsume(u) { if (!u.prop) return; u.prop.removeFromParent(); u.prop.geometry.dispose(); u.prop = null; }

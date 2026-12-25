@@ -361,7 +361,7 @@ export function makeCharacter(look = randomLook()) {
   const mixer = new THREE.AnimationMixer(mesh);
   const mouth = new THREE.Object3D(); mouth.position.set(0, 0.16, 0.31); face.add(mouth);
   const arm = ['upperarm_r', 'lowerarm_r', 'hand_r', 'neck_01'].map(bone);
-  g.userData = { body, mesh, head, hand, eyes, mixer, mouth, arm, base: null, shot: null, last: {}, t: Math.random() * 10 };
+  g.userData = { bones: Object.fromEntries(bones.map(b => [b.name, b])), body, mesh, head, hand, eyes, mixer, mouth, arm, base: null, shot: null, last: {}, t: Math.random() * 10 };
   return g;
 }
 
@@ -404,7 +404,7 @@ export function animate(g, s, dt) {
     else if (use) shot(u, s.action || 'Consume', Math.max(0.8, s.use));
     else if (hit) shot(u, Math.random() < 0.5 ? 'Hit_Head' : 'Hit_Chest', 0.45);
     if (u.rise > 0 && !sp) { u.rise -= dt; setBase(u, 'LayToIdle', CLIPS.LayToIdle.duration / 1.3, true); }
-    else if (s.ride) setBase(u, 'Driving_Loop', 1);
+    else if (s.ride) setBase(u, 'Sitting_Idle_Loop', 1);
     else if (s.air && s.airTime < 0.25) setBase(u, 'Jump_Start', CLIPS.Jump_Start.duration / 0.4, true);
     else if (s.air) setBase(u, 'Jump_Loop', 1);
     else if (s.land > 0 && !sp) setBase(u, 'Jump_Land', 1.6, true);
@@ -417,6 +417,7 @@ export function animate(g, s, dt) {
   }
   if (u.shot && (u.shotEnd -= dt) <= 0.12) { u.shot.fadeOut(0.12); u.shot = null; }
   restore(u);
+  u.body.position.set(0, 0, 0);
   u.mixer.update(dt);
   applyConsume(g, s, dt);
   const blink = s.ko || (u.t % 3.7) < 0.12 ? 0.12 : 1;
