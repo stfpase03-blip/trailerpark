@@ -66,6 +66,15 @@ body.building #bPunch,body.building #bJump,body.building #bInv,body.building #qu
 }
 .set{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:6px 0}.set input{flex:1;max-width:220px}
 .set button.on{outline:3px solid #2a2a32}#panel h4{margin:10px 0 2px}
+/* Bauleiste: die linke Seite bleibt frei zum Laufen */
+#buildbar,#tools{pointer-events:none}#buildbar button,#palette{pointer-events:auto}
+@media (orientation:landscape){
+  #buildbar{left:calc(210px + env(safe-area-inset-left));right:env(safe-area-inset-right);background:none;padding:0 8px calc(6px + env(safe-area-inset-bottom))}
+  #palette{background:#1c2230e6;border-radius:12px;padding:5px}
+  #palette button{flex:0 0 58px;font-size:9px;padding:3px 1px}#palette span{font-size:20px}#palette small{font-size:9px}
+  #tools{justify-content:flex-end;margin-bottom:5px}#tools button{flex:0 0 auto;padding:7px 10px;font-size:12px}
+  #buildbar #bPlace{position:fixed;width:86px;height:86px;border-radius:50%;padding:4px;font-size:13px;right:calc(16px + env(safe-area-inset-right));bottom:calc(128px + env(safe-area-inset-bottom))}
+}
 #stick{position:fixed;display:none;width:110px;height:110px;margin:-55px;border-radius:50%;background:#ffffff33;border:2px solid #ffffffaa;pointer-events:none}
 #knob{position:absolute;left:30px;top:30px;width:46px;height:46px;border-radius:50%;background:#fffd}
 #feed{position:fixed;left:8px;right:8px;top:calc(186px + env(safe-area-inset-top));display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none;z-index:3;text-align:center}

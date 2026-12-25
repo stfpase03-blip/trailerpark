@@ -591,7 +591,7 @@ const costText = c => Object.entries(c).map(([k, v]) => `${v}${RES[k].i}`).join(
 function startBuild() {
   if (!running || menuOpen || P.ko || P.ride || !onPlot()) return;
   standUp();
-  building = { t: 'boden', r: 0, del: false }; camPitch = Math.max(camPitch, 0.75); camDist = Math.max(camDist, 11); camYaw = P.yaw;
+  building = { t: 'boden', r: 0, del: false, at: performance.now() }; camPitch = Math.max(camPitch, 0.75); camDist = Math.max(camDist, 11); camYaw = P.yaw;
   document.body.classList.add('building');
   $('palette').innerHTML = Object.entries(PIECES).filter(([, p]) => (p.lv || 1) <= levelOf(S.xp).lvl).map(([k, p]) => `<button data-piece="${k}"><span>${p.i}</span>${p.n}<small>${costText(p.cost)}</small></button>`).join('');
   markPiece();
@@ -651,7 +651,8 @@ function place() {
 function updateBuild() {
   plot.update(player.position.x, player.position.z);
   if (!building) return;
-  if (!onPlot() || P.ko) return stopBuild();
+  const far = Math.max(PLOT.x - player.position.x, player.position.x - PLOT.x - PLOT.n * PLOT.cell, PLOT.z - player.position.z, player.position.z - PLOT.z - PLOT.n * PLOT.cell);
+  if (far > 15 || P.ko) return stopBuild();
   if (building.del) {
     const n = victim(); plot.preview(n < 0 ? null : S.build[n], false);
   } else { const s = spot(); plot.preview(s, !check(s)); }
@@ -821,7 +822,7 @@ tap('bPunch', punch); tap('bJump', jump);
 tap('bBuild', startBuild); tap('bPlace', place); tap('bDone', stopBuild); tap('bPaint', paintTrailer);
 tap('bRot', () => { if (building) building.r = (building.r + 1) % 4; });
 tap('bDel', () => { if (building) { building.del = !building.del; markPiece(); } });
-$('palette').addEventListener('click', e => { const b = e.target.closest('button'); if (b && building) { building.t = b.dataset.piece; building.del = false; markPiece(); } });
+$('palette').addEventListener('click', e => { const b = e.target.closest('button'); if (b && building && performance.now() - building.at > 400) { building.t = b.dataset.piece; building.del = false; markPiece(); } });
 $('map').addEventListener('click', openMap);
 $('mClose').addEventListener('click', closeMenu); $('mMe').addEventListener('click', () => bigMap.centre());
 $('mIn').addEventListener('click', () => bigMap.scale(1.4)); $('mOut').addEventListener('click', () => bigMap.scale(1 / 1.4));
