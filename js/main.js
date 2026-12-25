@@ -13,7 +13,7 @@ import { makeStory, levelOf, RANKS } from './story.js';
 import { Plot, CATS, PIECES, PAINTS, RES, AREAS, BIG, size as pieceSize, centre as pieceCentre, keys as cellKeys, inside, GROW, stage } from './build.js';
 import { BigMap, KINDS } from './mapview.js';
 import { GOALS, nearest, path, length } from './route.js';
-import { makeCharacter, femaleLook, animate, randomLook, disposeCharacter, NAMES } from './chars.js';
+import { makeCharacter, blob, femaleLook, animate, randomLook, disposeCharacter, NAMES } from './chars.js';
 import { Builder, MAT, rnd, pick, clamp } from './util.js';
 import { initAudio, preload, play, speak, opt, saveOpt } from './audio.js';
 import { makeAmbience } from './ambience.js';
@@ -972,7 +972,8 @@ let autoLevel = touch ? 2 : 3, ceiling = 3, fpsFrames = 0, fpsTime = 0, fpsGood 
 function applyLevel(i) {
   level = LEVELS[i];
   renderer.setPixelRatio(Math.min(devicePixelRatio, level.pr));
-  sun.castShadow = level.shadow;
+  sun.castShadow = level.shadow && (!touch || opt.q === 2); // am Handy nur auf Wunsch
+  blob.visible = !sun.castShadow;
   scene.fog.near = level.near; scene.fog.far = level.far;
   world.lod = level.lod; world.small = level.small; world.far = level.far;
   resize();
@@ -1093,6 +1094,7 @@ function drawMap() {
 let running = false, day = 0.3, shake = 0, hudT = 0, last = performance.now(), mopedSnd = 0;
 const camPos = new THREE.Vector3();
 let hidden = null, indoor = 0;
+let running2 = false;
 function update(dt) {
   clock += dt;
   day = (day + dt / 600) % 1;
@@ -1102,7 +1104,8 @@ function update(dt) {
   if (!menuOpen && !P.ko) {
     ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + stick.x;
     iy = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0) + stick.y;
-    run = keys.ShiftLeft || keys.ShiftRight || Math.hypot(stick.x, stick.y) > 0.95;
+    running2 = Math.hypot(stick.x, stick.y) > (running2 ? 0.75 : 0.95);
+    run = keys.ShiftLeft || keys.ShiftRight || running2;
   }
   const len = Math.hypot(ix, iy);
   P.speed = 0; P.roll = 0;
@@ -1115,10 +1118,11 @@ function update(dt) {
     let d = Math.atan2(Math.sin(yaw - P.yaw), Math.cos(yaw - P.yaw));
     P.yaw += d * Math.min(1, dt * 14);
     let sp = run ? 7.5 : 4;
+    const push = run ? 1 : len > 0.7 ? 1 : len; // kleine Daumenwackler ändern das Tempo nicht
     if (fx.brause > 0) sp *= 1.7; else if (fx.koks > 0) sp *= 1.35; else if (fx.tuete > 0) sp *= 0.8; else if (fx.schmerz > 0) sp *= 0.85;
     if (S.food <= 0 || S.drink <= 0) sp *= 0.6;
     if (world.inWater(p.x, p.z)) sp *= 0.45;
-    sp *= Math.min(1, len);
+    sp *= push;
     p.x += Math.sin(P.yaw) * sp * dt; p.z += Math.cos(P.yaw) * sp * dt;
     P.speed = sp; S.stats.dist += sp * dt;
     world.collide(p, 0.45);
@@ -1149,6 +1153,7 @@ function update(dt) {
     player.position.y += P.jumpY;
   }
   player.rotation.y = P.yaw;
+  player.userData.shade.position.y = 0.04 - (P.jumpY || 0); // der Schatten bleibt beim Sprung am Boden
   P.drunk = S.high > 55; P.ride && (P.sit = false);
   player.scale.setScalar(fx.ana > 0 ? 1.15 : 1);
   animate(player, P, dt);
@@ -1295,9 +1300,11 @@ function hud(dt) {
 }
 
 let frames = 0;
+let step = 1 / 60;
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); autoQuality((now - last) / 1000); last = now;
-  renderer.shadowMap.needsUpdate = (frames++ & 1) === 0;
+  const raw = Math.min(0.05, (now - last) / 1000); autoQuality((now - last) / 1000); last = now;
+  step += (raw - step) * 0.15; const dt = step; // einzelne lange Bilder werden weich verteilt
+  renderer.shadowMap.needsUpdate = true; // jedes Bild gleich teuer, sonst zittert es
   if (running) update(dt); else { camYaw += dt * 0.08; world.update(player.position.x, player.position.z); animate(player, P, dt); for (const n of npcs) updateNPC(n, dt); populate(dt); }
   environment(dt); hud(dt);
   renderer.render(scene, camera);

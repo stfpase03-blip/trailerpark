@@ -402,17 +402,24 @@ export function makeCharacter(look = randomLook()) {
   }
   const mouth = new THREE.Object3D(); mouth.position.set(0, 0.16, 0.31); face.add(mouth);
   const arm = ['upperarm_r', 'lowerarm_r', 'hand_r', 'neck_01'].map(bone);
-  g.userData = { bones: Object.fromEntries(bones.map(b => [b.name, b])), body, mesh, head, hand, eyes, mixer, mouth, arm, base: null, shot: null, last: {}, t: Math.random() * 10 };
+  const shade = new THREE.Mesh(SHADE, SHADE_MAT); shade.position.y = 0.04; shade.renderOrder = 1; shade.visible = blob.visible; g.add(shade); blob.list.add(shade);
+  g.userData = { shade, bones: Object.fromEntries(bones.map(b => [b.name, b])), body, mesh, head, hand, eyes, mixer, mouth, arm, base: null, shot: null, last: {}, t: Math.random() * 10 };
   return g;
 }
 
-export function disposeCharacter(g) { endConsume(g.userData); g.userData.mixer.stopAllAction(); g.userData.mesh.geometry.dispose(); g.userData.mesh.skeleton.dispose(); }
+// Billiger Schattenfleck unter den Füßen statt teurer Echtzeit-Schatten
+const SHADE = new THREE.CircleGeometry(0.48, 14).rotateX(-Math.PI / 2);
+const SHADE_MAT = new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.28, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+export const blob = { list: new Set(), _on: true, get visible() { return this._on; }, set visible(v) { this._on = v; for (const m of this.list) m.visible = v; } };
+export function disposeCharacter(g) { blob.list.delete(g.userData.shade); endConsume(g.userData); g.userData.mixer.stopAllAction(); g.userData.mesh.geometry.dispose(); g.userData.mesh.skeleton.dispose(); }
 
 function setBase(u, name, speed, once) {
   const a = u.mixer.clipAction(CLIPS[name]);
   if (u.base !== a) {
     a.reset().setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity); a.clampWhenFinished = true;
-    if (!once) a.time = Math.random() * a.getClip().duration;
+    // beim Wechsel zwischen Gehen und Rennen im selben Schritt bleiben, sonst zappeln die Beine
+    const step = /Walk|Jog|Sprint/;
+    if (!once) a.time = (u.base && step.test(u.base.getClip().name) && step.test(name) ? u.base.time / u.base.getClip().duration : Math.random()) * a.getClip().duration;
     a.play();
     if (u.base) a.crossFadeFrom(u.base, 0.2, false);
     u.base = a;
