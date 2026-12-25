@@ -45,6 +45,12 @@ export class BigMap {
   }
   scale(f) { this.zoom = Math.max(0.3, Math.min(4, this.zoom * f)); this.draw(); }
   centre() { const p = this.info().player; this.x = p.x; this.z = p.z; this.draw(); }
+  // Ausschnitt so wählen, dass die ganze Route drauf ist
+  fit(pts) {
+    const xs = pts.map(p => p.x), zs = pts.map(p => p.z), w = Math.max(...xs) - Math.min(...xs), h = Math.max(...zs) - Math.min(...zs);
+    this.x = Math.min(...xs) + w / 2; this.z = Math.min(...zs) + h / 2;
+    this.zoom = Math.max(0.3, Math.min(1.6, (innerWidth - 100) / (w + 40), (innerHeight - 120) / (h + 40)));
+  }
   open() { this.root.hidden = false; this.points.clear(); this.centre(); }
   close() { this.root.hidden = true; }
   draw() {
@@ -69,6 +75,11 @@ export class BigMap {
       if (k.i && (z > 0.55 || ['plot', 'police', 'baumarkt', 'home', 'market'].includes(kind))) icons.push([k.i, cx * CHUNK + 36, cz * CHUNK + 36, kind === 'plot' ? 30 : 22]);
     }
     for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) { const d = dealerAt(cx, cz); if (d && z > 0.4) icons.push(['🕶️', d.x, d.z, 20]); }
+    if (info.route) {
+      g.lineJoin = g.lineCap = 'round';
+      for (const [col, lw] of [['#fff', 9], ['#ff3fa4', 5]]) { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); info.route.forEach((q, i) => i ? g.lineTo(sx(q.x), sy(q.z)) : g.moveTo(sx(q.x), sy(q.z))); g.stroke(); }
+      const end = info.route[info.route.length - 1]; icons.push(['📍', end.x, end.z, 30]);
+    }
     if (info.mark) icons.push(['⭐', info.mark.x, info.mark.z, 30]);
     icons.push(['🛵', info.moped.x, info.moped.z, 22]);
     g.textAlign = 'center'; g.textBaseline = 'middle';

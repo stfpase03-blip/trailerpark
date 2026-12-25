@@ -9,6 +9,7 @@ import { makeCrime } from './crime.js';
 import { makeStory, levelOf, RANKS } from './story.js';
 import { Plot, PIECES, PAINTS, RES, START_BUILD, keys as cellKeys, inside } from './build.js';
 import { BigMap, KINDS } from './mapview.js';
+import { GOALS, nearest, path, length } from './route.js';
 import { makeCharacter, animate, randomLook, disposeCharacter, NAMES } from './chars.js';
 import { Builder, MAT, rnd, pick, clamp } from './util.js';
 import { initAudio, play, loop, speak, listener, opt, saveOpt } from './audio.js';
@@ -690,8 +691,30 @@ function openMode() {
 }
 
 // ---------- Große Karte ----------
-const bigMap = new BigMap($('bigmap'), $('bigcanvas'), () => ({ player: player.position, yaw: P.yaw, moped: moped.position, mark: story.marker(), shapes: (cx, cz) => world.chunks.get(cx + ',' + cz)?.map || [] }));
-$('legend').innerHTML = [...Object.entries(KINDS).filter(([k, v]) => v.i && k !== 'home').map(([, v]) => `${v.i} ${v.n}`), '🕶️ Dealer', '🛵 Moped'].map(t => `<span>${t}</span>`).join('');
+const bigMap = new BigMap($('bigmap'), $('bigcanvas'), () => ({ player: player.position, yaw: P.yaw, moped: moped.position, mark: story.marker(), route: route?.pts, shapes: (cx, cz) => world.chunks.get(cx + ',' + cz)?.map || [] }));
+$('legend').innerHTML = '<button data-goal="">✖ Route aus</button>' + Object.entries(GOALS).map(([k, g]) => `<button data-goal="${k}">${g[0]} ${g[1]}</button>`).join('');
+
+// ---------- Wegweiser ----------
+let route = null; // { id, to, pts }
+const flag = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 30, 10, 1, true), new THREE.MeshBasicMaterial({ color: '#ff3fa4', transparent: true, opacity: 0.35, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+flag.visible = false; scene.add(flag);
+function setRoute(id) {
+  const to = id && nearest(id, player.position, moped.position);
+  route = to ? { id, to, pts: path(player.position, to) } : null;
+  flag.visible = !!to; if (to) flag.position.set(to.x, 15, to.z);
+  for (const b of $('legend').children) b.classList.toggle('on', b.dataset.goal === route?.id);
+  $('legend').classList.toggle('routing', !!route);
+  if (route) bigMap.fit(route.pts);
+  bigMap.draw();
+}
+$('legend').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { play('metal_light', { vol: 0.12, rate: 1.8 }); setRoute(b.dataset.goal); } });
+function updateRoute() {
+  if (!route) return;
+  if (route.id === 'moped') { if (P.ride) return setRoute(''); route.to = { x: moped.position.x, z: moped.position.z }; }
+  const p = player.position;
+  if (Math.hypot(route.to.x - p.x, route.to.z - p.z) < 6) { toast(`${GOALS[route.id][0]} Ziel erreicht`); return setRoute(''); }
+  route.pts = path(p, route.to);
+}
 function openMap() { if (!running || menuOpen || P.ko) return; menuOpen = true; keys = {}; bigMap.open(); }
 
 // ---------- Menüs ----------
@@ -846,6 +869,11 @@ function drawMap() {
   const dot = (x, z, c, r = 2.6) => { map.fillStyle = c; map.beginPath(); map.arc(x, z, r, 0, 6.29); map.fill(); };
   for (const n of npcs) dot(n.obj.position.x, n.obj.position.z, n.gang ? GANGS[n.gang].color : n.role === 'bulle' ? '#1f4fff' : n.role === 'dealer' ? '#c44dff' : n.state === 'fight' ? '#ff2a2a' : '#ffffff');
   dot(moped.position.x, moped.position.z, '#ff8a1f', 3);
+  if (route) {
+    map.strokeStyle = '#ff3fa4'; map.lineWidth = 4; map.lineJoin = 'round'; map.beginPath();
+    route.pts.forEach((q, i) => i ? map.lineTo(q.x, q.z) : map.moveTo(q.x, q.z)); map.stroke();
+    const dx = route.to.x - p.x, dz = route.to.z - p.z, k = Math.min(1, 54 / (Math.hypot(dx, dz) * s || 1)); dot(p.x + dx * k, p.z + dz * k, '#ff3fa4', 6);
+  }
   const mk = story.marker();
   if (mk) { const dx = mk.x - p.x, dz = mk.z - p.z, d = Math.hypot(dx, dz), k = Math.min(1, 54 / (d * s || 1)); dot(p.x + dx * k, p.z + dz * k, '#ffd21f', 6); }
   map.restore();
@@ -1073,7 +1101,8 @@ function hud(dt) {
   const q = QUESTS[S.quest];
   const L = levelOf(S.xp);
   $('lvl').textContent = `⭐ ${L.lvl} ${RANKS[Math.min(L.lvl - 1, RANKS.length - 1)]}`; $('xp').style.width = L.rest / L.next * 100 + '%';
-  $('quest').textContent = story.line() || (q ? `📋 ${q.t} (${Math.min(q.n, Math.floor(S.stats[q.k]))}/${q.n})` : '👑 Alle Ziele geschafft!');
+  updateRoute();
+  $('quest').textContent = route ? `${GOALS[route.id][0]} ${GOALS[route.id][1]} · ${Math.round(length(route.pts))} m` : story.line() || (q ? `📋 ${q.t} (${Math.min(q.n, Math.floor(S.stats[q.k]))}/${q.n})` : '👑 Alle Ziele geschafft!');
   const t = running && !menuOpen && !P.ko && !building ? target() : null;
   $('bAct').hidden = !t; if (t) $('bAct').innerHTML = `<b>${LABEL[t.type][0]}</b><small>${LABEL[t.type][1]}${touch ? '' : ' [E]'}</small>`;
   drawMap();

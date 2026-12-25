@@ -57,7 +57,9 @@ body.building #bPunch,body.building #bJump,body.building #bInv,body.building #qu
 #bigcanvas{width:100%;height:100%;display:block;touch-action:none}
 #mapbtns{position:fixed;top:calc(10px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));display:flex;flex-direction:column;gap:8px}
 #mapbtns button{width:46px;height:46px;padding:0;font-size:22px}
-#legend{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));background:#1c2230e6;border-radius:14px;padding:8px;display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center;font-size:12px;font-weight:700;pointer-events:none}
+#legend{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));background:#1c2230e6;border-radius:14px;padding:6px;display:flex;gap:6px;overflow-x:auto;touch-action:pan-x}
+#legend button{flex:0 0 auto;font-size:12px;font-weight:700;padding:8px 10px;background:#e9e6da;border:3px solid transparent}
+#legend button.on{background:#ff3fa4;color:#fff}#legend button[data-goal=""]{display:none}#legend.routing button[data-goal=""]{display:block}
 .bubble{opacity:.92}
 @media (orientation:landscape){
   #feed{top:calc(6px + env(safe-area-inset-top));left:calc(170px + env(safe-area-inset-left));right:calc(190px + env(safe-area-inset-right))}
