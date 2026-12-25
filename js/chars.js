@@ -261,15 +261,17 @@ function colorAt(l, p, x, y, z) {
   return l.stripes && Math.floor((y - SEAM.waist) / SEAM.stripe) % 2 ? '#f4f1e6' : l.shirt;
 }
 function bodyColors(base, l) {
-  const pos = [], nor = [], col = [], si = [], sw = [], index = [], seen = new Map(), C = new THREE.Color();
+  const pos = [], nor = [], col = [], si = [], sw = [], index = [], seen = new Map(), hues = new Map(), C = new THREE.Color();
   const { tri } = base;
   for (let f = 0; f < tri.length; f += 3) {
     const [a, b, c] = [tri[f], tri[f + 1], tri[f + 2]];
     const mid = [0, 1, 2].map(k => (base.pos[a * 3 + k] + base.pos[b * 3 + k] + base.pos[c * 3 + k]) / 3);
     // Körperteil der Fläche: das, was mindestens zwei Ecken gemeinsam haben
     const color = colorAt(l, base.part[b] === base.part[c] ? base.part[b] : base.part[a], ...mid);
+    let hue = hues.get(color);
+    if (hue === undefined) hues.set(color, hue = hues.size);
     for (const v of [a, b, c]) {
-      const key = v + color; // eine Ecke je Farbe
+      const key = v * 32 + hue; // eine Ecke je Farbe (Zahlen sind viel schneller als Texte)
       let i = seen.get(key);
       if (i === undefined) {
         i = pos.length / 3; seen.set(key, i); C.set(color); col.push(C.r, C.g, C.b);

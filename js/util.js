@@ -18,28 +18,33 @@ export function seeded(x, z) {
 
 const GEO = {
   box: new THREE.BoxGeometry(1, 1, 1),
-  cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 10),
-  cone: new THREE.ConeGeometry(0.5, 1, 8),
-  ball: new THREE.SphereGeometry(0.5, 12, 9),
+  cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 8),
+  cone: new THREE.ConeGeometry(0.5, 1, 6),
+  ball: new THREE.SphereGeometry(0.5, 9, 7),
   rock: new THREE.IcosahedronGeometry(0.5, 0),
-  torus: new THREE.TorusGeometry(0.36, 0.14, 6, 12),
+  torus: new THREE.TorusGeometry(0.36, 0.14, 5, 10),
 };
-for (const k in GEO) GEO[k] = GEO[k].index ? GEO[k].toNonIndexed() : GEO[k];
-const M = new THREE.Matrix4(), N = new THREE.Matrix3(), Q = new THREE.Quaternion(),
-  E = new THREE.Euler(), V = new THREE.Vector3(), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
+for (const k in GEO) { const g = GEO[k].index ? GEO[k].toNonIndexed() : GEO[k]; GEO[k] = { p: g.attributes.position.array, n: g.attributes.normal.array }; }
+const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
+const colors = new Map();
+const rgb = c => { let v = colors.get(c); if (!v) { C.set(c); colors.set(c, v = [C.r, C.g, C.b]); } return v; };
 
 // Sammelt viele Formen in EINE Geometrie (ein Zeichenaufruf, wichtig fürs Handy)
 export class Builder {
   constructor() { this.pos = []; this.nor = []; this.col = []; }
+  // von Hand gerechnet: das läuft beim Weltenbau zehntausendfach
   add(shape, x, y, z, sx, sy, sz, color, rx = 0, ry = 0, rz = 0) {
-    const g = GEO[shape], p = g.attributes.position, n = g.attributes.normal;
+    const g = GEO[shape], p = g.p, n = g.n, [r, gr, bl] = rgb(color), pos = this.pos, nor = this.nor, col = this.col;
     if (this.lift) y += this.lift(x, z);
     M.compose(P.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz)), S.set(sx, sy, sz));
-    N.getNormalMatrix(M); C.set(color);
-    for (let i = 0; i < p.count; i++) {
-      V.fromBufferAttribute(p, i).applyMatrix4(M); this.pos.push(V.x, V.y, V.z);
-      V.fromBufferAttribute(n, i).applyMatrix3(N).normalize(); this.nor.push(V.x, V.y, V.z);
-      this.col.push(C.r, C.g, C.b);
+    const m = M.elements, ix = 1 / (sx * sx), iy = 1 / (sy * sy), iz = 1 / (sz * sz);
+    for (let i = 0; i < p.length; i += 3) {
+      const a = p[i], b = p[i + 1], c = p[i + 2];
+      pos.push(m[0] * a + m[4] * b + m[8] * c + x, m[1] * a + m[5] * b + m[9] * c + y, m[2] * a + m[6] * b + m[10] * c + z);
+      const u = n[i] * ix, v = n[i + 1] * iy, w = n[i + 2] * iz;
+      const nx = m[0] * u + m[4] * v + m[8] * w, ny = m[1] * u + m[5] * v + m[9] * w, nz = m[2] * u + m[6] * v + m[10] * w, l = 1 / Math.hypot(nx, ny, nz);
+      nor.push(nx * l, ny * l, nz * l);
+      col.push(r, gr, bl);
     }
     return this;
   }

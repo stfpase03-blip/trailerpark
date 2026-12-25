@@ -126,7 +126,7 @@ function arch(c, text, sub) {
   sign(c, c.X + 36, 4.5, c.Z + 11.5, text, sub, 5.6);
 }
 
-export function camp(c) {
+export function* camp(c) {
   const R = regionOf(c.cx, c.cz), gang = GANGS[R.gang], r = c.r, X = c.X, Z = c.Z;
   drive(c);
   const cars = { n: 3 }, open = [r() * 10 | 0, r() * 10 | 0];
@@ -135,6 +135,7 @@ export function camp(c) {
     if (r() < 0.9) slot(c, X + (side < 0 ? 21.5 : 50.5), Z + k - 1.5, side, i, gang, open.includes(i), cars);
     else for (let n = 0; n < 3; n++) clutter(c, X + (side < 0 ? 15 : 45) + n * 5, Z + k);
     i++;
+    yield;
   }
   // Am Parkeingang: Name und Reviermarkierung
   if ((R.centre[0] === c.cx && R.z1 === c.cz) || (c.cx === 0 && c.cz === 1)) arch(c, parkName(c), gang ? `Revier: ${gang.n}` : 'Residents only');

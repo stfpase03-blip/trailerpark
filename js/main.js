@@ -880,7 +880,11 @@ function updateRoute() {
   if (route.id === 'truck') { if (P.car === truck) return setRoute(''); route.to = { x: truck.position.x, z: truck.position.z }; }
   const p = player.position;
   if (Math.hypot(route.to.x - p.x, route.to.z - p.z) < 6) { toast(`${GOALS[route.id][0]} Ziel erreicht`); return setRoute(''); }
-  route.pts = path(p, route.to);
+  // der Weg wird nur neu gesucht, wenn du ein Stück weiter bist; sonst hängt das Spiel
+  const at = route.from;
+  if (!at || Math.hypot(p.x - at.x, p.z - at.z) > 24 || Math.hypot(route.to.x - at.tx, route.to.z - at.tz) > 8) {
+    route.from = { x: p.x, z: p.z, tx: route.to.x, tz: route.to.z }; route.pts = path(p, route.to);
+  } else route.pts[0] = { x: p.x, z: p.z };
 }
 function openMap() { if (!running || menuOpen || P.ko) return; menuOpen = true; keys = {}; bigMap.open(); }
 

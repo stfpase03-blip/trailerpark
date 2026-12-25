@@ -47,10 +47,11 @@ GROUND.onBeforeCompile = s => {
     '#include <color_fragment>\nfloat fine = texture2D(uNoise, vW / 9.0).r; float big = texture2D(uNoise, vW / 37.0).g;\ndiffuseColor.rgb *= 0.87 + fine * 0.14 + big * 0.18;');
 };
 // Hügelboden als Gitter, Kuppen heller, steile Stellen erdig
-function terrain(X, Z, color) {
+function* terrain(X, Z, color) {
   const N = 32, g = new THREE.PlaneGeometry(CHUNK, CHUNK, N, N).rotateX(-Math.PI / 2).translate(X + CHUNK / 2, 0, Z + CHUNK / 2);
   const p = g.attributes.position, col = [], base = new THREE.Color(color), top = new THREE.Color('#c4d65a'), dirt = new THREE.Color('#a48a55'), path = new THREE.Color('#b59a68'), rock = new THREE.Color('#8f8c80'), c = new THREE.Color(), sand = new THREE.Color('#c9b77e');
   for (let i = 0; i < p.count; i++) {
+    if (i % 100 === 99) yield;
     const x = p.getX(i), z = p.getZ(i), h = soil(x, z), slope = Math.hypot(soil(x + 1, z) - h, soil(x, z + 1) - h);
     p.setY(i, h - 0.02);
     c.copy(base).lerp(top, Math.max(0, Math.min(1, (h - 6) / 26))).lerp(dirt, Math.max(0, Math.min(1, (slope - 0.42) * 2.2))).lerp(rock, Math.max(0, Math.min(1, (slope - 0.75) * 2.5)));
@@ -65,7 +66,7 @@ function terrain(X, Z, color) {
   g.computeVertexNormals();
   // Normalen an den Kachelrändern aus der Höhe, sonst sieht man Nähte
   const n = g.attributes.normal, v = new THREE.Vector3();
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); v.set(soil(x - 1, z) - soil(x + 1, z), 2, soil(x, z - 1) - soil(x, z + 1)).normalize(); n.setXYZ(i, v.x, v.y, v.z); }
+  for (let i = 0; i < p.count; i++) { if (i % 150 === 149) yield; const x = p.getX(i), z = p.getZ(i); v.set(soil(x - 1, z) - soil(x + 1, z), 2, soil(x, z - 1) - soil(x, z + 1)).normalize(); n.setXYZ(i, v.x, v.y, v.z); }
   const m = new THREE.Mesh(g, GROUND);
   m.receiveShadow = true;
   return m;
@@ -105,16 +106,23 @@ export class Chunk {
   // leere Sammelstelle, auch fürs selbst Gebaute
   static blank(r) { return Object.assign(Object.create(Chunk.prototype), { b: new Builder(), d: new Builder(), glow: new Builder(), tops: [], rooms: [], nat: [], group: new THREE.Group(), boxes: [], circles: [], things: [], map: [], r }); }
   // Fügt die gesammelten Formen als Netze in eine Gruppe ein
-  static finish(o, group) {
-    const solid = o.b.mesh(), small = o.d.mesh(MAT, false, true), glow = o.glow.mesh(GLOW, false, false);
-    group.add(solid, small, glow);
+  static *finishing(o, group) {
+    const solid = o.b.mesh(); group.add(solid); yield;
+    const small = o.d.mesh(MAT, false, true), glow = o.glow.mesh(GLOW, false, false);
+    group.add(small, glow); yield;
     const nature = o.nat.length ? plant(o.nat, group) : null;
     const tops = o.tops.map(t => { const g = new THREE.Group(); g.add(t.top.mesh(), t.glow.mesh(GLOW, false, false)); group.add(g); return g; });
     return { small, nature, tops, rooms: o.rooms.map(r => ({ ...r, top: tops[r.top] })) };
   }
+  static finish(o, group) { const it = Chunk.finishing(o, group); let s; while (!(s = it.next()).done); return s.value; }
 
-  constructor(cx, cz) {
+  constructor(cx, cz, later) {
     this.cx = cx; this.cz = cz; this.kind = chunkKind(cx, cz);
+    this.X = cx * CHUNK; this.Z = cz * CHUNK;
+    this.steps = this.build(cx, cz);
+    if (!later) while (!this.steps.next().done);
+  }
+  *build(cx, cz) {
     this.boxes = []; this.circles = []; this.things = []; this.map = [];
     this.group = new THREE.Group();
     const b = this.b = new Builder(), flat = this.flat = new Builder();
@@ -130,8 +138,9 @@ export class Chunk {
     const turf = GANGS[zoneOf(cx, cz)];
     const ground = { friend: '#93b85a', puff: '#9a6a78', park: '#8fbf55', wild: '#86b944', cabin: '#78ad42', camp: '#9fae5e', junk: '#b09468', forest: '#6f9f3c', field: '#a98f4a', lake: '#8fc25a', party: '#a9a35e', market: '#a7a9a0', home: '#93c058', plot: '#9cc75c', police: '#a7a9a0', baumarkt: '#b4aea2', farm: '#9a8a52', tanke: '#a3a79a', playground: '#8fbf55', bolz: '#86b552', suburb: '#79c458', mode: '#8fbf55', slum: '#8a7a5c', hq: '#8a857a', schrott: '#8d7350' }[this.kind];
     this.cars = [];
-    if (hilly) this.group.add(terrain(X, Z, ground));
+    if (hilly) this.group.add(yield* terrain(X, Z, ground));
     else this.rect(ROAD, ROAD, CHUNK - ROAD, CHUNK - ROAD, 0, ground);
+    yield;
     const top = hasRoad(cx, cz, 'top'), left = hasRoad(cx, cz, 'left');
     if (top || !hilly) this.rect(0, 0, CHUNK, ROAD, 0, top ? '#6d6a68' : ground);
     if (left || !hilly) this.rect(0, ROAD, ROAD, CHUNK - ROAD, 0, left ? '#6d6a68' : ground);
@@ -152,7 +161,7 @@ export class Chunk {
     }
 
     if (this.kind === 'home') homeCamp(this);
-    else if (this.kind === 'camp') camp(this);
+    else if (this.kind === 'camp') yield* camp(this);
     else if (QUARTERS[this.kind]) QUARTERS[this.kind](this);
     else if (PLACES[this.kind]) PLACES[this.kind](this);
     else if (this.kind === 'plot') this.plot();
@@ -160,9 +169,9 @@ export class Chunk {
     else if (this.kind === 'baumarkt') this.baumarkt();
     else if (this.kind === 'gunshop') this.gunshop();
     else if (this.kind === 'lake') this.lake();
-    else if (this.kind === 'forest') this.forest();
+    else if (this.kind === 'forest') yield* this.forest();
     else if (this.kind === 'wild') this.wild();
-    else if (this.kind === 'field') this.field();
+    else if (this.kind === 'field') yield* this.field();
     if (isRiver(cz)) this.river();
     else if (this.kind === 'cabin') this.cabin();
     else {
@@ -188,10 +197,12 @@ export class Chunk {
     if (!hilly && (top || left)) this.glow.add('ball', X + ROAD + 0.6, 5.1, Z + ROAD + 0.6, 0.6, 0.4, 0.6, '#fff0a0');
     if (!hilly && (top || left)) this.streets();
     if (!['field', 'gunshop', 'plot', 'lake', 'police', 'baumarkt', 'tanke', 'bolz', 'suburb', 'mode', 'hq', 'schrott', 'puff', 'friend', 'wild', 'forest', 'camp', 'cabin'].includes(this.kind)) scatter(this);
+    yield;
     // Grasbüschel und Blumen
     if (this.kind !== 'lake' && !['gunshop', 'baumarkt', 'police', 'tanke', 'playground', 'bolz', 'farm', 'mode', 'hq', 'schrott', 'slum', 'puff', 'friend'].includes(this.kind)) {
       const thick = hilly ? 110 : this.kind === 'park' ? 90 : this.kind === 'plot' ? 0 : 40;
       for (let i = 0; i < thick; i++) {
+        if (i % 25 === 24) yield;
         const x = X + r.range(left ? ROAD + 0.6 : 1, CHUNK - 0.5), z = Z + r.range(top ? ROAD + 0.6 : 1, CHUNK - 0.5);
         if (this.kind === 'home' && x < 33 && z > 22 && z < 43) continue;
         if (this.rooms.some(m => x > m.box[0] - 0.8 && x < m.box[2] + 0.8 && z > m.box[1] - 0.8 && z < m.box[3] + 0.8)) continue;
@@ -201,8 +212,10 @@ export class Chunk {
       }
     }
 
+    yield;
     this.group.add(flat.mesh(GROUND, false, true));
-    Object.assign(this, Chunk.finish(this, this.group));
+    yield;
+    Object.assign(this, yield* Chunk.finishing(this, this.group));
     for (const t of this.things) if (t.type === 'bottle') {
       const bb = new Builder();
       bb.add('cyl', 0, 0.22, 0, 0.22, 0.42, 0.22, '#2f8f4a').add('cyl', 0, 0.54, 0, 0.09, 0.24, 0.09, '#2f8f4a').add('cyl', 0, 0.67, 0, 0.12, 0.05, 0.12, '#e8d44d');
@@ -460,9 +473,10 @@ export class Chunk {
     this.map.push([x - 3.5, z - 2, 7, 4, '#ffd21f']);
   }
   // Getreide oder Mais in Reihen
-  field() {
+  *field() {
     const r = this.r, corn = seeded(Math.floor(this.cx / 2) + 71, Math.floor(this.cz / 2))() < 0.4;
     for (let dz = 3; dz < 62; dz += corn ? 2.8 : 2.2) {
+      yield;
       const z = this.Z + dz;
       for (let dx = 4; dx < 61; dx += 4) {
         const x = this.X + dx;
@@ -496,9 +510,9 @@ export class Chunk {
       }
     }
   }
-  forest() {
+  *forest() {
     const r = this.r, spot = () => [this.X + r.range(2, 62), this.Z + r.range(2, 62)];
-    for (let i = 0; i < 22; i++) this.tree(...spot(), r.range(0.85, 1.55), r() < 0.75);
+    for (let i = 0; i < 22; i++) { this.tree(...spot(), r.range(0.85, 1.55), r() < 0.75); if (i % 6 === 5) yield; }
     for (let i = 0; i < 5; i++) this.grow('Bush_Common', ...spot(), r.range(0.7, 1.3), 0.2);
     for (let i = 0; i < 3; i++) { const [x, z] = spot(); if (!this.blocked(x, z)) this.rock(x, z); }
     for (let i = 0; i < 7; i++) { const [x, z] = spot(); this.b.add('cyl', x, 0.15, z, 0.14, 0.3, 0.14, '#f1ead8').add('ball', x, 0.32, z, 0.42, 0.24, 0.42, '#d8342c'); }
@@ -566,12 +580,20 @@ export class World {
         this.scene.remove(c.group); c.group.traverse(o => { if (o.userData.sign) { o.material.map.dispose(); o.material.dispose(); } o.isInstancedMesh ? o.dispose() : o.geometry?.dispose(); }); this.chunks.delete(k);
       }
     }
-    // Pro Bild nur eine neue Kachel, damit nichts ruckelt
-    let n = all ? 999 : 1;
-    while (n-- > 0 && this.queue.length) {
-      const [a, b] = this.queue.shift(), c = new Chunk(a, b);
-      this.chunks.set(a + ',' + b, c); this.scene.add(c.group);
-    }
+    // Pro Bild höchstens ein paar Millisekunden bauen, sonst hängt das Laufen
+    const until = performance.now() + (all ? 1e9 : 4);
+    do {
+      let c = this.building;
+      if (!c) {
+        const next = this.queue.shift();
+        if (!next) break;
+        if (this.chunks.has(next[0] + ',' + next[1])) continue;
+        c = this.building = new Chunk(next[0], next[1], true);
+      }
+      while (!c.steps.next().done) if (performance.now() > until) return;
+      this.building = null;
+      this.chunks.set(c.cx + ',' + c.cz, c); this.scene.add(c.group);
+    } while (performance.now() < until);
   }
   refresh(cx, cz) {
     const k = cx + ',' + cz, old = this.chunks.get(k);
