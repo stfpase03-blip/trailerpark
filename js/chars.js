@@ -402,8 +402,9 @@ export function makeCharacter(look = randomLook()) {
   }
   const mouth = new THREE.Object3D(); mouth.position.set(0, 0.16, 0.31); face.add(mouth);
   const arm = ['upperarm_r', 'lowerarm_r', 'hand_r', 'neck_01'].map(bone);
+  const welds = [weld(head), ...eyes.map(weld)];
   const shade = new THREE.Mesh(SHADE, SHADE_MAT); shade.position.y = 0.04; shade.renderOrder = 1; shade.visible = blob.visible; g.add(shade); blob.list.add(shade);
-  g.userData = { shade, bones: Object.fromEntries(bones.map(b => [b.name, b])), body, mesh, head, hand, eyes, mixer, mouth, arm, base: null, shot: null, last: {}, t: Math.random() * 10 };
+  g.userData = { welds, shade, bones: Object.fromEntries(bones.map(b => [b.name, b])), body, mesh, head, hand, eyes, mixer, mouth, arm, base: null, shot: null, last: {}, t: Math.random() * 10 };
   return g;
 }
 
@@ -411,7 +412,29 @@ export function makeCharacter(look = randomLook()) {
 const SHADE = new THREE.CircleGeometry(0.48, 14).rotateX(-Math.PI / 2);
 const SHADE_MAT = new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.28, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
 export const blob = { list: new Set(), _on: true, get visible() { return this._on; }, set visible(v) { this._on = v; for (const m of this.list) m.visible = v; } };
-export function disposeCharacter(g) { blob.list.delete(g.userData.shade); endConsume(g.userData); g.userData.mixer.stopAllAction(); g.userData.mesh.geometry.dispose(); g.userData.mesh.skeleton.dispose(); }
+function weld(group) {
+  const parts = group.children.filter(m => m.isMesh);
+  if (parts.length < 2) return null;
+  const pos = [], nor = [], col = [], v = new THREE.Vector3(), N = new THREE.Matrix3();
+  for (const m of parts) {
+    m.updateMatrix(); N.getNormalMatrix(m.matrix);
+    const g = m.geometry, p = g.attributes.position, n = g.attributes.normal, idx = g.index, c = m.material.color, own = g.attributes.color && m.material.vertexColors && g.attributes.color;
+    for (let i = 0, len = idx ? idx.count : p.count; i < len; i++) {
+      const k = idx ? idx.getX(i) : i;
+      v.fromBufferAttribute(p, k).applyMatrix4(m.matrix); pos.push(v.x, v.y, v.z);
+      v.fromBufferAttribute(n, k).applyMatrix3(N).normalize(); nor.push(v.x, v.y, v.z);
+      if (own) col.push(own.getX(k), own.getY(k), own.getZ(k)); else col.push(c.r, c.g, c.b);
+    }
+    group.remove(m);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  group.add(new THREE.Mesh(geo, skinMat));
+  return geo;
+}
+export function disposeCharacter(g) { for (const w of g.userData.welds || []) w?.dispose(); blob.list.delete(g.userData.shade); endConsume(g.userData); g.userData.mixer.stopAllAction(); g.userData.mesh.geometry.dispose(); g.userData.mesh.skeleton.dispose(); }
 
 function setBase(u, name, speed, once) {
   const a = u.mixer.clipAction(CLIPS[name]);

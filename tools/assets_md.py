@@ -13,7 +13,7 @@ A = {
  'grass_step': ('Schritte Gras', 'footsteps grass', 'footstep grass single'), 'metal_step': ('Schritte im Wohnwagen', 'footsteps metal floor', 'footstep metal hollow single'), 'wood_step': ('Schritte Holzboden', 'footsteps wood', 'footstep wooden floor single'),
  'dog_bark': ('Hund', 'dog barking distant', 'dog bark single'), 'cat_meow': ('Katze', 'cat meow', 'cat meow single'), 'crickets': ('Grillen am Abend (Schleife)', 'crickets night', 'cicadas evening loop'),
  'bird': ('Vögel', 'bird chirp', 'songbird single call'), 'crow': ('Krähe', 'crow caw', 'crow caw single'), 'flap': ('Flügelschlag', 'bird wings flapping', 'wing flap'),
- 'fly_buzz': ('Fliegen an Mülltonnen (Schleife)', 'fly buzzing', 'flies swarm loop'), 'tin_roof': ('Blechdach im Wind', 'metal sheet rattle', 'corrugated iron wind rattle'),
+ 'tin_roof': ('Blechdach im Wind', 'metal sheet rattle', 'corrugated iron wind rattle'),
  'radio': ('Musik aus dem Wohnwagen (Schleife)', 'country music radio', 'old radio country muffled'), 'tv': ('Fernseher (Schleife)', 'tv static talking', 'television through wall'),
  'wind': ('Wind (Schleife)', 'wind ambience', 'light wind loop'), 'rain': ('Regen (Schleife)', 'rain loop', 'rain on roof loop'), 'thunder': ('Donner', 'thunder', 'thunder rumble'),
  'campfire': ('Lagerfeuer/Tonnenfeuer (Schleife)', 'campfire crackling', 'fire barrel loop'), 'police_siren': ('Polizeisirene', 'police siren usa', 'police siren short'),

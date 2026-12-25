@@ -9,8 +9,7 @@ export function makeAmbience({ player, world, life, P, state, npcs }) {
   const car = [L('car_idle', { bus: 'sfx' }), L('car_drive', { bus: 'sfx' })], moped = [L('moped_idle', { bus: 'sfx' }), L('moped_drive', { bus: 'sfx' })];
   const biker = L('moped_drive', { spatial: true, ref: 4 }), tyres = L('gravel_tires', { bus: 'sfx' });
   const wind = L('wind'), night = L('crickets'), rain = L('rain');
-  const fire = L('campfire', { spatial: true, ref: 3 }), flies = L('fly_buzz', { spatial: true, ref: 1.2 });
-  const radio = L('radio', { spatial: true, ref: 3 }), tv = L('tv', { spatial: true, ref: 2.5 });
+  const fire = L('campfire', { spatial: true, ref: 3 }), tv = L('tv', { spatial: true, ref: 2.5 });
   let chirp = 3, dog = 6, roof = 9, engineT = 0, last = -1, squeal = 0, was = 0, lastYaw = 0;
 
   function surface(p) {
@@ -74,14 +73,11 @@ export function makeAmbience({ player, world, life, P, state, npcs }) {
       for (const c of world.near(p.x, p.z)) { things.push(...c.things); rooms.push(...c.rooms || []); }
       wind.set(storm ? 0.6 : 0.09, storm ? 1.2 : 1); night.set(evening ? 0.3 : 0); rain.set(storm ? 0.6 : 0);
       const f = nearest(things.filter(t => t.type === 'fire'), 16); fire.set(f ? 0.9 : 0, 1, f);
-      const bin = nearest(things.filter(t => t.type === 'trash'), 10); flies.set(bin && !evening && !storm ? 0.5 : 0, 1, bin);
       // Radio oder Fernseher: je Wohnwagen fest, von draußen dumpf
       const homes = rooms.filter(m => !m.own).map(m => ({ x: (m.box[0] + m.box[2]) / 2, z: (m.box[1] + m.box[3]) / 2, m }));
       const inside = world.roomAt(p.x, p.z);
-      for (const [sound, lo, hi] of [[radio, 0, 0.22], [tv, 0.22, 0.45]]) {
-        const h = nearest(homes.filter(h => { const r = seeded(Math.round(h.x) + 5, Math.round(h.z))(); return r >= lo && r < hi; }), 24);
-        sound.set(h ? 0.5 : 0, 1, h, h && inside === h.m ? 1 : 0.12);
-      }
+      const box = nearest(homes.filter(h => { const r = seeded(Math.round(h.x) + 5, Math.round(h.z))(); return r >= 0.22 && r < 0.45; }), 18);
+      tv.set(box ? 0.2 : 0, 1, box, box && inside === box.m ? 1 : 0.12);
       if ((dog -= dt) <= 0) { dog = rnd(7, 20); play('dog_bark', { at: around(30, 70, 0.5), range: 90, ref: 12, rate: rnd(0.85, 1.15), bus: 'amb' }); }
       if ((roof -= dt) <= 0) {
         roof = storm ? rnd(2, 5) : rnd(9, 24);

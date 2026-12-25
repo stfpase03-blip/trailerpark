@@ -7,8 +7,8 @@ car_idle.mp3, car_drive.mp3: Ausschnitte aus "Rover-v8-rr79.ogg", Wikimedia Comm
 
 Abgeleitete Dateien (aus den oben genannten Aufnahmen geschnitten/gemischt, gleiche Lizenzen):
   car_idle/car_drive (Rover), moped_idle/moped_drive (Vespa, CC BY-SA 4.0), moped_start, gravel_tires,
-  metal_step, tin_roof, radio, tv (eigene Stimmdateien), fly_buzz (aus der Vespa-Aufnahme, CC BY-SA 4.0),
-  brake_squeal (aus einem Säge-Sample). fly_buzz und brake_squeal sind Ersatz, bis echte Aufnahmen da sind.
+  metal_step, tin_roof, tv (eigene Stimmdateien),
+  brake_squeal (aus einem Säge-Sample). brake_squeal ist Ersatz, bis eine echte Aufnahme da ist.
   laugh: opengameart (wie die übrigen OpenGameArt-Dateien)
 
 Stimmen (voice/): englisch, mit Piper (rhasspy/piper) erzeugt und nachbearbeitet.

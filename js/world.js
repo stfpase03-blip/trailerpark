@@ -111,8 +111,19 @@ export class Chunk {
     const small = o.d.mesh(MAT, false, true), glow = o.glow.mesh(GLOW, false, false);
     group.add(small, glow); yield;
     const nature = o.nat.length ? plant(o.nat, group) : null;
-    const tops = o.tops.map(t => { const g = new THREE.Group(); g.add(t.top.mesh(), t.glow.mesh(GLOW, false, false)); group.add(g); return g; });
-    return { small, nature, tops, rooms: o.rooms.map(r => ({ ...r, top: tops[r.top] })) };
+    const single = new THREE.Group(); let merged = null;
+    const tops = o.tops.map(t => { const g = new THREE.Group(); g.add(t.top.mesh()); if (t.glow.pos.length) g.add(t.glow.mesh(GLOW, false, false)); single.add(g); return g; });
+    if (tops.length > 1) {
+      merged = new THREE.Group();
+      for (const [key, material] of [['top', MAT], ['glow', GLOW]]) {
+        const all = new Builder();
+        for (const t of o.tops) for (const a of ['pos', 'nor', 'col']) for (let i = 0, v = t[key][a]; i < v.length; i++) all[a].push(v[i]);
+        if (all.pos.length) merged.add(all.mesh(material, key === 'top', key === 'top'));
+      }
+      group.add(merged); single.visible = false;
+    }
+    group.add(single);
+    return { small, nature, tops, merged, single, rooms: o.rooms.map(r => ({ ...r, top: tops[r.top] })) };
   }
   static finish(o, group) { const it = Chunk.finishing(o, group); let s; while (!(s = it.next()).done); return s.value; }
 
@@ -649,6 +660,7 @@ export class World {
       if (!c.group.visible) continue;
       if (!c.casters) c.casters = c.group.children.filter(m => m.isMesh && m.castShadow);
       for (const m of c.casters) m.castShadow = d < 22;
+      if (c.merged) { c.single.visible = d < 3; c.merged.visible = d >= 3; }
       c.small.visible = mid < this.small;
       if (n) { n.near.visible = mid < this.lod; for (const m of n.near.children) m.castShadow = mid < 34; n.far.visible = !n.near.visible; n.grass.visible = mid < this.lod * 0.9; n.rocks.visible = mid < this.small; }
     }

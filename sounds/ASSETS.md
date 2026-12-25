@@ -24,9 +24,7 @@ Alle Dateien liegen in `sounds/sfx/`. Eigene Aufnahme mit **gleichem Namen** hin
 | Vögel | `bird_1.mp3` … `bird_4.mp3` | bird chirp | songbird single call |
 | Krähe | `crow_1.mp3` | crow caw | crow caw single |
 | Flügelschlag | `flap_1.mp3` … `flap_2.mp3` | bird wings flapping | wing flap |
-| Fliegen an Mülltonnen (Schleife) | `fly_buzz.mp3` | fly buzzing | flies swarm loop |
 | Blechdach im Wind | `tin_roof.mp3` | metal sheet rattle | corrugated iron wind rattle |
-| Musik aus dem Wohnwagen (Schleife) | `radio.mp3` | country music radio | old radio country muffled |
 | Fernseher (Schleife) | `tv.mp3` | tv static talking | television through wall |
 | Wind (Schleife) | `wind.mp3` | wind ambience | light wind loop |
 | Regen (Schleife) | `rain.mp3` | rain loop | rain on roof loop |
@@ -74,7 +72,7 @@ Alle Dateien liegen in `sounds/sfx/`. Eigene Aufnahme mit **gleichem Namen** hin
 | Aktion/Treffer: tin | `tin_1.mp3` … `tin_3.mp3` | tin sound | tin single |
 | Aktion/Treffer: toilet | `toilet_1.mp3` … `toilet_2.mp3` | toilet sound | toilet single |
 | Aktion/Treffer: unlock | `unlock_1.mp3` … `unlock_3.mp3` | unlock sound | unlock single |
-| Aktion/Treffer: whoosh | `whoosh_1.mp3` … `whoosh_3.mp3` | whoosh sound | whoosh single |
+| Aktion/Treffer: whoosh | `whoosh.mp3` | whoosh sound | whoosh single |
 | Aktion/Treffer: wood | `wood_1.mp3` … `wood_3.mp3` | wood sound | wood single |
 | Aktion/Treffer: wrench | `wrench_1.mp3` … `wrench_2.mp3` | wrench sound | wrench single |
 | Aktion/Treffer: zipper | `zipper_1.mp3` | zipper sound | zipper single |

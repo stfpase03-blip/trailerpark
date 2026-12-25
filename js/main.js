@@ -94,7 +94,7 @@ addEventListener('resize', resize); resize();
 // ---------- Geräusche ----------
 const many = (name, n, gap, o = {}) => { for (let i = 0; i < n; i++) play(name, { ...o, delay: (o.delay || 0) + i * gap }); };
 const sfx = {
-  whoosh: () => play('whoosh', { vol: 0.5 }),
+  whoosh: () => play('whoosh', { vol: 0.2, rate: 1.1 }),
   hit: at => { play(Math.random() < 0.35 ? 'punch_big' : 'punch', { at }); play('body', { at, vol: 0.35, delay: 0.03 }); },
   drink: () => { many('drink', 3, 0.45, { vol: 0.9 }); },
   smoke: () => { play('breath', { vol: 0.5 }); play('hiss', { vol: 0.15, delay: 0.1 }); },
@@ -248,7 +248,7 @@ function populate(dt) {
       const d = spawnNPC(spot.x, spot.z, 'dealer', spot); d.hp = 90; d.idle = 'Idle_FoldArms_Loop';
     }
   }
-  if (npcs.length < (touch ? 18 : 26)) {
+  if (npcs.length < (touch ? 14 : 26)) {
     const a = rnd(0, 6.28), d = npcs.length < 9 ? rnd(7, 35) : rnd(35, 80);
     const pos = { x: px + Math.cos(a) * d, z: pz + Math.sin(a) * d };
     if (!world.inWater(pos.x, pos.z)) { world.collide(pos, 0.5); under.ambient(pos); }
@@ -357,7 +357,7 @@ function updateNPC(n, dt) {
   n.obj.rotation.y = n.yaw;
   const far = p.distanceTo(player.position), u = n.obj.userData;
   n.obj.visible = far < Math.min(70, level.far);
-  for (const e of u.eyes) e.visible = far < 18;
+  for (const e of u.eyes) e.visible = far < 12;
   u.mesh.castShadow = far < 18;
   if (n.state === 'fight') { n.consume = null; n.idle = 'Idle_Loop'; n.hook = n.role === 'bulle'; }
   // ferne Figuren nur jedes dritte Bild neu stellen, unsichtbare fast nie
@@ -372,7 +372,7 @@ function jump() {
   if (!running || menuOpen || P.ko || P.air) return;
   if (P.ride || P.car) return toast('Erst aussteigen.');
   standUp();
-  P.air = true; P.vy = fx.koks > 0 ? 8.6 : 6.2; P.airTime = 0; sfx.whoosh();
+  P.air = true; P.vy = fx.koks > 0 ? 8.6 : 6.2; P.airTime = 0;
 }
 
 const crime = makeCrime({ npcs, player, world, say, toast, spawnNPC, P });
@@ -1120,7 +1120,7 @@ function update(dt) {
     let sp = run ? 7.5 : 4;
     const push = run ? 1 : len > 0.7 ? 1 : len; // kleine Daumenwackler ändern das Tempo nicht
     if (fx.brause > 0) sp *= 1.7; else if (fx.koks > 0) sp *= 1.35; else if (fx.tuete > 0) sp *= 0.8; else if (fx.schmerz > 0) sp *= 0.85;
-    if (S.food <= 0 || S.drink <= 0) sp *= 0.6;
+    if (S.food <= 0 || S.drink <= 0) sp *= 0.9;
     if (world.inWater(p.x, p.z)) sp *= 0.45;
     sp *= push;
     p.x += Math.sin(P.yaw) * sp * dt; p.z += Math.cos(P.yaw) * sp * dt;
@@ -1149,7 +1149,7 @@ function update(dt) {
   P.land = Math.max(0, (P.land || 0) - dt);
   if (P.air) {
     P.airTime += dt; P.vy -= 18 * dt; P.jumpY = (P.jumpY || 0) + P.vy * dt;
-    if (P.jumpY <= 0 || P.ko) { P.jumpY = 0; P.air = false; P.land = 0.25; }
+    if (P.jumpY <= 0 || P.ko) { P.jumpY = 0; P.air = false; P.land = 0.25; ambience.footstep(player.position, 0.8); }
     player.position.y += P.jumpY;
   }
   player.rotation.y = P.yaw;
@@ -1168,7 +1168,9 @@ function update(dt) {
   life.update(dt, p, a => { if (Math.random() < 0.7) { play('dog_bark', { at: a.obj.position, range: 40 }); puff(a.obj.position.x, height(a.obj.position.x, a.obj.position.z) + 1.2, a.obj.position.z, '#ffffff', 0.2, 0.6, 0.4); } });
   for (const k in fx) if (fx[k] > 0) { fx[k] -= dt; if (fx[k] <= 0) wearOff(k); }
 
+  const full = S.food;
   S.food = clamp(S.food - dt * 0.1 * (fx.koks > 0 ? 0 : fx.tuete > 0 ? 2.2 : 1), 0, 100);
+  if (full >= 20 && S.food < 20) { toast('🍗 Du hast Hunger! Iss was, sonst verlierst du Leben.'); sfx.bad(); }
   const before = S.drink;
   S.drink = clamp(S.drink - dt * 0.09 * (fx.pille > 0 ? 1.7 : 1), 0, 100);
   if (before >= 25 && S.drink < 25) { toast('🍺 Dein Pegel sinkt! Du brauchst bald ein Bier.'); sfx.bad(); }
@@ -1295,7 +1297,7 @@ function hud(dt) {
   updateRoute();
   $('quest').textContent = route ? `${GOALS[route.id][0]} ${GOALS[route.id][1]} · ${Math.round(length(route.pts))} m` : story.line() || saga.line();
   const t = running && !menuOpen && !P.ko && !building ? target() : null;
-  $('bAct').hidden = !t; const lab = t && (t.type === 'car' && t.car.mesh.userData.own ? ['🛻', 'Fahren'] : LABEL[t.type]); if (t) $('bAct').innerHTML = `<b>${lab[0]}</b><small>${lab[1]}${touch ? '' : ' [E]'}</small>`;
+  $('bAct').hidden = !t; const lab = t && (t.type === 'car' && t.car.mesh.userData.own ? ['🛻', 'Fahren'] : LABEL[t.type]); if (t) { const h = `<b>${lab[0]}</b><small>${lab[1]}${touch ? '' : ' [E]'}</small>`; if ($('bAct').dataset.h !== h) { $('bAct').dataset.h = h; $('bAct').innerHTML = h; } }
   drawMap();
 }
 
