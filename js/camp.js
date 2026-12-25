@@ -137,7 +137,7 @@ export function camp(c) {
     i++;
   }
   // Am Parkeingang: Name und Reviermarkierung
-  if (R.centre[1] + 1 === c.cz && R.centre[0] === c.cx || (c.cx === 0 && c.cz === 1)) arch(c, parkName(c), gang ? `Revier: ${gang.n}` : 'Residents only');
+  if ((R.centre[0] === c.cx && R.z1 === c.cz) || (c.cx === 0 && c.cz === 1)) arch(c, parkName(c), gang ? `Revier: ${gang.n}` : 'Residents only');
 }
 
 // Dein Park: dein Wohnwagen mit Vorgarten links, Kiosk rechts, Nachbarn drumherum

@@ -160,7 +160,7 @@ export function makeStory(ctx) {
     update(dt, time) {
       updateEvent(dt); updateJob(); if (Math.random() < dt * 0.25) offers();
       for (const n of npcs) if (n.badge) { n.badge.position.y = 2.75 + Math.sin(time * 4) * 0.12; n.badge.rotation.y = time * 2; if (S().job || n.ko || n.state === 'fight') { drop(n); n.offer = null; } }
-      const m = this.marker(); beacon.visible = !!m; if (m) beacon.position.set(m.x, 15, m.z);
+      const m = this.marker(); beacon.visible = !!m; if (m) beacon.position.set(m.x, height(m.x, m.z) + 15, m.z);
     },
   };
 }

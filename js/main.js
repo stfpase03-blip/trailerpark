@@ -405,7 +405,7 @@ function punch() {
   sfx.hit(best.obj.position); wanted += best.foe ? 0.05 : best.gang || best.mugger ? 0.15 : 0.6; shake = 0.25;
   if (Math.random() < 0.5) say(best.obj, pick(L.ouch));
   const q = best.obj.position;
-  puff(q.x, 1.9, q.z, '#ffe04a', 0.45, 0.5, 0.35);
+  puff(q.x, height(q.x, q.z) + 1.9, q.z, '#ffe04a', 0.45, 0.5, 0.35);
   q.x += Math.sin(P.yaw) * 0.45; q.z += Math.cos(P.yaw) * 0.45; world.collide(q, 0.4);
   if (best.hp <= 0) knockOut(best, true);
   else if (best.brave) { if (best.state !== 'fight') say(best.obj, pick(L.angry)); best.state = 'fight'; best.target = P; }
@@ -641,7 +641,7 @@ function drive(dt, steer) {
   if (sp > 8 && Math.hypot(p.x - wx, p.z - wz) > sp * dt * 0.5) { play('crash', { vol: Math.min(1, sp / 16) }); shake = 0.4; v = 0; }
   P.vel = v; P.roll = sp;
   if (sp > 2) {
-    if (Math.random() < dt * 7) puff(p.x - Math.sin(P.yaw) * (car ? 2.3 : 1), 0.4, p.z - Math.cos(P.yaw) * (car ? 2.3 : 1), '#888888', 0.3, 0.6, 0.8);
+    if (Math.random() < dt * 7) puff(p.x - Math.sin(P.yaw) * (car ? 2.3 : 1), height(p.x, p.z) + 0.4, p.z - Math.cos(P.yaw) * (car ? 2.3 : 1), '#888888', 0.3, 0.6, 0.8);
     for (const n of npcs) if (!n.ko && n.role !== 'biker' && n.obj.position.distanceTo(p) < (car ? 2 : 1.2) && sp > 7) { sfx.hit(n.obj.position); wanted += 1.5; knockOut(n, true); }
   }
   if (look.id === null && opt.follow !== 0) camYaw += Math.atan2(Math.sin(P.yaw - camYaw), Math.cos(P.yaw - camYaw)) * dt * 2.2;
@@ -679,7 +679,7 @@ function gather(t, res, action) {
   many(snd, 2, 0.45, { delay: 0.15 }); if (res === 'schrott') play('metal', { delay: 0.6, vol: 0.5 });
   const got = 2 + (Math.random() * 3 | 0);
   S.res[res] += got; add('food', -0.4); story.xp(1);
-  puff(t.x, 1.4, t.z, res === 'holz' ? '#c79a5e' : '#b8b4aa', 0.5, 0.8, 0.7);
+  puff(t.x, height(t.x, t.z) + 1.4, t.z, res === 'holz' ? '#c79a5e' : '#b8b4aa', 0.5, 0.8, 0.7);
   toast(`+${got} ${RES[res].i} ${RES[res].n} (${S.res[res]})`);
   const n = (hits.get(t.id) || 0) + 1; hits.set(t.id, n);
   if (n >= 4) { hits.delete(t.id); used.set(t.id, clock + 90); toast('Hier ist erst mal nichts mehr zu holen.'); }
@@ -829,7 +829,7 @@ flag.visible = false; scene.add(flag);
 function setRoute(id) {
   const to = id && (id === 'story' ? saga.marker() : nearest(id, player.position, moped.position));
   route = to ? { id, to, pts: path(player.position, to) } : null;
-  flag.visible = !!to; if (to) flag.position.set(to.x, 15, to.z);
+  flag.visible = !!to; if (to) flag.position.set(to.x, height(to.x, to.z) + 15, to.z);
   for (const b of $('legend').children) b.classList.toggle('on', b.dataset.goal === route?.id);
   $('legend').classList.toggle('routing', !!route);
   if (route) bigMap.fit(route.pts);
@@ -1055,11 +1055,11 @@ function update(dt) {
   P.sit = !!sitting;
   if (P.ride) {
     const turn = Math.atan2(Math.sin(P.yaw - (P.lastYaw ?? P.yaw)), Math.cos(P.yaw - (P.lastYaw ?? P.yaw))) / Math.max(dt, 0.001);
-    moped.position.set(p.x, 0, p.z); moped.rotation.y = P.yaw; rollMoped(moped, P.roll, clamp(turn / 2.5, -1, 1), dt);
+    moped.position.set(p.x, 0, p.z); moped.rotation.order = 'YXZ'; moped.rotation.y = P.yaw; moped.rotation.x = slopeAt(p, P.yaw); rollMoped(moped, P.roll, clamp(turn / 2.5, -1, 1), dt);
   } else rollMoped(moped, 0, 0, dt);
   if (P.car) {
     const turn = Math.atan2(Math.sin(P.yaw - (P.lastYaw ?? P.yaw)), Math.cos(P.yaw - (P.lastYaw ?? P.yaw))) / Math.max(dt, 0.001);
-    P.car.position.set(p.x, 0, p.z); P.car.rotation.y = P.yaw; rollCar(P.car, P.roll, clamp(turn / 2, -1, 1), dt);
+    P.car.position.set(p.x, 0, p.z); P.car.rotation.order = 'YXZ'; P.car.rotation.y = P.yaw; P.car.rotation.x = slopeAt(p, P.yaw); rollCar(P.car, P.roll, clamp(turn / 2, -1, 1), dt);
   }
   player.visible = !P.car;
   P.lastYaw = P.yaw;
@@ -1086,7 +1086,7 @@ function update(dt) {
   if (P.consume && (P.consume.kind === 'kippe' || P.consume.kind === 'tuete') && player.userData.prop && Math.random() < dt * 5) {
     const q = player.userData.prop.getWorldPosition(new THREE.Vector3()); puff(q.x, q.y + 0.05, q.z, '#dddddd', 0.07, 0.5, 1.2);
   }
-  life.update(dt, p, a => { if (Math.random() < 0.7) { play('dog_bark', { at: a.obj.position, range: 40 }); puff(a.obj.position.x, 1.2, a.obj.position.z, '#ffffff', 0.2, 0.6, 0.4); } });
+  life.update(dt, p, a => { if (Math.random() < 0.7) { play('dog_bark', { at: a.obj.position, range: 40 }); puff(a.obj.position.x, height(a.obj.position.x, a.obj.position.z) + 1.2, a.obj.position.z, '#ffffff', 0.2, 0.6, 0.4); } });
   for (const k in fx) if (fx[k] > 0) { fx[k] -= dt; if (fx[k] <= 0) wearOff(k); }
 
   S.food = clamp(S.food - dt * 0.1 * (fx.koks > 0 ? 0 : fx.tuete > 0 ? 2.2 : 1), 0, 100);
@@ -1120,7 +1120,7 @@ function update(dt) {
   }
 
   // Feuer qualmen
-  for (const c of world.near(p.x, p.z)) for (const t of c.things) if (t.type === 'fire' && Math.random() < dt * 4) puff(t.x, 1.6, t.z, pick(['#555555', '#777777', '#ff9a1f']), 0.4, 1.4, 1.8);
+  for (const c of world.near(p.x, p.z)) for (const t of c.things) if (t.type === 'fire' && Math.random() < dt * 4) puff(t.x, height(t.x, t.z) + 1.6, t.z, pick(['#555555', '#777777', '#ff9a1f']), 0.4, 1.4, 1.8);
   for (let i = puffs.length - 1; i >= 0; i--) {
     const f = puffs[i]; f.life -= dt;
     f.m.position.x += f.vx * dt; f.m.position.y += f.vy * dt; f.m.position.z += f.vz * dt;
@@ -1137,6 +1137,7 @@ function update(dt) {
 // ---------- Klangkulisse ----------
 const ambience = makeAmbience({ player, world, life, P, npcs, state: () => S });
 
+const slopeAt = (p, yaw) => { const x = Math.sin(yaw) * 1.5, z = Math.cos(yaw) * 1.5; return -Math.atan2(height(p.x + x, p.z + z) - height(p.x - x, p.z - z), 3); };
 let camRise = 0;
 function environment(dt) {
   const p = player.position;
@@ -1147,7 +1148,7 @@ function environment(dt) {
   if (story.storm()) scene.background.lerp(new THREE.Color('#4a5568'), 0.75);
   scene.fog.color.copy(scene.background);
   skyU.top.value.set('#4f9fe8').multiplyScalar(0.15 + light * 0.85).lerp(scene.background, story.storm() ? 0.9 : dusk * 0.5);
-  sky.position.set(p.x, 0, p.z); hills.position.set(p.x, 0, p.z);
+  sky.position.set(p.x, 0, p.z); hills.position.set(p.x, height(p.x, p.z) * 0.7, p.z);
   for (const m of hillMats) m.color.copy(GREEN).multiplyScalar(0.25 + light * 0.75).lerp(scene.background, m.userData.mix);
   rockMat.color.setScalar(0.25 + light * 0.75).lerp(scene.background, 0.2);
   sunBall.position.set(p.x + 150, 30 + light * 80, p.z - 210); sunBall.visible = light > 0.1 && !story.storm();

@@ -1,4 +1,5 @@
 import { height } from './terrain.js';
+import { edgesAround } from './layout.js';
 // Viertelbewohner, Gangs, Abzocker, Streife, Hehler, Klamottenladen
 import { CHUNK } from './world.js';
 import { zoneOf, GANGS, UNIFORM } from './zones.js';
@@ -155,11 +156,14 @@ export function makeUnderworld(ctx) {
   // ---------- Motorradfahrer ----------
   const bikes = [];
   function addBike() {
-    const p = player.position, cx = Math.floor(p.x / CHUNK), cz = Math.floor(p.z / CHUNK), alongX = Math.random() < 0.5, dir = Math.random() < 0.5 ? 1 : -1;
-    const x = alongX ? p.x - dir * 55 : (cx + (Math.random() < 0.5 ? 0 : 1)) * CHUNK + 4.5, z = alongX ? (cz + (Math.random() < 0.5 ? 0 : 1)) * CHUNK + 4.5 : p.z - dir * 55;
+    const p = player.position, cx = Math.floor(p.x / CHUNK), cz = Math.floor(p.z / CHUNK), spots = [];
+    for (const e of edgesAround(cx, cz, cx, cz)) if (e.road) e.pts.forEach((q, i) => { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d > 35 && d < 65) spots.push([e, i]); });
+    if (!spots.length) return;
+    const [edge, at] = pick(spots), dir = Math.hypot(edge.pts[0].x - p.x, edge.pts[0].z - p.z) > Math.hypot(edge.pts[at].x - p.x, edge.pts[at].z - p.z) ? 1 : -1;
+    const { x, z } = edge.pts[at];
     if (zoneAt({ x, z }) !== 'geier' && zoneAt(p) !== 'geier') return;
     const n = spawnNPC(x, z, 'biker', null, { ...UNIFORM.geier, uniform: true });
-    n.name = 'Kutte (🏍️)'; n.gang = 'geier'; n.hp = 60; n.yaw = alongX ? dir * Math.PI / 2 : dir > 0 ? 0 : Math.PI;
+    n.name = 'Kutte (🏍️)'; n.gang = 'geier'; n.hp = 60; n.way = { pts: edge.pts, i: at, dir };
     const m = makeMoped('#1c1c22'); scene.add(m); bikes.push({ n, m });
   }
   function updateBikes(dt) {
@@ -167,7 +171,10 @@ export function makeUnderworld(ctx) {
       const { n, m } = b, p = n.obj.position;
       const gone = !npcs.includes(n);
       if (gone || n.ko || n.state === 'fight' || dist(n) > 80) { scene.remove(m); bikes.splice(bikes.indexOf(b), 1); n.ride = false; n.role = 'gang'; if (!gone && dist(n) > 80) removeNPC(n); continue; }
-      p.x += Math.sin(n.yaw) * 10 * dt; p.z += Math.cos(n.yaw) * 10 * dt;
+      const w = n.way, q = w.pts[w.i + w.dir];
+      if (!q) { n.ride = false; scene.remove(m); bikes.splice(bikes.indexOf(b), 1); n.role = 'gang'; continue; }
+      const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz);
+      if (d < 1) w.i += w.dir; else { n.yaw = Math.atan2(dx, dz); p.x += dx / d * 10 * dt; p.z += dz / d * 10 * dt; }
       n.obj.rotation.y = n.yaw; m.position.set(p.x, height(p.x, p.z), p.z); m.rotation.y = n.yaw; rollMoped(m, 10, 0, dt);
       n.ride = true; ctx.animate(n.obj, n, dt); ride(n.obj, m);
     }

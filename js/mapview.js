@@ -3,6 +3,7 @@ import { CHUNK, ROAD, chunkKind, PLOT } from './world.js';
 import { dealerAt } from './drugs.js';
 import { seeded } from './util.js';
 import { GANGS, zoneOf, regionOf, hasRoad } from './zones.js';
+import { edgesAround } from './layout.js';
 import { FRIENDS, home } from './saga.js';
 
 export const KINDS = {
@@ -18,6 +19,7 @@ export const KINDS = {
   party: { c: '#a9a35e', i: '🎉', n: 'Party-Ecke' },
   park: { c: '#8fbf55' },
   wild: { c: '#7cab3e' },
+  cabin: { c: '#5f9a3a', i: '🛖', n: 'Waldhütte' },
   suburb: { c: '#79c458' },
   mode: { c: '#d86aaa', i: '👕', n: 'Klamotten' },
   slum: { c: '#8a7a5c', i: '⛺', n: 'Zeltlager' },
@@ -80,9 +82,8 @@ export class BigMap {
     const info = this.info();
     for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) {
       const kind = chunkKind(cx, cz), k = KINDS[kind], X = sx(cx * CHUNK), Y = sy(cz * CHUNK), s = CHUNK * z;
-      const quad = [[cx, cz], [cx + 1, cz], [cx + 1, cz + 1], [cx, cz + 1]].map(([i, j]) => corner(i, j));
-      const fill = () => { g.beginPath(); quad.forEach(([a, b], n) => n ? g.lineTo(sx(a), sy(b)) : g.moveTo(sx(a), sy(b))); g.closePath(); g.fill(); };
-      g.fillStyle = k.c; g.strokeStyle = k.c; g.lineWidth = 1; fill(); g.stroke();
+      const fill = () => g.fillRect(X - 0.5, Y - 0.5, s + 1, s + 1);
+      g.fillStyle = k.c; fill();
       const gang = GANGS[zoneOf(cx, cz)];
       if (gang && kind !== 'police' && kind !== 'baumarkt') { g.globalAlpha = 0.5; g.fillStyle = gang.color; fill(); g.globalAlpha = 1; }
       g.fillStyle = '#6d6a68'; if (hasRoad(cx, cz, 'top')) g.fillRect(X, Y, s + 1, ROAD * z); if (hasRoad(cx, cz, 'left')) g.fillRect(X, Y, ROAD * z, s + 1);
@@ -97,6 +98,12 @@ export class BigMap {
         if (!LOOSE.has(kind) || (chunkKind(cx - 1, cz) !== kind && chunkKind(cx, cz - 1) !== kind)) icons.push([k.i, cx * CHUNK + 36 + rr.range(-j, j), cz * CHUNK + 36 + rr.range(-j, j), kind === 'plot' ? 30 : 22]);
       }
     }
+    // Landstraßen und Waldwege
+    g.lineCap = g.lineJoin = 'round';
+    for (const e of edgesAround(x0, z0, x1, z1)) {
+      g.strokeStyle = e.road ? '#5f5c5a' : '#b59a68'; g.lineWidth = Math.max(1.5, (e.road ? 9 : 4) * z);
+      g.beginPath(); e.pts.forEach((q, i) => i ? g.lineTo(sx(q.x), sy(q.z)) : g.moveTo(sx(q.x), sy(q.z))); g.stroke();
+    }
     for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) { const d = dealerAt(cx, cz); if (d && z > 0.65) icons.push(['🕶️', d.x, d.z, 20]); }
     // Ein Name je Park
     const seen = new Set();
@@ -104,6 +111,7 @@ export class BigMap {
       const R = regionOf(cx, cz), gang = GANGS[R.gang];
       if ((!gang && R.type !== 'home') || seen.has(R.key) || z < 0.3) continue; seen.add(R.key);
       const name = gang ? `${gang.i} ${gang.n}` : '🏡 Dein Park';
+      if (R.type === 'town' || R.type === 'slum') continue;
       const X = sx((R.centre[0] + 0.5) * CHUNK), Y = sy((R.centre[1] + 0.15) * CHUNK);
       g.font = '800 13px sans-serif'; g.textAlign = 'center'; g.lineWidth = 4; g.strokeStyle = '#000'; g.strokeText(name, X, Y); g.fillStyle = '#fff'; g.fillText(name, X, Y);
     }
