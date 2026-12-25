@@ -1,3 +1,4 @@
+import { height } from './terrain.js';
 // Aufträge der Nachbarn, Ruf/Level und zufällige Ereignisse
 import * as THREE from 'three';
 import { pick, rnd, clamp, Builder } from './util.js';
@@ -74,7 +75,7 @@ export function makeStory(ctx) {
       if (target && target.ko) finish();
       else if (target && !npcs.includes(target)) target = null;
     } else {
-      if (j.kind === 'zwerg' && !gnome && d < 60) { const b = new Builder(); b.add('cone', 0, 0.35, 0, 0.5, 0.7, 0.5, '#ffd21f').add('ball', 0, 0.78, 0, 0.36, 0.36, 0.36, '#ffe58a').add('cone', 0, 1.12, 0, 0.36, 0.46, 0.36, '#ffb81f'); gnome = b.mesh(); gnome.position.set(j.x, 0, j.z); scene.add(gnome); }
+      if (j.kind === 'zwerg' && !gnome && d < 60) { const b = new Builder(); b.add('cone', 0, 0.35, 0, 0.5, 0.7, 0.5, '#ffd21f').add('ball', 0, 0.78, 0, 0.36, 0.36, 0.36, '#ffe58a').add('cone', 0, 1.12, 0, 0.36, 0.46, 0.36, '#ffb81f'); gnome = b.mesh(); gnome.position.set(j.x, height(j.x, j.z), j.z); scene.add(gnome); }
       if (d < 2.2) finish();
     }
   }
@@ -100,7 +101,7 @@ export function makeStory(ctx) {
     const b = new Builder();
     if (kind === 'geld') b.add('box', 0, 0.06, 0, 0.5, 0.04, 0.28, '#7ddc5a').add('box', 0, 0.09, 0, 0.14, 0.02, 0.2, '#e8ffe0');
     else { b.add('box', 0, 0.2, 0, 0.8, 0.36, 0.55, '#c4392f'); for (let i = 0; i < 6; i++) b.add('cyl', -0.24 + (i % 3) * 0.24, 0.46, -0.12 + (i > 2) * 0.24, 0.12, 0.24, 0.12, '#2f8f4a'); }
-    const m = b.mesh(); m.position.set(x, 0, z); scene.add(m); items.push({ m, kind });
+    const m = b.mesh(); m.position.set(x, height(x, z), z); scene.add(m); items.push({ m, kind });
   }
   const gather = (n, x, z, fn) => { for (let i = 0; i < n; i++) { const o = ctx.spawnNPC(x + rnd(-4, 4), z + rnd(-4, 4)); fn(o, i); crowd.push(o); } };
   const EVENTS = {

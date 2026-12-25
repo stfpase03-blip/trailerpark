@@ -1,0 +1,88 @@
+// Bäume, Büsche, Felsen und Gras (Quaternius, CC0), gebündelt als Instanzen
+import * as THREE from 'three';
+import { uTime } from './water.js';
+
+const base = new URL('../models/nature/', import.meta.url).href;
+const [info, bin] = await Promise.all([fetch(base + 'nature.json').then(r => r.json()), fetch(base + 'nature.bin').then(r => r.arrayBuffer())]);
+const loader = new THREE.TextureLoader(), textures = {};
+const tex = file => textures[file] ||= Object.assign(loader.load(base + file), { flipY: false, colorSpace: THREE.SRGBColorSpace, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 4 });
+
+// Spieler im Sichtfeld der Kamera: was davor steht, wird durchsichtig
+export const uHero = { value: new THREE.Vector3(0, 0, -10) };
+// Wind in den Blättern und ein Verlauf von unten dunkel nach oben hell
+function material(o, { sway = 0, low = 1, high = 1, height = 1 }) {
+  const m = new THREE.MeshLambertMaterial(o);
+  m.onBeforeCompile = s => {
+    s.uniforms.uTime = uTime; s.uniforms.uHero = uHero;
+    s.vertexShader = 'uniform float uTime; varying float vH;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vH = clamp(position.y / ${height.toFixed(2)}, 0.0, 1.0);
+      #ifdef USE_INSTANCING
+      float ph = instanceMatrix[3].x * 0.7 + instanceMatrix[3].z * 0.9;
+      transformed.x += sin(uTime * 1.7 + ph + position.y * 0.8) * ${sway.toFixed(3)} * vH;
+      transformed.z += cos(uTime * 1.3 + ph + position.x) * ${(sway * 0.6).toFixed(3)} * vH;
+      #endif`);
+    s.fragmentShader = 'uniform vec3 uHero; varying float vH;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      float t = dot(-vViewPosition, uHero) / dot(uHero, uHero);
+      if (t > 0.0 && t < 0.93 && length(-vViewPosition - uHero * t) < 2.1 && mod(gl_FragCoord.x + 2.0 * gl_FragCoord.y, 5.0) > 0.5) discard;
+      diffuseColor.rgb *= mix(${low.toFixed(2)}, ${high.toFixed(2)}, vH);`);
+  };
+  m.customProgramCacheKey = () => [sway, low, high, height].join();
+  return m;
+}
+const leaf = (file, color, o) => material({ map: tex(file), color, alphaTest: 0.45, side: THREE.DoubleSide }, o);
+const MATS = {
+  Bark_NormalTree: material({ map: tex('bark.jpg'), color: '#ffe0c8' }, {}),
+  Leaves_NormalTree: leaf('leaf.png', new THREE.Color(2.2, 2.2, 1.2), { sway: 0.14, low: 0.55, high: 1.3, height: 7.5 }),
+  Leaves_Pine: leaf('pine.png', new THREE.Color(2, 2.45, 1.7), { sway: 0.1, low: 0.6, high: 1.4, height: 7.5 }),
+  Leaves_TwistedTree: leaf('leaf.png', new THREE.Color(1.7, 1.9, 1), { sway: 0.05, low: 0.55, high: 1.3, height: 1.3 }),
+  Rocks: material({ map: tex('rock.jpg'), color: '#e8e4d8' }, { low: 0.8, high: 1.2, height: 2 }),
+  Grass: material({ color: '#86c33f', side: THREE.DoubleSide }, { sway: 0.16, low: 0.62, high: 1.3, height: 1.2 }),
+  Flowers: leaf('flowers.png', '#ffffff', { sway: 0.1, height: 2 }),
+  Leaves: leaf('leaves.png', '#ffffff', { sway: 0.1, low: 0.7, high: 1.2, height: 2 }),
+};
+
+const MODELS = {};
+for (const [name, parts] of Object.entries(info)) {
+  MODELS[name] = parts.map(p => {
+    const g = new THREE.BufferGeometry(), grass = p.mat === 'Grass';
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bin, p.pos, p.verts * 3), 3));
+    const nor = new Int8Array(bin, p.nor, p.verts * 3);
+    // Gras beleuchtet wie der Boden, sonst wirkt es fleckig
+    g.setAttribute('normal', grass ? new THREE.BufferAttribute(Float32Array.from({ length: p.verts * 3 }, (_, i) => i % 3 === 1 ? 1 : 0), 3) : new THREE.BufferAttribute(nor, 3, true));
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(bin, p.uv, p.verts * 2), 2));
+    g.setIndex(new THREE.BufferAttribute(new Uint16Array(bin, p.idx, p.tris * 3), 1));
+    return { g, mat: MATS[p.mat] || MATS.Leaves };
+  });
+}
+
+// Grobe Ersatzformen für die Ferne
+const simple = (geo, y, color) => ({ g: geo.translate(0, y, 0), mat: new THREE.MeshLambertMaterial({ color }) });
+const FAR = {
+  pine: [simple(new THREE.ConeGeometry(2.4, 5.4, 6), 4.6, '#4f7f2e'), simple(new THREE.CylinderGeometry(0.25, 0.35, 2.2, 5), 1.1, '#7a553a')],
+  leaf: [simple(new THREE.IcosahedronGeometry(2.1, 0), 5.2, '#76a52c'), simple(new THREE.CylinderGeometry(0.25, 0.35, 3.6, 5), 1.8, '#7a553a')],
+};
+for (const k in MODELS) MODELS[k].far = k.startsWith('Pine') ? FAR.pine : k.startsWith('CommonTree') ? FAR.leaf : null;
+
+const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+function instances(parts, list, shadow) {
+  return parts.map(({ g, mat }) => {
+    const m = new THREE.InstancedMesh(g, mat, list.length);
+    list.forEach(([, x, y, z, s, a], i) => m.setMatrixAt(i, M.compose(P.set(x, y, z), Q.setFromAxisAngle(UP, a), S.setScalar(s))));
+    m.castShadow = shadow; m.receiveShadow = true; m.userData.shared = true;
+    return m;
+  });
+}
+// list: [Modell, x, y, z, Größe, Drehung]; ergibt Gruppen für nah, fern und Bodendecker
+export function plant(list, group) {
+  const near = new THREE.Group(), far = new THREE.Group(), grass = new THREE.Group(), rocks = new THREE.Group();
+  const by = {};
+  for (const e of list) (by[e[0]] ||= []).push(e);
+  for (const [name, l] of Object.entries(by)) {
+    if (name.startsWith('Grass') || name.startsWith('Flower')) grass.add(...instances(MODELS[name], l, false));
+    else if (MODELS[name].far) { near.add(...instances(MODELS[name], l, true)); far.add(...instances(MODELS[name].far, l, false)); }
+    else rocks.add(...instances(MODELS[name], l, true));
+  }
+  far.visible = false;
+  group.add(near, far, grass, rocks);
+  return { near, far, grass, rocks };
+}

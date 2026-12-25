@@ -1,3 +1,4 @@
+import { height } from './terrain.js';
 // Viertelbewohner, Gangs, Abzocker, Streife, Hehler, Klamottenladen
 import { CHUNK } from './world.js';
 import { zoneOf, GANGS, UNIFORM } from './zones.js';
@@ -167,7 +168,7 @@ export function makeUnderworld(ctx) {
       const gone = !npcs.includes(n);
       if (gone || n.ko || n.state === 'fight' || dist(n) > 80) { scene.remove(m); bikes.splice(bikes.indexOf(b), 1); n.ride = false; n.role = 'gang'; if (!gone && dist(n) > 80) removeNPC(n); continue; }
       p.x += Math.sin(n.yaw) * 10 * dt; p.z += Math.cos(n.yaw) * 10 * dt;
-      n.obj.rotation.y = n.yaw; m.position.set(p.x, 0, p.z); m.rotation.y = n.yaw; rollMoped(m, 10, 0, dt);
+      n.obj.rotation.y = n.yaw; m.position.set(p.x, height(p.x, p.z), p.z); m.rotation.y = n.yaw; rollMoped(m, 10, 0, dt);
       n.ride = true; ctx.animate(n.obj, n, dt); ride(n.obj, m);
     }
     return bikes.reduce((d, b) => Math.min(d, dist(b.n)), 99);

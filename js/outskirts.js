@@ -76,17 +76,13 @@ export function scatter(c) {
   const r = c.r, d = c.d, X = c.X, Z = c.Z;
   const free = (x, z) => !c.rooms.some(m => x > m.box[0] - 1.5 && x < m.box[2] + 1.5 && z > m.box[1] - 3 && z < m.box[3] + 3);
   // Büsche säumen die Straßen
-  for (let i = 12; i < 62; i += 2.6) for (const [x, z] of [[X + i, Z + 10.4], [X + 10.4, Z + i]]) if (r() < 0.42) {
-    const g = r.pick(['#4c8f35', '#5fa03f', '#3f7f38', '#7a9a3f']), s = r.range(0.7, 1.4);
-    d.add('rock', x, s * 0.35, z, s, s * 0.8, s, g).add('rock', x + s * 0.4, s * 0.25, z + 0.2, s * 0.7, s * 0.6, s * 0.7, g);
-    if (r() < 0.25) for (let k = 0; k < 4; k++) d.add('rock', x + r.range(-0.4, 0.4), s * 0.7, z + r.range(-0.4, 0.4), 0.14, 0.14, 0.14, r.pick(['#ff85b0', '#ffffff', '#e8483a']));
-  }
+  for (let i = 12; i < 62; i += 3.4) for (const [x, z] of [[X + i, Z + 10.6], [X + 10.6, Z + i]]) if (r() < 0.4) c.grow(r() < 0.25 ? 'Bush_Common_Flowers' : 'Bush_Common', x, z, r.range(0.55, 1), 0.15);
   for (let i = 0; i < 26; i++) {
     const x = X + r.range(12, 62), z = Z + r.range(12, 62), k = r();
     if (!free(x, z)) continue;
     if (k < 0.2) d.add('cyl', x, 0.22, z, 0.8, 0.44, 0.8, '#7a5637').add('cyl', x, 0.45, z, 0.66, 0.04, 0.66, '#c9a26a');
     else if (k < 0.33) for (let n = 0; n < 5; n++) d.add('cyl', x + (n % 3) * 0.34 + (n > 2) * 0.17, 0.18 + (n > 2) * 0.3, z, 0.32, 1.4, 0.32, '#8a6040', 1.57);
-    else if (k < 0.45) d.add('rock', x, 0.2, z, r.range(0.4, 1), 0.45, r.range(0.4, 1), '#8f8a80').add('rock', x + 0.5, 0.12, z + 0.3, 0.3, 0.25, 0.3, '#a39d92');
+    else if (k < 0.45) c.grow('Rock_Medium_' + (1 + (r() * 3 | 0)), x, z, r.range(0.2, 0.45), 0.1);
     else if (k < 0.55) d.add('box', x, 0.3, z, 1.1, 0.7, 0.8, '#e9eef0', 0, r() * 3, r.range(-0.2, 0.2)).add('box', x, 0.68, z, 0.9, 0.04, 0.6, '#96643f', 0, r() * 3);
     else if (k < 0.65) for (let n = 0; n < 3; n++) d.add('torus', x + r.range(-0.1, 0.1), 0.14 + n * 0.26, z, 1.1, 1.1, 1.1, '#222428', 1.57);
     else if (k < 0.8) for (let n = 0; n < 7; n++) d.add('cone', x + r.range(-0.6, 0.6), 0.45, z + r.range(-0.6, 0.6), 0.14, r.range(0.6, 1.1), 0.14, '#8aa84a', r.range(-0.2, 0.2));

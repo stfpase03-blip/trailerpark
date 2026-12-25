@@ -16,6 +16,7 @@ export const KINDS = {
   lake: { c: '#8fc25a', i: '🎣', n: 'Tümpel' },
   party: { c: '#a9a35e', i: '🎉', n: 'Party-Ecke' },
   park: { c: '#8fbf55' },
+  wild: { c: '#7cab3e' },
   suburb: { c: '#79c458' },
   mode: { c: '#d86aaa', i: '👕', n: 'Klamotten' },
   slum: { c: '#8a7a5c', i: '⛺', n: 'Zeltlager' },
@@ -39,7 +40,7 @@ function corner(i, j) {
   const r = seeded(i * 7 + 501, j * 3 - 77);
   return [i * CHUNK + r.range(-24, 24), j * CHUNK + r.range(-24, 24)];
 }
-const LOOSE = new Set(['junk', 'forest', 'farm', 'slum', 'suburb', 'tanke', 'bolz', 'playground']);
+const LOOSE = new Set(['junk', 'wild', 'forest', 'farm', 'slum', 'suburb', 'tanke', 'bolz', 'playground']);
 
 export class BigMap {
   constructor(root, canvas, info) {

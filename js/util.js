@@ -33,6 +33,7 @@ export class Builder {
   constructor() { this.pos = []; this.nor = []; this.col = []; }
   add(shape, x, y, z, sx, sy, sz, color, rx = 0, ry = 0, rz = 0) {
     const g = GEO[shape], p = g.attributes.position, n = g.attributes.normal;
+    if (this.lift) y += this.lift(x, z);
     M.compose(P.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz)), S.set(sx, sy, sz));
     N.getNormalMatrix(M); C.set(color);
     for (let i = 0; i < p.count; i++) {

@@ -5,6 +5,8 @@ import { startConsume } from './consume.js';
 import { DRUGS, dealerAt, priceOf } from './drugs.js';
 import { makeMoped, rollMoped, ride } from './moped.js';
 import { uTime } from './water.js';
+import { height } from './terrain.js';
+import { uHero } from './nature.js';
 import { makeCrime } from './crime.js';
 import { makeStory, levelOf, RANKS } from './story.js';
 import { Plot, PIECES, PAINTS, RES, START_BUILD, keys as cellKeys, inside, GROW, stage } from './build.js';
@@ -29,12 +31,12 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.6 : 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
-const DAYSKY = new THREE.Color('#8fcdf2'), DUSK = new THREE.Color('#f0a06a'), NIGHT = new THREE.Color('#1b2650');
+const DAYSKY = new THREE.Color('#a9d8f0'), DUSK = new THREE.Color('#f0a06a'), NIGHT = new THREE.Color('#1b2650');
 scene.background = DAYSKY.clone();
 scene.fog = new THREE.Fog(scene.background, 80, 195);
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 400);
-const hemi = new THREE.HemisphereLight('#dff2ff', '#8a7a55', 1.7); scene.add(hemi);
-const sun = new THREE.DirectionalLight('#fff0d0', 1.9); scene.add(sun, sun.target);
+const hemi = new THREE.HemisphereLight('#d4e8ff', '#8c8a45', 1.55); scene.add(hemi);
+const sun = new THREE.DirectionalLight('#ffe3ad', 2.4); scene.add(sun, sun.target);
 sun.castShadow = true;
 sun.shadow.mapSize.set(touch ? 1024 : 2048, touch ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -35, right: 35, top: 35, bottom: -35, near: 1, far: 120 });
@@ -56,11 +58,28 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(320, 24, 12), new THREE.Shad
 }));
 sky.renderOrder = -2; scene.add(sky);
 const sunBall = new THREE.Mesh(new THREE.SphereGeometry(9, 16, 12), new THREE.MeshBasicMaterial({ color: '#fff3b0', fog: false })); scene.add(sunBall);
-const hillMats = [0.45, 0.68].map(mix => Object.assign(new THREE.MeshBasicMaterial({ fog: false, depthWrite: false }), { userData: { mix } }));
+const hillMats = [0.42].map(mix => Object.assign(new THREE.MeshBasicMaterial({ fog: false, depthWrite: false }), { userData: { mix } }));
 const hills = new THREE.Group(); scene.add(hills);
-for (let ring = 0; ring < 2; ring++) for (let i = 0; i < 28; i++) {
-  const a = i / 28 * Math.PI * 2 + ring * 0.11, d = 230 + ring * 45, m = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), hillMats[ring]);
-  m.position.set(Math.cos(a) * d, -2, Math.sin(a) * d); m.scale.set(rnd(30, 55), rnd(10, 22) + ring * 10, rnd(30, 55)); m.renderOrder = -1 - ring * 0.1; hills.add(m);
+// Vorn grüne Kuppen, dahinter schroffe Berge mit Schnee
+for (let i = 0; i < 28; i++) {
+  const a = i / 28 * Math.PI * 2, m = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), hillMats[0]);
+  m.position.set(Math.cos(a) * 232, -2, Math.sin(a) * 232); m.scale.set(rnd(32, 55), rnd(9, 20), rnd(32, 55)); m.renderOrder = -1; hills.add(m);
+}
+const rockMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, depthWrite: false });
+for (let i = 0; i < 17; i++) {
+  const g = new THREE.ConeGeometry(1, 1, 11, 5).toNonIndexed(), p = g.attributes.position, col = [], c = new THREE.Color(), seed = i * 7.3;
+  for (let j = 0; j < p.count; j++) {
+    const y = p.getY(j), t = y + 0.5, ang = Math.atan2(p.getZ(j), p.getX(j)), k = t > 0.99 || t < 0.01 ? 1 : 1 + 0.28 * Math.sin(ang * 3 + seed + t * 9) + 0.16 * Math.sin(ang * 7 - t * 15);
+    p.setXYZ(j, p.getX(j) * k, y + (t < 0.99 ? 0.035 * Math.sin(ang * 5 + seed + t * 20) : 0), p.getZ(j) * k);
+  }
+  for (let j = 0; j < p.count; j += 3) {
+    const t = (p.getY(j) + p.getY(j + 1) + p.getY(j + 2)) / 3 + 0.5, ang = Math.atan2(p.getZ(j), p.getX(j));
+    c.set(t > 0.7 ? '#eef2f6' : t > 0.2 ? '#8b93a8' : '#6f8a78').multiplyScalar(0.85 + 0.2 * Math.max(0, Math.cos(ang - 0.9)));
+    for (let k = 0; k < 3; k++) col.push(c.r, c.g, c.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const m = new THREE.Mesh(g, rockMat), a = i / 17 * Math.PI * 2 + 0.2, h = rnd(45, 85);
+  m.position.set(Math.cos(a) * 285, h / 2 - 8, Math.sin(a) * 285); m.scale.set(rnd(45, 70), h, rnd(45, 70)); m.renderOrder = -1.5; hills.add(m);
 }
 const GREEN = new THREE.Color('#3f7a45');
 
@@ -356,7 +375,7 @@ function enterCar(t) {
 function exitCar() {
   const mesh = P.car; if (!mesh) return;
   P.car = null; P.vel = 0; player.visible = true; rollCar(mesh, 0, 0, 1);
-  mesh.position.set(player.position.x, 0, player.position.z);
+  mesh.position.set(player.position.x, height(player.position.x, player.position.z), player.position.z);
   player.position.x += Math.cos(P.yaw) * 2.2; player.position.z -= Math.sin(P.yaw) * 2.2;
   world.parkCar(mesh, P.yaw); world.collide(player.position, 0.45); play('thud', { vol: 0.6 }); camDist = touch ? 8.5 : 8;
 }
@@ -864,6 +883,7 @@ function applyOpt() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, [1, 1.3, touch ? 1.6 : 2][g]));
   sun.castShadow = g > 0;
   scene.fog.near = [50, 65, 80][g]; scene.fog.far = [130, 165, 195][g];
+  world.lod = [42, 56, 68][g];
   resize();
 }
 function openHelp() {
@@ -1011,7 +1031,10 @@ function update(dt) {
   }
   player.visible = !P.car;
   P.lastYaw = P.yaw;
-  player.position.y = P.ride ? 0 : sitting ? 0.16 : world.inWater(p.x, p.z) ? -0.45 : 0;
+  const ground = height(p.x, p.z);
+  moped.position.y = height(moped.position.x, moped.position.z);
+  if (P.car) P.car.position.y = ground;
+  player.position.y = ground + (P.ride ? 0 : sitting ? 0.16 : world.inWater(p.x, p.z) ? -0.45 : 0);
   // Sprung: Höhe und Schwerkraft
   P.land = Math.max(0, (P.land || 0) - dt);
   if (P.air) {
@@ -1055,8 +1078,10 @@ function update(dt) {
   ambience.update(dt, { day, storm: story.storm(), yaw: camYaw });
   crime.update(dt); story.update(dt, clock); ripple(dt);
   populate(dt);
+  for (const a of life.list) { const q = a.obj.position, h = height(q.x, q.z); q.y += h - (a.floor || 0); a.floor = h; }
   for (const n of npcs) {
     updateNPC(n, dt);
+    n.obj.position.y = height(n.obj.position.x, n.obj.position.z);
     // Schatten nur für Leute in der Nähe (spart Leistung am Handy)
     n.obj.userData.mesh.castShadow = n.obj.position.distanceTo(p) < 24;
     n.obj.userData.head.scale.setScalar(fx.pilz > 0 ? 1.8 + Math.sin(clock * 3 + n.yaw) * 0.3 : 1);
@@ -1080,6 +1105,7 @@ function update(dt) {
 // ---------- Klangkulisse ----------
 const ambience = makeAmbience({ player, world, life, P, npcs, state: () => S });
 
+let camRise = 0;
 function environment(dt) {
   const p = player.position;
   // Tag/Nacht: 0.25 morgens, 0.5 mittags, 0.75 abends
@@ -1091,10 +1117,12 @@ function environment(dt) {
   skyU.top.value.set('#4f9fe8').multiplyScalar(0.15 + light * 0.85).lerp(scene.background, story.storm() ? 0.9 : dusk * 0.5);
   sky.position.set(p.x, 0, p.z); hills.position.set(p.x, 0, p.z);
   for (const m of hillMats) m.color.copy(GREEN).multiplyScalar(0.25 + light * 0.75).lerp(scene.background, m.userData.mix);
+  rockMat.color.setScalar(0.25 + light * 0.75).lerp(scene.background, 0.2);
   sunBall.position.set(p.x + 150, 30 + light * 80, p.z - 210); sunBall.visible = light > 0.1 && !story.storm();
   uTime.value = clock;
-  hemi.intensity = 0.7 + light * 1.0; sun.intensity = 0.25 + light * 1.7;
-  sun.position.set(p.x + 22, 40, p.z + 14); sun.target.position.set(p.x, 0, p.z);
+  hemi.intensity = 0.7 + light * 0.85; sun.intensity = 0.25 + light * 2.15;
+  const sh = height(p.x, p.z);
+  sun.position.set(p.x + 26, sh + 34, p.z + 16); sun.target.position.set(p.x, sh, p.z);
   clouds.position.set(p.x, 0, p.z);
   for (const c of clouds.children) { c.position.x += dt * 1.5; if (c.position.x > 230) c.position.x = -230; }
 
@@ -1105,12 +1133,20 @@ function environment(dt) {
   const pitch = camPitch + (Math.max(camPitch, 0.98) - camPitch) * indoor, dist = camDist + (Math.min(camDist, 7) - camDist) * indoor;
   const cp = Math.cos(pitch);
   camPos.set(p.x - Math.sin(camYaw) * cp * dist, 1.8 + Math.sin(pitch) * dist, p.z - Math.cos(camYaw) * cp * dist);
+  // Kamera über die Hügel heben, damit der Hang nichts verdeckt
+  const gh = height(p.x, p.z);
+  let lift = gh;
+  for (const t of [0.35, 0.65, 1]) { const x = p.x + (camPos.x - p.x) * t, z = p.z + (camPos.z - p.z) * t; lift = Math.max(lift, height(x, z) + 1.4 - (1.8 + Math.sin(pitch) * dist * t)); }
+  camRise += (lift - camRise) * Math.min(1, dt * 6);
+  camPos.y += camRise;
   GLOW.color.setScalar(1.25 - light * 0.45);
   world.detail(p.x, p.z);
   camera.position.copy(camPos);
   shake = Math.max(0, shake - dt);
   if (shake > 0 || fx.brause > 0) { const a = shake * 0.5 + (fx.brause > 0 ? 0.05 : 0); camera.position.x += rnd(-a, a); camera.position.y += rnd(-a, a); }
-  camera.lookAt(p.x, building ? -1.6 : 1.9, p.z); // beim Bauen rutscht das Bild über die Leiste
+  camera.lookAt(p.x, gh + (building ? -1.6 : 1.9), p.z); // beim Bauen rutscht das Bild über die Leiste
+  camera.updateMatrixWorld();
+  uHero.value.set(p.x, player.position.y + 1.1, p.z).applyMatrix4(camera.matrixWorldInverse);
   const drunk = clamp((S.high - 20) / 80, 0, 1);
   camera.rotation.z += Math.sin(clock * 1.4) * drunk * 0.14 + (fx.pilz > 0 ? Math.sin(clock * 0.8) * 0.08 : 0) + (fx.pappe > 0 ? Math.sin(clock * 0.6) * 0.16 : 0);
   const fov = 60 + (fx.pille > 0 ? Math.sin(clock * 7) * 6 : 0) + (fx.brause > 0 ? 14 : 0) + (fx.koks > 0 ? 6 : 0) + (fx.pappe > 0 ? Math.sin(clock * 1.3) * 16 : 0) + Math.sin(clock * 2) * drunk * 6;
