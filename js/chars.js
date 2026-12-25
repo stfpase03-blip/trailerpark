@@ -402,6 +402,9 @@ export function animate(g, s, dt) {
     else if (hit) shot(u, Math.random() < 0.5 ? 'Hit_Head' : 'Hit_Chest', 0.45);
     if (u.rise > 0 && !sp) { u.rise -= dt; setBase(u, 'LayToIdle', CLIPS.LayToIdle.duration / 1.3, true); }
     else if (s.ride) setBase(u, 'Driving_Loop', 1);
+    else if (s.air && s.airTime < 0.25) setBase(u, 'Jump_Start', CLIPS.Jump_Start.duration / 0.4, true);
+    else if (s.air) setBase(u, 'Jump_Loop', 1);
+    else if (s.land > 0 && !sp) setBase(u, 'Jump_Land', 1.6, true);
     else if (s.sit) setBase(u, s.idle === 'Sitting_Talking_Loop' ? s.idle : 'Sitting_Idle_Loop', 1);
     else if (sp > 5.5) setBase(u, 'Sprint_Loop', sp / 6.8);
     else if (s.drunk && sp > 0.3) setBase(u, 'Zombie_Walk_Fwd_Loop', Math.max(1, sp / 1.4));

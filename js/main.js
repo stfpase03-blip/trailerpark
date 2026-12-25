@@ -235,6 +235,14 @@ function updateNPC(n, dt) {
   animate(n.obj, n, dt);
 }
 
+// ---------- Springen ----------
+function jump() {
+  if (!running || menuOpen || P.ko || P.air) return;
+  if (P.ride) return toast('Erst absteigen.');
+  standUp();
+  P.air = true; P.vy = 6.2; P.airTime = 0; sfx.whoosh();
+}
+
 // ---------- Kampf und Schaden ----------
 function punch() {
   if (!running || menuOpen || P.ko || P.cool > 0) return;
@@ -426,7 +434,7 @@ $('menu').addEventListener('click', e => {
 });
 function openHelp() {
   openMenu('⚙️ Hilfe', `<p><b>Handy:</b> links wischen zum Laufen (ganz außen = rennen), rechts wischen zum Umschauen.</p>
-  <p><b>PC:</b> WASD laufen, Shift rennen, Maus ziehen zum Umschauen, E benutzen, F schlagen, I Tasche.</p>
+  <p><b>PC:</b> WASD laufen, Shift rennen, Maus ziehen zum Umschauen, E benutzen, F schlagen, Leertaste springen, I Tasche.</p>
   <p>Kalle steht neben deinem Wohnwagen. Pfandflaschen bringen Geld. Im Bett wird gespeichert (sonst alle paar Sekunden).</p>
   <p><button id="mute">Ton aus</button> <button id="reset">Neu anfangen</button></p>`);
 }
@@ -441,7 +449,8 @@ addEventListener('keydown', e => {
   if (menuOpen) { if (grill && (e.code === 'Space' || e.code === 'KeyE') && !e.repeat) { e.preventDefault(); flip(); } return; }
   keys[e.code] = true;
   if (e.code === 'KeyE' && !e.repeat) act();
-  if (e.code === 'KeyF' || e.code === 'Space') { e.preventDefault(); punch(); }
+  if (e.code === 'KeyF') punch();
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) jump(); }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { keys = {}; stick.id = look.id = null; stick.x = stick.y = 0; });
@@ -469,7 +478,7 @@ const lift = e => {
 canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
 canvas.addEventListener('wheel', e => { e.preventDefault(); camDist = clamp(camDist + e.deltaY * 0.01, 4, 18); }, { passive: false });
 const tap = (id, fn) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); if (running) fn(); });
-tap('bPunch', punch); tap('bAct', act); tap('bInv', () => menuOpen ? closeMenu() : openInv()); tap('bHelp', () => menuOpen ? closeMenu() : openHelp());
+tap('bPunch', punch); tap('bJump', jump); tap('bAct', act); tap('bInv', () => menuOpen ? closeMenu() : openInv()); tap('bHelp', () => menuOpen ? closeMenu() : openHelp());
 
 // ---------- Minikarte ----------
 const map = $('map').getContext('2d');
@@ -534,6 +543,13 @@ function update(dt) {
   P.sit = !!sitting;
   if (P.ride) { moped.position.copy(p); moped.rotation.y = P.yaw; }
   player.position.y = P.ride ? 0.3 : sitting ? 0.16 : world.inWater(p.x, p.z) ? -0.45 : 0;
+  // Sprung: Höhe und Schwerkraft
+  P.land = Math.max(0, (P.land || 0) - dt);
+  if (P.air) {
+    P.airTime += dt; P.vy -= 18 * dt; P.jumpY = (P.jumpY || 0) + P.vy * dt;
+    if (P.jumpY <= 0 || P.ko) { P.jumpY = 0; P.air = false; P.land = 0.25; }
+    player.position.y += P.jumpY;
+  }
   player.rotation.y = P.yaw;
   P.drunk = S.high > 55; P.ride && (P.sit = false);
   animate(player, P, dt);
@@ -654,5 +670,5 @@ function persist() { if (running && !P.ko) { S.x = player.position.x; S.z = play
 setInterval(persist, 5000);
 addEventListener('pagehide', persist);
 window.claude?.hot?.snapshot(() => ({ running, S: { ...S, x: player.position.x, z: player.position.z } }));
-if (location.hostname === 'localhost') window.__game = { renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, P, fx, player, npcs, world, act, punch, consume, openInv, openShop, openGrill, closeMenu, chunkKind };
+if (location.hostname === 'localhost') window.__game = { jump, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, P, fx, player, npcs, world, act, punch, consume, openInv, openShop, openGrill, closeMenu, chunkKind };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});

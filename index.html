@@ -33,9 +33,10 @@ body.playing .ui{display:block}
 #quest{top:calc(136px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right));max-width:180px;background:#1c2230cc;border-radius:10px;padding:5px 9px;font-size:12px;text-align:right;pointer-events:none}
 .round{width:64px;height:64px;border-radius:50%;font-size:28px;padding:0;box-shadow:0 4px 0 #0005}
 #bPunch{right:calc(18px + env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom));width:82px;height:82px;font-size:38px;background:#ff6a4d}
-#bInv{right:calc(112px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom))}
-#bHelp{right:calc(26px + env(safe-area-inset-right));bottom:calc(126px + env(safe-area-inset-bottom));width:42px;height:42px;font-size:19px;background:#fffc}
-#bAct{left:50%;transform:translateX(-50%);bottom:calc(132px + env(safe-area-inset-bottom));white-space:nowrap;font-size:16px;box-shadow:0 4px 0 #0005}
+#bInv{right:calc(15px + env(safe-area-inset-right));bottom:calc(124px + env(safe-area-inset-bottom))}
+#bJump{right:calc(112px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom));background:#4db8ff}
+#bHelp{right:calc(136px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top));width:42px;height:42px;font-size:19px;background:#fffc}
+#bAct{left:50%;transform:translateX(-50%);bottom:calc(200px + env(safe-area-inset-bottom));white-space:nowrap;font-size:16px;box-shadow:0 4px 0 #0005}
 #stick{position:fixed;display:none;width:110px;height:110px;margin:-55px;border-radius:50%;background:#ffffff33;border:2px solid #ffffffaa;pointer-events:none}
 #knob{position:absolute;left:30px;top:30px;width:46px;height:46px;border-radius:50%;background:#fffd}
 #toasts{position:fixed;left:50%;transform:translateX(-50%);top:calc(178px + env(safe-area-inset-top));width:min(92vw,420px);text-align:center;pointer-events:none;z-index:3}
@@ -76,6 +77,7 @@ h1{font-size:clamp(40px,12vw,78px);line-height:.95;color:#ffd21f;-webkit-text-st
 <div id="quest" class="ui"></div>
 <button id="bPunch" class="ui round" aria-label="Schlagen">👊</button>
 <button id="bInv" class="ui round" aria-label="Tasche">🎒</button>
+<button id="bJump" class="ui round" aria-label="Springen">⬆️</button>
 <button id="bHelp" class="ui round" aria-label="Hilfe">⚙️</button>
 <button id="bAct" class="ui" hidden></button>
 <div id="stick"><div id="knob"></div></div>
