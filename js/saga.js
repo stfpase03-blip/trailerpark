@@ -75,7 +75,7 @@ export function makeSaga(ctx) {
       return ctx.openMenu(`⭐ ${n.name}: ${c.title}`, `<p>„${c.text}“</p><p>Lohn: <b>${c.money} €</b> und ${c.xp} Ruf</p><button class="big" data-saga="accept">Mach ich</button>`);
     }
     say(n.obj, pick(L.friend));
-    ctx.openMenu(`🏡 ${n.name}`, `<p>„Schön, dass du vorbeischaust.“</p><p>${a ? `Offener Auftrag: <b>${c.title}</b>` : `${FRIENDS[c.by].n} will dich sprechen.`}</p>`);
+    ctx.openMenu(`🤝 ${n.name}`, `<p>„Schön, dass du vorbeischaust.“</p><p>${a ? `Offener Auftrag: <b>${c.title}</b>` : `${FRIENDS[c.by].n} will dich sprechen.`}</p>`);
   }
   function accept() {
     const c = chapter(); S().saga.active = true; S().saga.down = 0; S().saga.site = c.kind === 'ueberfall' ? (c.at === 'dealer' ? dealerSite() : c.at) : null;

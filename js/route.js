@@ -7,7 +7,7 @@ import { near, hasRoad } from './layout.js';
 const at = (...kinds) => Object.fromEntries(kinds.map(k => [k, [36, 11]]));
 export const GOALS = {
   story: ['⭐', 'Story'],
-  plot: ['🏠', 'Grundstück'],
+  plot: ['🏰', 'Grundstück'],
   kiosk: ['🏪', 'Kiosk', { market: [22.7, 25.8], home: [49, 25.1], tanke: [44, 25.6] }],
   dealer: ['🕶️', 'Dealer'],
   police: ['🚓', 'Polizei', { police: [36, 33.2] }],

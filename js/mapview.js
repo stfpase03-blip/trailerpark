@@ -7,7 +7,7 @@ import { edgesAround, isRiver, riverZ } from './layout.js';
 import { FRIENDS, home } from './saga.js';
 
 export const KINDS = {
-  plot: { c: '#c8e86a', i: '🏠', n: 'Dein Grundstück' },
+  plot: { c: '#c8e86a', i: '🏰', n: 'Dein Grundstück' },
   home: { c: '#93c058', i: '🏪', n: 'Kiosk' },
   camp: { c: '#b9b478', i: '🚐', n: 'Trailerpark' },
   market: { c: '#a7a9a0', i: '🏪', n: 'Kiosk' },
@@ -134,7 +134,7 @@ export class BigMap {
       for (const [col, lw] of [['#fff', 9], ['#ff3fa4', 5]]) { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); info.route.forEach((q, i) => i ? g.lineTo(sx(q.x), sy(q.z)) : g.moveTo(sx(q.x), sy(q.z))); g.stroke(); }
       const end = info.route[info.route.length - 1]; icons.push(['📍', end.x, end.z, 30]);
     }
-    for (const id of Object.keys(FRIENDS)) { const h = home(id); icons.push([{ ralle: '🧔', tina: '👩‍🔧', kalle: '👴' }[id], h.x, h.z - 8, 22, z > 0.9 ? FRIENDS[id].n : '']); }
+    for (const id of Object.keys(FRIENDS)) { const h = home(id); icons.push(['🤝', h.x, h.z - 8, 22, z > 0.9 ? FRIENDS[id].n : '']); }
     if (info.mark) icons.push(['⭐', info.mark.x, info.mark.z, 30]);
     icons.push(['🛵', info.moped.x, info.moped.z, 22]);
     g.textAlign = 'center'; g.textBaseline = 'middle';
