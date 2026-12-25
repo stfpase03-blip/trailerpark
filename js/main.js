@@ -320,9 +320,32 @@ function keepOut(n, p) {
   }
   if (hit && n.state === 'walk') n.yaw += Math.PI;
 }
+// Begleiter steigen mit ein: im Truck auf die Ladefläche, aufs Moped hintendrauf, sonst auf die Rückbank (unsichtbar)
+const companion = n => n.role === 'mate' || n.follow;
+const BED = [[0, -1.8], [-0.5, -0.95], [0.5, -0.95]];
+function seatCompanion(n, dt) {
+  const veh = P.car || (P.ride ? moped : null);
+  if (!veh || n.ko) {
+    if (!n.riding) return false;
+    // aussteigen: neben dir
+    n.riding = n.sit = false; n.idle = 'Idle_Loop'; const p = n.obj.position;
+    p.set(player.position.x - Math.cos(P.yaw) * 1.8, p.y, player.position.z + Math.sin(P.yaw) * 1.8); world.collide(p, 0.4);
+    return false;
+  }
+  const seat = npcs.filter(m => companion(m) && !m.ko).indexOf(n);
+  const spot = veh === truck ? BED[seat] : veh === moped && seat === 0 ? [0, -0.72] : null;
+  const [x, z] = spot || [0, 0], sin = Math.sin(P.yaw), cos = Math.cos(P.yaw), p = n.obj.position;
+  p.x = veh.position.x + x * cos + z * sin; p.z = veh.position.z - x * sin + z * cos;
+  n.riding = true; n.ry = veh.position.y + (veh === truck ? 1.02 : 0.42);
+  n.sit = true; n.idle = 'Sitting_Idle_Loop'; n.state = 'idle'; n.target = null; n.speed = 0; n.yaw = P.yaw;
+  n.obj.rotation.y = n.yaw; n.obj.visible = !!spot; n.obj.userData.mesh.castShadow = false;
+  if (spot) animate(n.obj, n, dt);
+  return true;
+}
 function updateNPC(n, dt) {
   const p = n.obj.position;
   n.cool -= dt; n.t -= dt; n.speed = 0;
+  if (companion(n) && seatCompanion(n, dt)) return;
   if (n.state === 'ko') {
     if (n.t <= 0) {
       if (n.flat && ['bewohner', 'gang', 'bulle', 'owner'].includes(n.role) && !n.quest) return removeNPC(n);
@@ -709,7 +732,7 @@ function drive(dt, steer) {
   P.vel = v; P.roll = sp; P.steer = clamp(steer, -1, 1);
   if (sp > 2) {
     if (Math.random() < dt * 7) puff(p.x - Math.sin(P.yaw) * (car ? 2.3 : 1), height(p.x, p.z) + 0.4, p.z - Math.cos(P.yaw) * (car ? 2.3 : 1), '#888888', 0.3, 0.6, 0.8);
-    for (const n of [...npcs]) if (!n.ko && n.role !== 'biker' && !n.follow && n.obj.position.distanceTo(p) < (car ? 2 : 1.2) && sp > 6) { sfx.hit(n.obj.position); wanted += 1.5; if (car) { shake = 0.25; runOver(n); } else knockOut(n, true); }
+    for (const n of [...npcs]) if (!n.ko && n.role !== 'biker' && !companion(n) && n.obj.position.distanceTo(p) < (car ? 2 : 1.2) && sp > 6) { sfx.hit(n.obj.position); wanted += 1.5; if (car) { shake = 0.25; runOver(n); } else knockOut(n, true); }
   }
   if (look.id === null && opt.follow !== 0) camYaw += Math.atan2(Math.sin(P.yaw - camYaw), Math.cos(P.yaw - camYaw)) * dt * 2.2;
 }
@@ -1333,7 +1356,7 @@ function update(dt) {
   for (const a of life.list) { const q = a.obj.position, h = height(q.x, q.z); q.y += h - (a.floor || 0); a.floor = h; }
   for (const n of [...npcs]) {
     updateNPC(n, dt); if (!npcs.includes(n)) continue; // platte Leute verschwinden irgendwann
-    n.obj.position.y = height(n.obj.position.x, n.obj.position.z) + (n.flat ? 0.09 : 0);
+    n.obj.position.y = n.riding ? n.ry : height(n.obj.position.x, n.obj.position.z) + (n.flat ? 0.09 : 0);
     // Schatten nur für Leute in der Nähe (spart Leistung am Handy)
     n.obj.userData.mesh.castShadow = n.obj.position.distanceTo(p) < 24;
     n.obj.userData.head.scale.setScalar(fx.pilz > 0 ? 1.8 + Math.sin(clock * 3 + n.yaw) * 0.3 : 1);

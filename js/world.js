@@ -512,12 +512,14 @@ export class Chunk {
       for (let dx = 4; dx < 61; dx += 4) {
         const x = this.X + dx;
         if (this.blocked(x, z) || this.blocked(x + 2, z) || this.blocked(x - 2, z)) continue;
+        // die Reihen legen sich an den Hang, statt als Stufen in der Luft zu hängen
+        const tilt = this.b.lift ? Math.atan((this.b.lift(x + 2, z) - this.b.lift(x - 2, z)) / 4) : 0, long = 1 / Math.cos(tilt);
         if (corn) for (let i = -1.5; i < 2; i += 1) {
           const h = r.range(1.3, 1.8);
           this.d.add('box', x + i, h / 2, z, 0.12, h, 0.12, '#5f8f32').add('box', x + i, h * 0.6, z, 0.75, 0.06, 0.16, '#74a63c', 0, r.range(-0.8, 0.8), 0.35).add('cone', x + i, h + 0.15, z, 0.24, 0.45, 0.24, '#d9c25a');
-          if (i === -0.5) this.b.add('box', x, 0.35, z, 4, 0.7, 0.5, '#6f9a38');
+          if (i === -0.5) this.b.add('box', x, 0.35, z, 4 * long, 0.7, 0.5, '#6f9a38', 0, 0, tilt);
         } else {
-          this.b.add('box', x, 0.24, z, 4.05, 0.48, 0.55, r.pick(['#d6b44a', '#cfa93f', '#dcbc55']));
+          this.b.add('box', x, 0.24, z, 4.05 * long, 0.48, 0.55, r.pick(['#d6b44a', '#cfa93f', '#dcbc55']), 0, 0, tilt);
           for (let i = -1.5; i < 2; i += 1) this.d.add('box', x + i + r.range(-0.3, 0.3), 0.5 + r() * 0.12, z + r.range(-0.15, 0.15), r.range(0.6, 1), 0.2, r.range(0.35, 0.6), r.pick(['#e6c862', '#dbb950', '#efd67c']), 0, r.range(-0.5, 0.5), r.range(-0.12, 0.12));
         }
       }
