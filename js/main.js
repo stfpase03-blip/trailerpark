@@ -12,7 +12,8 @@ import { BigMap, KINDS } from './mapview.js';
 import { GOALS, nearest, path, length } from './route.js';
 import { makeCharacter, animate, randomLook, disposeCharacter, NAMES } from './chars.js';
 import { Builder, MAT, rnd, pick, clamp } from './util.js';
-import { initAudio, play, loop, speak, listener, opt, saveOpt } from './audio.js';
+import { initAudio, preload, play, speak, opt, saveOpt } from './audio.js';
+import { makeAmbience } from './ambience.js';
 import { L } from './lines.js';
 import { GANGS, UNIFORM } from './zones.js';
 import { rollCar, freeCar } from './vehicles.js';
@@ -164,18 +165,22 @@ function ripple(dt) {
   }
 }
 
-// ---------- Sprechblasen und Meldungen ----------
-const bubbles = [];
-function say(obj, text, dur = 2.6) {
-  if (obj.position.distanceTo(player.position) > 18) return;
-  speak(obj.userData, text, obj.position);
-  if (opt.bubbles === false) return;
-  const old = bubbles.find(b => b.obj === obj);
-  if (old) { old.el.remove(); bubbles.splice(bubbles.indexOf(old), 1); }
-  if (bubbles.length >= 1) bubbles.shift().el.remove();
-  const el = document.createElement('div'), who = document.createElement('b');
-  el.className = 'bubble'; who.textContent = (npcs.find(n => n.obj === obj)?.name || 'Jemand') + ': ';
-  el.append(who, text); $('bubbles').appendChild(el); bubbles.push({ el, obj, t: dur });
+// ---------- Untertitel und Meldungen ----------
+const subs = []; // { obj, el, until }
+const dropSub = i => { subs[i].el.remove(); subs.splice(i, 1); };
+// line = { enText, deSubtitle }: englisch gesprochen, deutsch untertitelt
+function say(obj, line, name) {
+  if (obj !== player && obj.position.distanceTo(player.position) > 18) return;
+  speak(obj.userData, line.enText, obj === player ? null : obj.position).then(sec => {
+    if (sec === null || opt.subs === 0) return;
+    const old = subs.findIndex(s => s.obj === obj); if (old >= 0) dropSub(old);
+    while (subs.length > 1) dropSub(0);
+    const el = document.createElement('p'), who = document.createElement('b');
+    who.textContent = (name || npcs.find(n => n.obj === obj)?.name || 'Jemand') + ': ';
+    el.append(who, line.deSubtitle); $('subs').appendChild(el);
+    // so lange wie der englische Satz, mindestens lesbar
+    subs.push({ obj, el, until: performance.now() + Math.max(1.4, sec ? sec + 0.35 : line.deSubtitle.length * 0.065) * 1000 });
+  });
 }
 function toast(text) {
   const el = document.createElement('div'); el.textContent = text; $('toasts').appendChild(el);
@@ -232,7 +237,7 @@ function populate(dt) {
   if (wanted >= 4 && beat && beat.state !== 'fight') { beat.state = 'fight'; beat.target = P; say(beat.obj, pick(L.cop)); }
   if (wanted >= 4 && !npcs.some(n => n.role === 'bulle' && !n.ko)) {
     const a = rnd(0, 6.28), c = spawnNPC(px + Math.cos(a) * 28, pz + Math.sin(a) * 28, 'bulle');
-    c.state = 'fight'; c.target = P; say(c.obj, L.cop[0]); play('siren', { vol: 0.5 });
+    c.state = 'fight'; c.target = P; say(c.obj, L.cop[0]); play('police_siren', { vol: 0.5 });
     toast('🚓 Die Nachbarn haben Wachtmeister Krause gerufen!');
   }
   // Ab und zu prügeln sich die Nachbarn untereinander
@@ -301,7 +306,7 @@ function updateNPC(n, dt) {
   } else n.yaw = Math.atan2(player.position.x - p.x, player.position.z - p.z);
   if (n.speed) {
     n.walked = (n.walked || 0) + n.speed * dt;
-    if (n.walked > 1.1) { n.walked = 0; const d = p.distanceTo(player.position); if (d < 9) { const f = surface(p); play(f === 'water' ? 'splash' : 'step_' + f, { at: p, vol: 0.25 }); } }
+    if (n.walked > 1.1) { n.walked = 0; const d = p.distanceTo(player.position); if (d < 11) ambience.footstep(p, 0.6, p); }
     const nx = p.x + Math.sin(n.yaw) * n.speed * dt, nz = p.z + Math.cos(n.yaw) * n.speed * dt;
     if (world.inWater(nx, nz)) n.yaw += Math.PI;
     else { p.x = nx; p.z = nz; }
@@ -345,13 +350,13 @@ function stealCar(t) {
   enterCar(t);
 }
 function alarm() {
-  many('horn', 4, 0.6, { vol: 0.8 }); wanted += 2.5; toast('🚨 Die Alarmanlage geht los!');
+  many('car_horn', 4, 0.6, { vol: 0.8 }); wanted += 2.5; toast('🚨 Die Alarmanlage geht los!');
   if (Math.random() < 0.65) { const p = player.position, n = spawnNPC(p.x + 6, p.z + 6, 'owner'); n.state = 'fight'; n.target = P; n.brave = true; say(n.obj, L.alarm[0]); }
 }
 function enterCar(t) {
   standUp(); P.ride = false;
   const mesh = world.takeCar(t); scene.add(mesh); P.car = mesh; P.vel = 0; P.yaw = mesh.rotation.y;
-  player.position.set(mesh.position.x, 0, mesh.position.z); play('carstart'); camDist = Math.max(camDist, 11);
+  player.position.set(mesh.position.x, 0, mesh.position.z); play('car_start', { vol: 0.9 }); camDist = Math.max(camDist, 11);
 }
 function exitCar() {
   const mesh = P.car; if (!mesh) return;
@@ -364,7 +369,7 @@ function exitCar() {
 // ---------- Kampf und Schaden ----------
 function punch() {
   if (!running || menuOpen || P.ko || P.cool > 0) return;
-  if (P.ride || P.car) return toast('Erst aussteigen.');
+  if (P.ride || P.car) { P.cool = 0.5; play('car_horn', { vol: 0.9, rate: P.car ? 1 : 1.6 }); return; }
   standUp();
   P.cool = fx.brause > 0 ? 0.2 : 0.38; P.punch = 0.3; P.hand = !P.hand; sfx.whoosh();
   const p = player.position;
@@ -439,9 +444,9 @@ function consume(id) {
   P.consume = startConsume(id,
     (m, f) => { for (let i = 0; i < 6; i++) puff(m.x + f.x * (0.2 + i * 0.1), m.y + i * 0.02, m.z + f.z * (0.2 + i * 0.1), id === 'tuete' ? '#cfe8c4' : '#e4e4e4', 0.12 + i * 0.03, 0.5, 1.6); sfx.smoke(); },
     () => { sfx.eat(); const m = player.userData.mouth.getWorldPosition(new THREE.Vector3()); for (let i = 0; i < 3; i++) puff(m.x, m.y - 0.15, m.z, '#c99a5a', 0.06, -1.2, 0.5); });
-  if (id === 'bier') { play('hiss', { vol: 0.5 }); add('drink', 30); add('fun', 9); add('high', 11); later(0.9, sfx.drink); later(2.9, () => speak(player.userData, L.ahh[0])); S.inv.leer = (S.inv.leer || 0) + 1; }
-  if (id === 'korn') { add('drink', 40); add('fun', 14); add('high', 30); later(0.9, sfx.drink); later(2.4, () => speak(player.userData, L.ahh[1])); }
-  if (id === 'schnaps') { under.consumed(); add('drink', 45); add('fun', 18); add('high', 34); add('hp', -4); later(0.9, sfx.drink); later(2.4, () => speak(player.userData, L.ahh[1])); }
+  if (id === 'bier') { play('hiss', { vol: 0.5 }); add('drink', 30); add('fun', 9); add('high', 11); later(0.9, sfx.drink); later(2.9, () => say(player, L.ahh[0], 'Du')); S.inv.leer = (S.inv.leer || 0) + 1; }
+  if (id === 'korn') { add('drink', 40); add('fun', 14); add('high', 30); later(0.9, sfx.drink); later(2.4, () => say(player, L.ahh[1], 'Du')); }
+  if (id === 'schnaps') { under.consumed(); add('drink', 45); add('fun', 18); add('high', 34); add('hp', -4); later(0.9, sfx.drink); later(2.4, () => say(player, L.ahh[1], 'Du')); }
   if (id === 'cola') { add('high', -20); add('hp', 4); later(0.9, sfx.drink); }
   if (id === 'wurst') { add('food', 40); add('hp', 18); add('fun', 6); }
   if (id === 'chips') { add('food', 18); add('drink', -6); }
@@ -518,7 +523,7 @@ function act() {
     case 'sell': under.sell(t.n); break;
     case 'boss': play('lever', { vol: 0.4 }); if (S.gang?.id !== t.n.spot.gang) say(t.n.obj, L.boss[0]); else say(t.n.obj, L.boss[S.gang.debt ? 3 : 1]); under.bossMenu(t.n.spot.gang); break;
     case 'fence': say(t.n.obj, pick(L.fence)); under.fenceMenu(); break;
-    case 'pet': { const a = t.a; a.happy = 3; P.yaw = Math.atan2(a.obj.position.x - player.position.x, a.obj.position.z - player.position.z); P.action = 'PickUp_Table'; P.use = 1.2; add('fun', 6); play(a.kind === 'dog' ? 'dog' : 'cat', { at: a.obj.position }); for (let i = 0; i < 4; i++) puff(a.obj.position.x, 1 + i * 0.2, a.obj.position.z, '#ff6a9a', 0.14, 0.9, 1); toast(a.kind === 'dog' ? 'Guter Hund! Er liebt dich. Als Einziger.' : 'Die Katze duldet dich. Kurz.'); break; }
+    case 'pet': { const a = t.a; a.happy = 3; P.yaw = Math.atan2(a.obj.position.x - player.position.x, a.obj.position.z - player.position.z); P.action = 'PickUp_Table'; P.use = 1.2; add('fun', 6); play(a.kind === 'dog' ? 'dog_bark' : 'cat_meow', { at: a.obj.position }); for (let i = 0; i < 4; i++) puff(a.obj.position.x, 1 + i * 0.2, a.obj.position.z, '#ff6a9a', 0.14, 0.9, 1); toast(a.kind === 'dog' ? 'Guter Hund! Er liebt dich. Als Einziger.' : 'Die Katze duldet dich. Kurz.'); break; }
     case 'stash': case 'loot': {
       used.set(t.id, clock + 240); P.action = 'PickUp_Table'; P.use = 1; story.xp(6);
       play('wood', { vol: 0.5 }); play('paper', { delay: 0.25 });
@@ -567,7 +572,7 @@ function act() {
     case 'toilet': used.set(t.id, clock + 40); add('fun', 5); add('high', -8); play('toilet'); toast(pick(['Du willst nicht wissen, wie es da drin aussah.', 'Erleichtert. Kein Klopapier.'])); break;
     case 'fire': add('fun', 8); used.set(t.id, clock + 20); toast('Schön warm. Riecht nach verbranntem Reifen.'); break;
     case 'bed': S.hp = 100; add('high', -100); add('food', -12); add('drink', -10); for (const k in fx) fx[k] = 0; day = 0.3; wanted = 0; grow(120); moped.position.set(52, 0, -9); flash('#000000'); flashT = 1.2; toast('Ausgeschlafen. Spielstand gespeichert.'); save(); break;
-    case 'moped': P.ride = true; play('carstart', { rate: 1.6, vol: 0.5 }); break;
+    case 'moped': P.ride = true; play('moped_start', { vol: 0.6 }); break;
     case 'off': P.ride = false; P.sit = false; moped.position.set(player.position.x, 0, player.position.z); player.position.x += Math.cos(P.yaw) * 1.1; player.position.z -= Math.sin(P.yaw) * 1.1; world.collide(player.position, 0.45); break;
     case 'npc': {
       if (story.deliver(t.n) || story.talk(t.n)) break;
@@ -807,14 +812,13 @@ function applyOpt() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, [1, 1.3, touch ? 1.6 : 2][g]));
   sun.castShadow = g > 0;
   scene.fog.near = [50, 65, 80][g]; scene.fog.far = [130, 165, 195][g];
-  opt.bubbles = opt.bubbles === 0 || opt.bubbles === false ? false : true;
   resize();
 }
 function openHelp() {
   const slider = (k, label, min = 0, max = 100, val = opt[k]) => `<label class="set"><span>${label}</span><input type="range" min="${min}" max="${max}" value="${val}" data-slide="${k}"></label>`;
   const choice = (k, label, names, val) => `<div class="set"><span>${label}</span><span>${names.map(([v, n]) => `<button data-opt="${k}:${v}" class="${val === v ? 'on' : ''}">${n}</button>`).join('')}</span></div>`;
   openMenu('⚙️ Einstellungen', `<h4>Ton</h4>${slider('master', 'Gesamt')}${slider('sfx', 'Geräusche')}${slider('voice', 'Stimmen')}${slider('amb', 'Umgebung & Motoren')}
-  <h4>Bild</h4>${choice('gfx', 'Grafik', [[0, 'Sparsam'], [1, 'Mittel'], [2, 'Schön']], opt.gfx ?? 2)}${choice('bubbles', 'Sprechblasen', [[1, 'An'], [0, 'Aus']], opt.bubbles === false ? 0 : 1)}
+  <h4>Bild</h4>${choice('gfx', 'Grafik', [[0, 'Sparsam'], [1, 'Mittel'], [2, 'Schön']], opt.gfx ?? 2)}${choice('subs', 'Untertitel', [[1, 'An'], [0, 'Aus']], opt.subs ?? 1)}
   <h4>Steuerung</h4>${slider('sens', 'Kamera-Tempo', 40, 200, opt.sens ?? 100)}${choice('follow', 'Kamera dreht mit', [[1, 'An'], [0, 'Aus']], opt.follow ?? 1)}
   <h4>So geht's</h4><p><b>Handy:</b> links wischen zum Laufen (ganz außen = rennen), rechts wischen zum Umschauen.</p>
   <p><b>PC:</b> WASD, Shift rennen, E benutzen, F schlagen, Leertaste springen, I Tasche, M Karte, B Bauen (R drehen).</p>
@@ -944,9 +948,6 @@ function update(dt) {
     if (P.ride || P.car) {
       if (Math.random() < dt * 7) puff(p.x - Math.sin(P.yaw) * (P.car ? 2.3 : 1), 0.4, p.z - Math.cos(P.yaw) * (P.car ? 2.3 : 1), '#888888', 0.3, 0.6, 0.8);
       for (const n of npcs) if (!n.ko && n.role !== 'biker' && n.obj.position.distanceTo(p) < (P.car ? 2 : 1.2) && sp > 7) { sfx.hit(n.obj.position); wanted += 1.5; knockOut(n, true); }
-    } else {
-      stride += sp * dt;
-      if (stride > (sp > 5 ? 1.5 : 0.95) && !P.air) { stride = 0; const f = surface(p); if (f === 'water') play('splash', { vol: 0.5 }); else play('step_' + f, { vol: sp > 5 ? 0.6 : 0.4 }); }
     }
     // beim Spazieren dreht die Kamera sanft mit
     if (look.id === null && iy < 0.3) if (opt.follow !== 0) camYaw += Math.atan2(Math.sin(P.yaw - camYaw), Math.cos(P.yaw - camYaw)) * dt * (P.ride || P.car ? 2.2 : 0.5);
@@ -987,7 +988,7 @@ function update(dt) {
   if (P.consume && (P.consume.kind === 'kippe' || P.consume.kind === 'tuete') && player.userData.prop && Math.random() < dt * 5) {
     const q = player.userData.prop.getWorldPosition(new THREE.Vector3()); puff(q.x, q.y + 0.05, q.z, '#dddddd', 0.07, 0.5, 1.2);
   }
-  life.update(dt, p, a => { if (Math.random() < 0.7) { play('dog', { at: a.obj.position, range: 40 }); puff(a.obj.position.x, 1.2, a.obj.position.z, '#ffffff', 0.2, 0.6, 0.4); } });
+  life.update(dt, p, a => { if (Math.random() < 0.7) { play('dog_bark', { at: a.obj.position, range: 40 }); puff(a.obj.position.x, 1.2, a.obj.position.z, '#ffffff', 0.2, 0.6, 0.4); } });
   for (const k in fx) if (fx[k] > 0) { fx[k] -= dt; if (fx[k] <= 0) wearOff(k); }
 
   S.food = clamp(S.food - dt * 0.1 * (fx.koks > 0 ? 0 : fx.tuete > 0 ? 2.2 : 1), 0, 100);
@@ -1005,8 +1006,8 @@ function update(dt) {
 
   updateBuild();
   grow(dt);
-  const biker = under.update(dt);
-  soundscape(dt, biker);
+  under.update(dt);
+  ambience.update(dt, { day, storm: story.storm(), yaw: camYaw });
   crime.update(dt); story.update(dt, clock); ripple(dt);
   populate(dt);
   for (const n of npcs) {
@@ -1034,36 +1035,7 @@ function update(dt) {
 }
 
 // ---------- Klangkulisse ----------
-let stride = 0, chirp = 3;
-const engines = { moped: loop('sounds/moped.mp3', { a: 0.1, b: 2.1 }), car: loop('sounds/car.mp3', { a: 0.1, b: 2.5 }), bike: loop('sounds/moped.mp3', { a: 0.1, b: 2.1 }) };
-const beds = { wind: loop('sounds/sfx/wind0.mp3'), night: loop('sounds/sfx/crickets0.mp3'), rain: loop('sounds/sfx/rain0.mp3'), fire: loop('sounds/sfx/fire0.mp3') };
-function surface(p) {
-  if (world.inWater(p.x, p.z)) return 'water';
-  if (world.roomAt(p.x, p.z)) return 'wood';
-  const cx = Math.floor(p.x / CHUNK), cz = Math.floor(p.z / CHUNK);
-  if (p.x - cx * CHUNK < 9 || p.z - cz * CHUNK < 9) return 'hard';
-  const k = world.chunks.get(cx + ',' + cz)?.kind;
-  return ['junk', 'slum', 'farm', 'playground', 'schrott', 'party'].includes(k) ? 'sand' : ['market', 'police', 'baumarkt', 'tanke', 'mode', 'hq'].includes(k) ? 'hard' : 'grass';
-}
-function soundscape(dt, biker) {
-  const p = player.position, night = day > 0.82 || day < 0.2;
-  listener(p.x, p.z, camYaw);
-  engines.moped.set(P.ride ? 0.45 + (P.roll || 0) / 40 : 0, 0.8 + (P.roll || 0) / 17);
-  engines.car.set(P.car ? 0.55 + (P.roll || 0) / 45 : 0, 0.85 + (P.roll || 0) / 19);
-  engines.bike.set(biker < 30 ? (1 - biker / 30) * 0.5 : 0, 1.15);
-  beds.wind.set(0.1); beds.night.set(night ? 0.3 : 0); beds.rain.set(story.storm() ? 0.6 : 0);
-  let fire = 0;
-  for (const c of world.near(p.x, p.z)) for (const t of c.things) if (t.type === 'fire') fire = Math.max(fire, 1 - Math.hypot(t.x - p.x, t.z - p.z) / 14);
-  beds.fire.set(fire * 0.7);
-  if ((chirp -= dt) <= 0) {
-    chirp = rnd(2.5, 9);
-    if (story.storm()) play('thunder', { vol: 0.7, bus: 'amb' });
-    else if (!night) play(Math.random() < 0.15 ? 'crow' : 'bird', { vol: rnd(0.1, 0.3), bus: 'amb' });
-    for (const a of life.list) if (Math.hypot(a.obj.position.x - p.x, a.obj.position.z - p.z) < 14 && Math.random() < 0.25) { play(a.kind === 'bird' ? 'flap' : a.kind, { at: a.obj.position, vol: 0.7 }); break; }
-  }
-}
-function hushed() { for (const l of [...Object.values(engines), ...Object.values(beds)]) l.set(0); }
-addEventListener('visibilitychange', () => { if (document.hidden) hushed(); });
+const ambience = makeAmbience({ player, world, life, P, npcs, state: () => S });
 
 function environment(dt) {
   const p = player.position;
@@ -1114,13 +1086,11 @@ function environment(dt) {
 }
 
 function hud(dt) {
-  for (let i = bubbles.length - 1; i >= 0; i--) {
-    const b = bubbles[i]; b.t -= dt;
-    if (b.t <= 0 || !b.obj.parent) { b.el.remove(); bubbles.splice(i, 1); }
-  }
-  $('bubbles').hidden = menuOpen;
+  for (let i = subs.length - 1; i >= 0; i--) if (performance.now() > subs[i].until || !subs[i].obj.parent) dropSub(i);
+  $('subs').classList.toggle('oben', menuOpen);
   hudT -= dt; if (hudT > 0) return; hudT = 0.1;
   for (const k of ['hp', 'food', 'drink', 'fun', 'high']) $('m_' + k).style.width = S[k] + '%';
+  $('bPunch').textContent = P.car || P.ride ? '📣' : '👊';
   $('money').textContent = S.money + ' €' + (S.gang ? ` · ${GANGS[S.gang.id].i}` : '');
   $('fx').textContent = Object.keys(fx).filter(k => fx[k] > 0).map(k => `${DRUGS[k].i}${Math.ceil(fx[k])}s`).join(' ');
   $('res').textContent = Object.entries(RES).map(([k, r]) => r.i + S.res[k]).join(' ');
@@ -1150,9 +1120,10 @@ function boot(data) {
   moped.position.set(52, 0, -9);
   plot.rebuild(S.build, PAINTS[S.paint]);
   world.update(S.x, S.z, true);
-  $('start').disabled = false; $('start').textContent = 'Los geht\'s';
-  if (data && data.running) begin();
   requestAnimationFrame(frame);
+  const ready = () => { if (!$('start').disabled) return; $('start').disabled = false; $('start').textContent = 'Los geht\'s'; if (data && data.running) begin(); };
+  preload(f => { if ($('start').disabled) $('start').textContent = `Lädt Sounds… ${Math.round(f * 100)} %`; }).then(ready);
+  setTimeout(ready, 12000);
 }
 function begin() { running = true; initAudio(); $('title').hidden = true; document.body.classList.add('playing'); }
 $('start').addEventListener('click', () => { begin(); toast('Dein Grundstück! Tippe auf 🔨 zum Bauen, auf die kleine Karte für die große.'); });
@@ -1160,5 +1131,5 @@ function persist() { if (running && !P.ko) { S.x = player.position.x; S.z = play
 setInterval(persist, 5000);
 addEventListener('pagehide', persist);
 window.claude?.hot?.snapshot(() => ({ running, S: { ...S, x: player.position.x, z: player.position.z } }));
-if (location.hostname === 'localhost') window.__game = { under, stolen, story, crime, moped, openDealer, dealerAt, getWanted: () => wanted, setDay: v => { day = v; }, life, setCam: (y, pi, d) => { if (y === null) { camPitch = 0.42; camDist = 8.5; } else { camYaw = y; camPitch = pi; camDist = d; } }, jump, plot, bigMap, openMap, startBuild, place, stopBuild, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, P, fx, player, npcs, world, act, punch, consume, openInv, openShop, openGrill, closeMenu, chunkKind };
+if (location.hostname === 'localhost') window.__game = { ambience, under, stolen, story, crime, moped, openDealer, dealerAt, getWanted: () => wanted, setDay: v => { day = v; }, life, setCam: (y, pi, d) => { if (y === null) { camPitch = 0.42; camDist = 8.5; } else { camYaw = y; camPitch = pi; camDist = d; } }, jump, plot, bigMap, openMap, startBuild, place, stopBuild, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, P, fx, player, npcs, world, act, punch, consume, openInv, openShop, openGrill, closeMenu, chunkKind };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});

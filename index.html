@@ -60,7 +60,6 @@ body.building #bPunch,body.building #bJump,body.building #bInv,body.building #qu
 #legend{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));background:#1c2230e6;border-radius:14px;padding:6px;display:flex;gap:6px;overflow-x:auto;touch-action:pan-x}
 #legend button{flex:0 0 auto;font-size:12px;font-weight:700;padding:8px 10px;background:#e9e6da;border:3px solid transparent}
 #legend button.on{background:#ff3fa4;color:#fff}#legend button[data-goal=""]{display:none}#legend.routing button[data-goal=""]{display:block}
-.bubble{opacity:.92}
 @media (orientation:landscape){
   #feed{top:calc(6px + env(safe-area-inset-top));left:calc(170px + env(safe-area-inset-left));right:calc(190px + env(safe-area-inset-right))}
   #stats{padding:5px 9px}.bar{margin-top:1px}
@@ -77,13 +76,20 @@ body.building #bPunch,body.building #bJump,body.building #bInv,body.building #qu
   #tools{justify-content:flex-end;margin-bottom:5px}#tools button{flex:0 0 auto;padding:7px 10px;font-size:12px}
   #buildbar #bPlace{position:fixed;width:86px;height:86px;border-radius:50%;padding:4px;font-size:13px;right:calc(16px + env(safe-area-inset-right));bottom:calc(128px + env(safe-area-inset-bottom))}
 }
+/* Untertitel unten mittig, zwischen Laufdaumen und Knöpfen */
+#subs{position:fixed;z-index:3;left:50%;transform:translateX(-50%);bottom:calc(236px + env(safe-area-inset-bottom));width:max-content;max-width:min(92vw,460px);display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none}
+#subs p{margin:0;background:#0b0d14c4;color:#fff;border-radius:10px;padding:5px 12px;font-size:16px;font-weight:600;line-height:1.3;text-align:center;text-wrap:balance;text-shadow:0 1px 2px #000}
+#subs b{color:#ffd21f}
+@media (orientation:landscape){
+  #subs{bottom:calc(10px + env(safe-area-inset-bottom));max-width:min(440px,calc(100vw - 440px))}
+  body.building #subs{bottom:auto;top:calc(8px + env(safe-area-inset-top))}
+  #subs.oben{bottom:calc(4px + env(safe-area-inset-bottom));max-width:min(640px,80vw)}
+}
 #stick{position:fixed;display:none;width:110px;height:110px;margin:-55px;border-radius:50%;background:#ffffff33;border:2px solid #ffffffaa;pointer-events:none}
 #knob{position:absolute;left:30px;top:30px;width:46px;height:46px;border-radius:50%;background:#fffd}
 #feed{position:fixed;left:8px;right:8px;top:calc(186px + env(safe-area-inset-top));display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none;z-index:3;text-align:center}
-#toasts,#bubbles{display:flex;flex-direction:column;align-items:center;gap:4px}
+#toasts{display:flex;flex-direction:column;align-items:center;gap:4px}
 #toasts div{background:#1c2230b8;border-radius:10px;padding:2px 8px;font-size:11px;font-weight:700}
-.bubble{background:#fffffff0;color:#222;border-radius:10px;padding:2px 8px;font-size:11px;font-weight:700}
-.bubble b{color:#b0461c}
 #flash{position:fixed;inset:0;opacity:0;pointer-events:none}
 #black{position:fixed;inset:0;background:#000;display:flex;align-items:center;justify-content:center;text-align:center;padding:30px;font-size:22px;font-weight:800;opacity:0;pointer-events:none;transition:opacity .6s;z-index:4}
 #black.on{opacity:1;pointer-events:auto}
@@ -136,7 +142,8 @@ h1{font-size:clamp(40px,12vw,78px);line-height:.95;color:#ffd21f;-webkit-text-st
   <div id="mapbtns"><button id="mClose">✕</button><button id="mIn">＋</button><button id="mOut">－</button><button id="mMe">🎯</button></div>
 </div>
 <div id="stick"><div id="knob"></div></div>
-<div id="feed"><div id="bubbles"></div><div id="toasts"></div></div>
+<div id="feed"><div id="toasts"></div></div>
+<div id="subs" aria-live="polite"></div>
 <div id="menu" hidden><div id="panel"><div id="head"><h3 id="menuTitle"></h3><button id="close">✕</button></div><div id="menuBody"></div></div></div>
 <div id="black"></div>
 <div id="title">

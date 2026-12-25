@@ -44,7 +44,7 @@ export function makeStory(ctx) {
     const j = S().job;
     if (n.offer && !j) {
       const o = n.offer;
-      ctx.openMenu(`❗ ${n.name} hat was für dich`, `<p>„${o.text}“</p><p>Lohn: <b>${o.money} €</b> und ${o.xp} Ruf</p><button class="big" data-job="1">Mach ich</button>`);
+      ctx.openMenu(`❗ ${n.name} hat was für dich`, `<p>„${o.text.deSubtitle}“</p><p>Lohn: <b>${o.money} €</b> und ${o.xp} Ruf</p><button class="big" data-job="1">Mach ich</button>`);
       ctx.pending = { n, o }; say(n.obj, o.text); return true;
     }
     return false;
@@ -131,7 +131,7 @@ export function makeStory(ctx) {
     if (ev.kind === 'razzia') for (const o of crowd) {
       if (o.ko || o.state === 'fight') continue;
       const q = o.obj.position, d = q.distanceTo(p);
-      o.state = 'walk'; o.t = 1; if (!o.cried) { o.cried = true; say(o.obj, L.cop[1]); play('siren', { vol: 0.4 }); } o.yaw = Math.atan2(p.x - q.x, p.z - q.z);
+      o.state = 'walk'; o.t = 1; if (!o.cried) { o.cried = true; say(o.obj, L.cop[1]); play('police_siren', { vol: 0.4 }); } o.yaw = Math.atan2(p.x - q.x, p.z - q.z);
       const stash = Object.keys(DRUGS).filter(k => S().inv[k] > 0);
       if (d < 1.8 && stash.length) { for (const k of stash) S().inv[k] = 0; const f = Math.min(S().money, 15); S().money -= f; say(o.obj, L.search[0]); toast(`🚓 Stoff weg und ${f} € Strafe.`); sfx.bad(); ev.t = 0; }
       else if (d < 2.5 && !stash.length) { say(o.obj, L.search[1]); ev.t = Math.min(ev.t, 3); }

@@ -56,7 +56,7 @@ export function makeUnderworld(ctx) {
     }
     const money = Math.ceil(S().money * 0.4), goods = Object.keys(S().goods).find(k => S().goods[k] > 0);
     n.loot = { money, goods }; S().money -= money; if (goods) S().goods[goods]--;
-    n.mug = false; n.state = 'flee'; n.t = 14; say(n.obj, pick(L.muggerwin));
+    n.mug = false; n.state = 'flee'; n.t = 14; say(n.obj, pick(L.muggerwin)); play('laugh', { at: n.obj.position, delay: 1.6 });
     toast(money || goods ? `🫳 Abgezogen: ${money} €${goods ? ' und ' + GOODS[goods].n : ''}. Schnapp dir den Typen!` : '🫳 Bei dir ist nichts zu holen.');
   }
   function knocked(n) {

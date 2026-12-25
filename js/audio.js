@@ -1,12 +1,35 @@
-// Echte Aufnahmen (siehe sounds/LIZENZ.txt), räumlich abgespielt; Stimmen pro Person
+// Alles aus Aufnahmen: Dateien in sounds/sfx/ (Liste in sounds/ASSETS.md) und sounds/voice/.
+// Räumlich über PannerNode, mit Tiefpass: je weiter weg, desto dumpfer.
 import { key } from './lines.js';
 
-const N = { step_grass: 4, step_hard: 4, step_wood: 4, step_sand: 4, punch: 4, punch_big: 3, whoosh: 3, slap: 1, body: 3, wood: 3, plank: 3, metal: 3, metal_light: 3, mining: 3, glass: 3, thud: 3, tin: 3, hammer: 4, chop: 4, wrench: 2, saw: 2, plastic: 3, paper: 3, coin: 1, drink: 4, pour: 2, eat: 4, breath: 3, hiss: 2, sizzle: 2, fire: 2, toilet: 2, splash: 4, swim: 1, dog: 5, cat: 3, bird: 4, crow: 1, flap: 2, crickets: 2, wind: 2, rain: 1, thunder: 1, siren: 1, horn: 1, carstart: 1, crash: 2, lever: 2, unlock: 3, zipper: 1, chain: 2, phone: 2, clink: 2 };
+// Name -> Anzahl Varianten (name_1.mp3 …); 0 = genau eine Datei name.mp3
+const N = { asphalt_step: 4, bird: 4, body: 3, breath: 3, cat_meow: 3, chain: 2, chop: 4, clink: 2, coin: 1, crash: 2, crow: 1, dog_bark: 5, drink: 4, eat: 4, flap: 2, glass: 3, grass_step: 4, gravel_step: 4, hammer: 4, hiss: 2, laugh: 2, lever: 2, metal: 3, metal_light: 3, metal_step: 4, mining: 3, paper: 3, phone: 2, plank: 3, plastic: 3, pour: 2, punch: 4, punch_big: 3, saw: 2, sizzle: 2, slap: 1, splash: 4, swim: 1, thud: 3, tin: 3, toilet: 2, unlock: 3, whoosh: 3, wood: 3, wood_step: 4, wrench: 2, zipper: 1, brake_squeal: 0, campfire: 0, car_drive: 0, car_horn: 0, car_idle: 0, car_start: 0, crickets: 0, fly_buzz: 0, gravel_tires: 0, moped_drive: 0, moped_idle: 0, moped_start: 0, police_siren: 0, radio: 0, rain: 0, thunder: 0, tin_roof: 0, tv: 0, wind: 0 };
+const urls = n => N[n] ? Array.from({ length: N[n] }, (_, i) => `sounds/sfx/${n}_${i + 1}.mp3`) : [`sounds/sfx/${n}.mp3`];
 export const opt = { master: 80, sfx: 100, voice: 100, amb: 70, ...JSON.parse(localStorage.getItem('dbp-opt') || '{}') };
 export const saveOpt = () => { localStorage.setItem('dbp-opt', JSON.stringify(opt)); apply(); };
 
-let ac, out, bus = {};
-const cache = new Map(), ear = { x: 0, z: 0, yaw: 0 };
+let ac, out, active = 0;
+const bus = {}, raw = new Map(), decoded = new Map(), ear = { x: 0, z: 0 };
+
+// Beim Start alle Geräusche laden (noch ohne AudioContext, den erlaubt iOS erst nach einem Tipp)
+export async function preload(progress) {
+  const all = Object.keys(N).flatMap(urls);
+  let done = 0;
+  await Promise.all(all.map(u => bytes(u).then(() => progress?.(++done / all.length))));
+}
+function bytes(url) {
+  if (!raw.has(url)) raw.set(url, fetch(url).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null));
+  return raw.get(url);
+}
+function load(url) {
+  if (!decoded.has(url)) {
+    decoded.set(url, bytes(url).then(b => b && new Promise((ok, no) => ac.decodeAudioData(b.slice(0), ok, no))).catch(() => null));
+    // Stimmen nicht ewig im Speicher halten
+    const voices = [...decoded.keys()].filter(k => k.includes('/voice/'));
+    if (voices.length > 80) { decoded.delete(voices[0]); raw.delete(voices[0]); }
+  }
+  return decoded.get(url);
+}
 function apply() {
   if (!ac) return;
   out.gain.value = opt.master / 100;
@@ -21,64 +44,99 @@ export function initAudio() {
       out = ac.createGain(); out.connect(comp);
       for (const k of ['sfx', 'voice', 'amb']) { bus[k] = ac.createGain(); bus[k].connect(out); }
       apply();
-      for (const n of ['step_grass', 'step_hard', 'punch', 'whoosh']) for (let i = 0; i < N[n]; i++) load(`sounds/sfx/${n}${i}.mp3`);
+      // iOS freischalten: innerhalb des Tipps etwas Stilles abspielen
+      const s = ac.createBufferSource(); s.buffer = ac.createBuffer(1, 1, 22050); s.connect(ac.destination); s.start();
+      Object.keys(N).flatMap(urls).forEach(load);
+      addEventListener('pointerdown', () => ac.state !== 'running' && ac.resume());
+      addEventListener('visibilitychange', () => { if (document.hidden) ac.suspend(); else ac.resume(); });
     }
     ac.resume();
   } catch { ac = null; }
 }
-export const listener = (x, z, yaw) => { ear.x = x; ear.z = z; ear.yaw = yaw; };
-function load(url) {
-  if (!cache.has(url)) cache.set(url, fetch(url).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => new Promise((ok, no) => ac.decodeAudioData(b, ok, no))).catch(() => null));
-  return cache.get(url);
-}
-// Lautstärke und Richtung aus der Position
-function place(at, range) {
-  if (!at) return [1, 0];
-  const dx = at.x - ear.x, dz = at.z - ear.z, d = Math.hypot(dx, dz);
-  const g = d > range ? 0 : Math.min(1, 3.5 / (d + 1)) * (1 - d / range) * 1.4;
-  return [Math.min(1, g), d < 0.5 ? 0 : Math.sin(Math.atan2(-dx, dz) + ear.yaw) * 0.7];
-}
-function source(buf, vol, pan, rate, dest) {
-  const s = ac.createBufferSource(), g = ac.createGain();
-  s.buffer = buf; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g);
-  if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; g.connect(p).connect(dest); } else g.connect(dest);
-  return { s, g };
-}
-export function play(name, { at, vol = 1, rate, delay = 0, range = 30, bus: b = 'sfx' } = {}) {
+const set = (p, v) => p && p.setTargetAtTime(v, ac.currentTime, 0.08);
+export function listener(x, z, yaw) {
+  ear.x = x; ear.z = z;
   if (!ac) return;
-  const [g, pan] = place(at, range); if (g <= 0.02) return;
-  const i = Math.random() * N[name] | 0, t = ac.currentTime + delay;
-  load(`sounds/sfx/${name}${i}.mp3`).then(buf => { if (buf) source(buf, vol * g, pan, rate || 0.93 + Math.random() * 0.14, bus[b]).s.start(Math.max(t, ac.currentTime)); });
+  const l = ac.listener, fx = Math.sin(yaw), fz = Math.cos(yaw);
+  if (l.positionX) { set(l.positionX, x); set(l.positionY, 1.6); set(l.positionZ, z); set(l.forwardX, fx); set(l.forwardY, 0); set(l.forwardZ, fz); l.upY.value = 1; }
+  else { l.setPosition(x, 1.6, z); l.setOrientation(fx, 0, fz, 0, 1, 0); } // ältere Safari
 }
-// Dauerschleife; set() regelt Lautstärke und Tonhöhe weich
-export function loop(url, { a = 0, b = 0, bus: k = 'amb' } = {}) {
-  let node = null, asked = false, vol = 0, rate = 1;
+const dist = at => Math.hypot(at.x - ear.x, at.z - ear.z);
+const cutoff = d => Math.max(450, 17000 * Math.exp(-d / 17));
+
+// Quelle -> Lautstärke -> (Tiefpass -> Panner) -> Kanal
+function chain(buf, dest, spatial, ref = 3) {
+  const s = ac.createBufferSource(), g = ac.createGain(), c = { s, g };
+  s.buffer = buf; s.connect(g);
+  if (!spatial) { g.connect(dest); return c; }
+  c.f = ac.createBiquadFilter(); c.f.type = 'lowpass'; c.f.Q.value = 0.5;
+  c.p = ac.createPanner();
+  Object.assign(c.p, { panningModel: 'equalpower', distanceModel: 'inverse', refDistance: ref, rolloffFactor: 1, maxDistance: 200 });
+  g.connect(c.f).connect(c.p).connect(dest);
+  return c;
+}
+function move(c, at, muffle = 1) {
+  if (c.p.positionX) { set(c.p.positionX, at.x); set(c.p.positionY, at.y ?? 1); set(c.p.positionZ, at.z); }
+  else c.p.setPosition(at.x, at.y ?? 1, at.z);
+  c.f.frequency.value = cutoff(dist(at)) * muffle;
+}
+export function play(name, { at, vol = 1, rate, delay = 0, range = 35, ref, bus: b = 'sfx' } = {}) {
+  if (!ac || active > 28 || (at && dist(at) > range)) return;
+  const list = urls(name), url = list[Math.random() * list.length | 0], t = ac.currentTime + delay;
+  const where = at && { x: at.x, y: at.y ?? 1, z: at.z };
+  load(url).then(buf => {
+    if (!buf) return;
+    const c = chain(buf, bus[b], !!where, ref);
+    if (where) move(c, where);
+    c.s.playbackRate.value = rate || 0.93 + Math.random() * 0.14; c.g.gain.value = vol;
+    active++; c.s.onended = () => { active--; c.g.disconnect(); c.p?.disconnect(); };
+    c.s.start(Math.max(t, ac.currentTime));
+  });
+}
+// Ende in den Anfang blenden, damit jede Aufnahme ohne Knacks im Kreis läuft
+function seamless(buf) {
+  const f = Math.min(buf.length >> 2, buf.sampleRate * 0.25 | 0), n = buf.length - f, b = ac.createBuffer(buf.numberOfChannels, n, buf.sampleRate);
+  for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+    const a = buf.getChannelData(ch), o = b.getChannelData(ch);
+    o.set(a.subarray(0, n));
+    for (let i = 0; i < f; i++) { const k = i / f; o[i] = a[i] * Math.sqrt(k) + a[n + i] * Math.sqrt(1 - k); }
+  }
+  return b;
+}
+// Dauerschleife; set(Lautstärke, Tempo, Ort, Dämpfung)
+export function loop(name, { bus: k = 'amb', spatial = false, ref = 3 } = {}) {
+  let c = null, asked = false;
   return {
-    set(v, r = 1) {
-      vol = v; rate = r;
-      if (!ac) return;
-      if (!node && !asked && v > 0.01) {
+    set(vol, rate = 1, at, muffle = 1) {
+      if (!ac || (spatial && !at && !c)) return;
+      if (!c && !asked && vol > 0.01) {
         asked = true;
-        load(url).then(buf => {
+        load(urls(name)[0]).then(buf => {
           if (!buf) return;
-          node = source(buf, 0, 0, rate, bus[k]);
-          node.s.loop = true; node.s.loopStart = a; node.s.loopEnd = b || buf.duration - 0.05; node.s.start(0, a);
+          c = chain(seamless(buf), bus[k], spatial, ref);
+          c.g.gain.value = 0; c.s.loop = true; c.s.start(0, Math.random() * c.s.buffer.duration);
         });
       }
-      if (node) { node.g.gain.setTargetAtTime(vol, ac.currentTime, 0.12); node.s.playbackRate.setTargetAtTime(rate, ac.currentTime, 0.1); }
+      if (!c) return;
+      set(c.g.gain, vol); set(c.s.playbackRate, rate);
+      if (spatial && at) move(c, at, muffle);
     },
   };
 }
-// Stimme: jede Figur hat einen Sprecher und eine eigene Tonlage
+// Stimme: jede Figur hat einen Sprecher und eine eigene Tonlage.
+// Liefert die Länge in Sekunden (0 = ohne Ton) oder null, wenn gerade zu viele reden.
 const talking = new Map();
 export function speak(who, text, at) {
-  if (!ac || !opt.voice) return;
-  const [g, pan] = place(at, 24); if (g <= 0.03) return;
-  if (talking.has(who) || talking.size >= 3) return;
-  talking.set(who, true);
-  load(`sounds/voice/${who.voice}/${key(text)}.mp3`).then(buf => {
-    if (!buf) return talking.delete(who);
-    const { s } = source(buf, Math.min(1, g * 1.5), pan, who.pitch, bus.voice);
-    s.onended = () => talking.delete(who); s.start();
+  if (!ac || !opt.voice || (at && dist(at) > 24)) return Promise.resolve(0);
+  if (talking.has(who)) { talking.get(who)?.stop(); talking.delete(who); } // neuer Satz ersetzt den alten
+  if (talking.size >= 2) return Promise.resolve(null);
+  talking.set(who, null);
+  return load(`sounds/voice/${who.voice}/${key(text)}.mp3`).then(buf => {
+    if (!buf) { talking.delete(who); return 0; }
+    const c = chain(buf, bus.voice, !!at, 4);
+    if (at) move(c, { x: at.x, y: 1.7, z: at.z });
+    c.s.playbackRate.value = who.pitch;
+    talking.set(who, c.s); c.s.onended = () => { if (talking.get(who) === c.s) talking.delete(who); }; c.s.start();
+    return buf.duration / who.pitch;
   });
 }
