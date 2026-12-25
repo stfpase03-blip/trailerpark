@@ -1,10 +1,10 @@
 // Gangs und ihre Reviere
 
 export const GANGS = {
-  geier: { n: 'Asphalt-Geier', i: '🏍️', color: '#1c1c22', accent: '#d8a02a', drugs: ['brause', 'ana'], rival: 'ratten', bikes: true },
-  kartell: { n: 'Jogging-Kartell', i: '👟', color: '#c4262f', accent: '#ffffff', drugs: ['tuete', 'pilz'], rival: 'zahn' },
-  ratten: { n: 'Neon-Ratten', i: '🐀', color: '#4fd12f', accent: '#111111', drugs: ['pille', 'pappe'], rival: 'geier' },
-  zahn: { n: 'Die Goldzähne', i: '🦷', color: '#e0b21c', accent: '#5a1a6a', drugs: ['koks', 'schmerz'], rival: 'kartell' },
+  geier: { n: 'Iron Vultures MC', i: '🏍️', color: '#1c1c22', accent: '#d8a02a', drugs: ['brause', 'ana'], rival: 'ratten', bikes: true },
+  kartell: { n: 'Red Creek Boys', i: '🩸', color: '#c4262f', accent: '#ffffff', drugs: ['tuete', 'pilz'], rival: 'zahn' },
+  ratten: { n: 'Green Snakes', i: '🐍', color: '#4fd12f', accent: '#111111', drugs: ['pille', 'pappe'], rival: 'geier' },
+  zahn: { n: 'Los Reyes', i: '👑', color: '#e0b21c', accent: '#5a1a6a', drugs: ['koks', 'schmerz'], rival: 'kartell' },
 };
 // Kluft: alle einer Gang sehen gleich aus
 const base = { tank: false, stain: false, stripes: false, shorts: false, beard: false, shades: false, hair: '#2a1c12' };

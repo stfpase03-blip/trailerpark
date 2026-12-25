@@ -20,9 +20,9 @@ const CHAPTERS = [
   { by: 'tina', kind: 'paket', to: 'kalle', title: 'Ersatzteile für Opa Kalle', text: 'Opa Kalle braucht das Rohr für seine Brennerei. Bring es ihm, bevor er wieder mit Gartenschlauch brennt.', money: 40, xp: 60 },
   { by: 'kalle', kind: 'bring', item: 'bier', n: 2, title: 'Kalles Durst', text: 'Rohr ist gut. Aber trocken arbeiten kann ich nicht. Bring mir zwei Dosenbier, dann zeig ich dir was.', money: 20, xp: 60, supply: { zucker: 4, samen: 2 } },
   { by: 'ralle', kind: 'ueberfall', crew: 'ralle', at: 'dealer', foes: 3, title: 'Der Dealer schuldet Ralle was', text: 'So ein Dealer hat mich abgezogen. Wir zwei statten dem jetzt einen Besuch ab. Ich komm mit.', money: 120, xp: 150, loot: { tuete: 3, pille: 2 } },
-  { by: 'tina', kind: 'ueberfall', crew: 'tina', at: { x: 36, z: -4 * CHUNK + 36 }, gang: 'kartell', foes: 3, title: 'Tinas Werkzeug', text: 'Die Affen vom Jogging-Kartell haben mein Werkzeug geklaut. Du und ich, wir holen das zurück.', money: 150, xp: 180 },
+  { by: 'tina', kind: 'ueberfall', crew: 'tina', at: { x: 36, z: -4 * CHUNK + 36 }, gang: 'kartell', foes: 3, title: 'Tinas Werkzeug', text: 'Die Affen von den Red Creek Boys haben mein Werkzeug geklaut. Du und ich, wir holen das zurück.', money: 150, xp: 180 },
   { by: 'kalle', kind: 'paket', to: 'ralle', title: 'Selbstgebrannter für Ralle', text: 'Die erste Ladung ist fertig. Fahr die Flaschen zu Ralle. Vorsichtig, das Zeug ist leicht entflammbar.', money: 70, xp: 90, loot: { schnaps: 3 } },
-  { by: 'ralle', kind: 'ueberfall', crew: 'ralle', at: { x: 36, z: 3 * CHUNK + 36 }, gang: 'geier', foes: 5, title: 'Die große Abrechnung', text: 'Die Asphalt-Geier wollen den ganzen Park abkassieren. Heute nicht. Schnapp dir deine Fäuste, ich komm mit.', money: 500, xp: 400 },
+  { by: 'ralle', kind: 'ueberfall', crew: 'ralle', at: { x: 36, z: 3 * CHUNK + 36 }, gang: 'geier', foes: 5, title: 'Die große Abrechnung', text: 'Die Iron Vultures wollen den ganzen Park abkassieren. Heute nicht. Schnapp dir deine Fäuste, ich komm mit.', money: 500, xp: 400 },
 ];
 
 export function makeSaga(ctx) {

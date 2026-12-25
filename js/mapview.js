@@ -110,7 +110,7 @@ export class BigMap {
     for (let cx = x0 - 2; cx <= x1 + 2; cx++) for (let cz = z0 - 2; cz <= z1 + 2; cz++) {
       const R = regionOf(cx, cz), gang = GANGS[R.gang];
       if ((!gang && R.type !== 'home') || seen.has(R.key) || z < 0.3) continue; seen.add(R.key);
-      const name = gang ? `${gang.i} ${gang.n}` : '🏡 Dein Park';
+      const name = gang ? `${gang.i} ${gang.n}` : '🏡 Redneck Park';
       if (R.type === 'town' || R.type === 'slum') continue;
       const X = sx((R.centre[0] + 0.5) * CHUNK), Y = sy((R.centre[1] + 0.15) * CHUNK);
       g.font = '800 13px sans-serif'; g.textAlign = 'center'; g.lineWidth = 4; g.strokeStyle = '#000'; g.strokeText(name, X, Y); g.fillStyle = '#fff'; g.fillText(name, X, Y);

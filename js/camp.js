@@ -144,7 +144,7 @@ export function camp(c) {
 export function homeCamp(c) {
   const X = c.X, Z = c.Z, r = c.r;
   drive(c);
-  arch(c, 'PARADISE PARK', 'Home sweet trailer');
+  arch(c, 'REDNECK PARK', 'Home sweet trailer');
   c.trailer(X + 22, Z + 18, '#8fc7d9', 1, 11, true);
   c.kiosk(X + 49, Z + 22);
   const cars = { n: 2 };
