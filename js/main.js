@@ -935,7 +935,7 @@ function openTailor(kind, pos) {
 function showShop() {
   const [icon, name, motto] = SHOPS[shop.kind][shop.fine ? 'fine' : 'cheap'], look = myLook();
   const tabs = [...(shop.kind === 'mode' ? [['sets', '✨ Komplett']] : []), ...Object.entries(shelves()).map(([k, v]) => [k, v.n])];
-  const row = (color, label, on, have, p, data) => `<div class="row"><span class="ico" style="color:${color}">⬤</span><span class="grow"><b>${label}</b><small>${on ? 'trägst du gerade' : have ? 'gehört dir' : 'neu'}</small></span><button ${data} ${on || !have && S.money < p ? 'disabled' : ''}>${have ? (shop.kind === 'barber' ? 'Nehmen' : 'Anziehen') : p + ' €'}</button></div>`;
+  const row = (color, label, on, have, p, data, mine = shop.kind === 'barber' ? 'gratis' : 'gehört dir') => `<div class="row"><span class="ico" style="color:${color}">⬤</span><span class="grow"><b>${label}</b><small>${on ? 'trägst du gerade' : have ? mine : 'neu'}</small></span><button ${data} ${on || !have && S.money < p ? 'disabled' : ''}>${have ? (shop.kind === 'barber' ? 'Nehmen' : 'Anziehen') : p + ' €'}</button></div>`;
   const rows = shopCat === 'sets'
     ? OUTFITS.map((o, i) => ({ o, i })).filter(({ o, i }) => S.owned?.[i] || (shop.fine ? i !== 1 : i < 3)).map(({ o, i }) => row(o.look.shirt, o.n, wears(look, { look: setLook(o) }), S.owned?.[i] || i === 0, o.p, `data-wear="${i}"`))
     // beim Friseur zahlt man jeden Schnitt, Klamotten gehören einem danach

@@ -190,7 +190,7 @@ const ARM = ['l', 'r'].map(s => {
 });
 
 // Schneidet Dreiecke an einer Ebene auf, damit Kleidungskanten sauber werden
-function slice(m, nx, ny, nz, d) {
+function slice(m, nx, ny, nz, d, where) {
   const { pos, normal, tri } = m, out = [], mid = new Map();
   const side = i => nx * pos[i * 3] + ny * pos[i * 3 + 1] + nz * pos[i * 3 + 2] - d;
   const cut = (a, b) => {
@@ -205,7 +205,7 @@ function slice(m, nx, ny, nz, d) {
   };
   for (let f = 0; f < tri.length; f += 3) {
     const v = [tri[f], tri[f + 1], tri[f + 2]], up = v.map(i => side(i) > 0);
-    if (up[0] === up[1] && up[1] === up[2]) { out.push(...v); continue; }
+    if (up[0] === up[1] && up[1] === up[2] || where && !where((pos[v[0] * 3] + pos[v[1] * 3] + pos[v[2] * 3]) / 3, (pos[v[0] * 3 + 1] + pos[v[1] * 3 + 1] + pos[v[2] * 3 + 1]) / 3, (pos[v[0] * 3 + 2] + pos[v[1] * 3 + 2] + pos[v[2] * 3 + 2]) / 3)) { out.push(...v); continue; }
     const k = up[0] === up[1] ? 2 : up[0] === up[2] ? 1 : 0; // die einzelne Ecke
     const a = v[k], b = v[(k + 1) % 3], c = v[(k + 2) % 3], ab = cut(a, b), ac = cut(a, c);
     out.push(a, ab, ac, ab, b, c, ab, c, ac);
@@ -218,15 +218,21 @@ const G = 0.07, LEGX = Math.abs(JOINT.thigh_l.p.x) + 0.045;
 const WRIST = r => JOINT[r.hand].p.clone().sub(r.a).dot(r.dir) - 0.015;
 const PRINT = [Y('spine_02') - 0.01, Y('spine_02') + 0.11], BOOT = SEAM.knee * 0.62;
 const TANKY = Y('spine_03') + 0.02, VX = 0.215, STAIN = { x: 0.06, y: Y('spine_02') };
-const variant = l => (l.tank ? 'k' : '') + (l.stain ? 'f' : '') + (l.vest ? 'v' : '') + (l.sleeves === 'long' ? 'l' : '') + (l.boots ? 'b' : '') + (l.print ? 'p' : '') + (l.tie ? 't' : '') + (l.legStripe ? 's' : '') + (l.pattern === 'karo' || l.pattern === 'camo' || l.legPattern ? 'g' : '');
+// Unterhemd, Fleck und Weste sind gleich im Grundkörper geschnitten (tragen auch die Nachbarn, so ruckelt nichts)
+const variant = l => (l.vest ? 'v' : '') + (l.sleeves === 'long' ? 'l' : '') + (l.boots ? 'b' : '') + (l.print ? 'p' : '') + (l.tie ? 't' : '') + (l.legStripe ? 's' : '') + (l.pattern === 'karo' || l.pattern === 'camo' || l.legPattern ? 'g' : '');
 const plain = new Map();
 function shapeOf(build) {
   if (plain.has(build)) return plain.get(build);
   const m = surface(bodyShapes(build), 0.033, 0.06);
   for (const y of [SEAM.waist - 0.025, SEAM.waist + 0.025, SEAM.ankle, SEAM.knee, SEAM.neck, SEAM.sole, SEAM.shoe]) slice(m, 0, 1, 0, y);
-  for (let y = SEAM.waist + SEAM.stripe; y < SEAM.neck + 0.2; y += SEAM.stripe) slice(m, 0, 1, 0, y);
+  for (let y = SEAM.waist + SEAM.stripe; y < SEAM.neck + 0.2; y += SEAM.stripe) slice(m, 0, 1, 0, y, y > SEAM.neck - 0.01 ? (x => Math.abs(x) < 0.33) : null);
   for (const x of [-0.155, -0.085, 0.085, 0.155]) slice(m, 1, 0, 0, x);
   for (const r of ARM) slice(m, r.dir.x, r.dir.y, r.dir.z, r.dir.dot(r.a) + r.end * 0.8);
+  // nur dort schneiden, wo die Kante wirklich liegt, sonst bekommt jede Figur unnötig viele Dreiecke
+  slice(m, 0, 1, 0, TANKY, x => Math.abs(x) < 0.3);
+  const spot = (x, y, z) => z > 0 && Math.abs(x - STAIN.x) < 0.13 && Math.abs(y - STAIN.y) < 0.13;
+  for (const d of [-0.065, 0.065]) { slice(m, 1, 0, 0, STAIN.x + d, spot); slice(m, 0, 1, 0, STAIN.y + d, spot); } // Fleck als sauberes Achteck
+  for (const [a, b] of [[1, 1], [1, -1]]) for (const d of [-0.092, 0.092]) slice(m, a, b, 0, a * STAIN.x + b * STAIN.y + d, spot);
   plain.set(build, m); return m;
 }
 function bodyBase(build, look = {}) {
@@ -234,12 +240,11 @@ function bodyBase(build, look = {}) {
   if (cache.has(id)) return cache.get(id);
   const p = shapeOf(build), m = { pos: p.pos.slice(), normal: p.normal.slice(), tri: p.tri, all: p.all };
   const X = x => { slice(m, 1, 0, 0, -x); slice(m, 1, 0, 0, x); }, Yp = y => slice(m, 0, 1, 0, y), Z = z => slice(m, 0, 0, 1, z);
-  if (v.includes('k')) Yp(TANKY);
-  if (v.includes('f')) { // Fleck als sauberes Achteck
-    for (const d of [-0.065, 0.065]) { slice(m, 1, 0, 0, STAIN.x + d); Yp(STAIN.y + d); }
-    for (const [a, b] of [[1, 1], [1, -1]]) for (const d of [-0.092, 0.092]) slice(m, a, b, 0, a * STAIN.x + b * STAIN.y + d);
+  if (v.includes('v')) {
+    const chest = (x, y) => Math.abs(x) < 0.32 && y > SEAM.waist && y < SEAM.neck;
+    for (const d of [-VX, VX]) slice(m, 1, 0, 0, d, chest);
+    slice(m, 0, 0, 1, 0, (x, y) => Math.abs(x) < VX + 0.02 && y > SEAM.waist && y < SEAM.neck);
   }
-  if (v.includes('v')) { X(VX); Z(0); }
   if (v.includes('l')) for (const r of ARM) slice(m, r.dir.x, r.dir.y, r.dir.z, r.dir.dot(r.a) + WRIST(r));
   if (v.includes('b')) Yp(BOOT);
   if (v.includes('p')) { X(0.07); PRINT.forEach(Yp); }
