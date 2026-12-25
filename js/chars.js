@@ -1,6 +1,7 @@
 // Figuren: EIN durchgehender Körper (weich verschmolzene Formen) an einem Skelett
 import * as THREE from 'three';
 import { pick, rnd } from './util.js';
+import { applyConsume, restore, endConsume } from './consume.js';
 
 const SKIN = ['#f2c29b', '#e0a57a', '#c98a5e', '#a86d47', '#7d4e32', '#f5cdb0', '#eaa98c'];
 const SHIRT = ['#f2f0e6', '#e8e4d0', '#d8442f', '#2f7fd8', '#8a4fc2', '#f2b01e', '#3f9b55', '#ee6fa8', '#333a42'];
@@ -358,11 +359,13 @@ export function makeCharacter(look = randomLook()) {
   const eyes = buildHead(face, look);
   const hand = new THREE.Group(); hand.position.set(-0.08, 0, 0.02); hand.rotation.x = Math.PI / 2; anchor(bone('hand_r')).add(hand);
   const mixer = new THREE.AnimationMixer(mesh);
-  g.userData = { body, mesh, head, hand, eyes, mixer, base: null, shot: null, last: {}, t: Math.random() * 10 };
+  const mouth = new THREE.Object3D(); mouth.position.set(0, 0.16, 0.31); face.add(mouth);
+  const arm = ['upperarm_r', 'lowerarm_r', 'hand_r', 'neck_01'].map(bone);
+  g.userData = { body, mesh, head, hand, eyes, mixer, mouth, arm, base: null, shot: null, last: {}, t: Math.random() * 10 };
   return g;
 }
 
-export function disposeCharacter(g) { g.userData.mixer.stopAllAction(); g.userData.mesh.geometry.dispose(); g.userData.mesh.skeleton.dispose(); }
+export function disposeCharacter(g) { endConsume(g.userData); g.userData.mixer.stopAllAction(); g.userData.mesh.geometry.dispose(); g.userData.mesh.skeleton.dispose(); }
 
 function setBase(u, name, speed, once) {
   const a = u.mixer.clipAction(CLIPS[name]);
@@ -413,7 +416,9 @@ export function animate(g, s, dt) {
     else setBase(u, s.idle || 'Idle_Loop', 1);
   }
   if (u.shot && (u.shotEnd -= dt) <= 0.12) { u.shot.fadeOut(0.12); u.shot = null; }
+  restore(u);
   u.mixer.update(dt);
+  applyConsume(g, s, dt);
   const blink = s.ko || (u.t % 3.7) < 0.12 ? 0.12 : 1;
   for (const e of u.eyes) e.scale.y = blink;
 }

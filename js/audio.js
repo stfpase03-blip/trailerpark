@@ -34,6 +34,7 @@ export const sfx = {
   smoke: () => { noise(0.05, 4000, 0.3); noise(0.9, 700, 0.08, 0.2); },
   eat: () => { for (let i = 0; i < 4; i++) noise(0.08, 1500, 0.35, i * 0.18); },
   sizzle: () => noise(1.2, 5000, 0.12),
+  bark: () => { tone(420, 210, 0.09, 'sawtooth', 0.14); tone(380, 180, 0.11, 'sawtooth', 0.14, 0.16); },
   coin: () => { tone(880, 880, 0.08); tone(1320, 1320, 0.15, 'square', 0.12, 0.08); },
   trip: () => { for (let i = 0; i < 6; i++) tone(300 + i * 90, 600 + i * 90, 0.3, 'triangle', 0.12, i * 0.1); },
   bad: () => tone(200, 90, 0.4, 'sawtooth', 0.15),

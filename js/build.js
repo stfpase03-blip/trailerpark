@@ -1,6 +1,6 @@
 // Eigenes Grundstück: Bauen wie in einem Survival-Spiel
 import * as THREE from 'three';
-import { Chunk, PLOT } from './world.js';
+import { Chunk, PLOT, GLOW } from './world.js';
 import { Builder, seeded, MAT } from './util.js';
 
 export const RES = { holz: { n: 'Holz', i: '🪵', p: 2 }, stein: { n: 'Stein', i: '🪨', p: 3 }, schrott: { n: 'Schrott', i: '🔩', p: 3 } };
@@ -42,8 +42,7 @@ export const inside = p => { const [w, h] = size(p.t, p.r); return p.i >= 0 && p
 
 // Baut ein Teil um den Nullpunkt, dreht es und setzt es an seinen Platz
 function piece(p, paint, out, roofs) {
-  const o = Object.create(Chunk.prototype);
-  Object.assign(o, { b: new Builder(), boxes: [], circles: [], things: [], map: [], r: seeded(p.i + 7, p.j + 13) });
+  const o = Chunk.blank(seeded(p.i + 7, p.j + 13));
   const b = o.b, h = C / 2;
   const wall = (x, y, w, hh, color, block = true) => {
     b.add('box', x, y + hh / 2, -h, w, hh, 0.18, color);
@@ -68,16 +67,28 @@ function piece(p, paint, out, roofs) {
     case 'dixi': o.toilet(0, -0.2); break;
     case 'zwerg': o.gnome(0, 0); o.circles.push([0, 0, 0.25]); break;
     case 'flamingo': o.flamingo(0, 0); break;
-    case 'trailer': o.trailer(0, 0, paint, 1, 9.6); o.thing('bed', -1.44, 2.9, 1.7); break;
+    case 'trailer': o.trailer(0, 0, paint, 1, 9.6, true); break;
   }
   // Drehen (in 90°-Schritten) und verschieben
   const [cx, cz] = centre(p), a = p.r * Math.PI / 2, c = Math.round(Math.cos(a)), s = Math.round(Math.sin(a));
   const turn = (x, z) => [x * c + z * s, z * c - x * s];
   const target = PIECES[p.t].slot === 'roof' ? roofs : out.b;
-  for (let i = 0; i < b.pos.length; i += 3) {
-    const [x, z] = turn(b.pos[i], b.pos[i + 2]), [nx, nz] = turn(b.nor[i], b.nor[i + 2]);
-    target.pos.push(x + cx, b.pos[i + 1], z + cz); target.nor.push(nx, b.nor[i + 1], nz);
-    target.col.push(b.col[i], b.col[i + 1], b.col[i + 2]);
+  const move = (from, to) => {
+    for (let i = 0; i < from.pos.length; i += 3) {
+      const [x, z] = turn(from.pos[i], from.pos[i + 2]), [nx, nz] = turn(from.nor[i], from.nor[i + 2]);
+      to.pos.push(x + cx, from.pos[i + 1], z + cz); to.nor.push(nx, from.nor[i + 1], nz);
+      to.col.push(from.col[i], from.col[i + 1], from.col[i + 2]);
+    }
+  };
+  move(b, target); move(o.d, target); move(o.glow, out.glow || target);
+  for (const t of o.tops) {
+    const moved = { top: new Builder(), glow: new Builder() };
+    move(t.top, moved.top); move(t.glow, moved.glow);
+    if (out.tops) out.tops.push(moved); else { move(t.top, target); move(t.glow, target); }
+  }
+  for (const m of o.rooms) {
+    const [ax, az] = turn(m.box[0], m.box[1]), [bx, bz] = turn(m.box[2], m.box[3]);
+    if (out.rooms) out.rooms.push({ box: [Math.min(ax, bx) + cx, Math.min(az, bz) + cz, Math.max(ax, bx) + cx, Math.max(az, bz) + cz], top: out.tops.length - 1 });
   }
   for (const [x1, z1, x2, z2] of o.boxes) {
     const [ax, az] = turn(x1, z1), [bx, bz] = turn(x2, z2);
@@ -86,7 +97,7 @@ function piece(p, paint, out, roofs) {
   for (const [x, z, r] of o.circles) { const [ax, az] = turn(x, z); out.circles.push([ax + cx, az + cz, r]); }
   for (const t of o.things) {
     const [ax, az] = turn(t.x, t.z);
-    out.things.push({ ...t, x: ax + cx, z: az + cz, rot: a, id: `bau:${t.type}:${p.i}:${p.j}` });
+    out.things.push({ ...t, x: ax + cx, z: az + cz, rot: a, yaw: t.yaw === undefined ? undefined : t.yaw + a, id: `bau:${t.type}:${p.i}:${p.j}` });
   }
 }
 
@@ -98,11 +109,12 @@ export class Plot {
   }
   rebuild(list, paint) {
     this.group.traverse(o => o.geometry && o.geometry.dispose()); this.group.clear();
-    const out = { b: new Builder(), boxes: [], circles: [], things: [] }, roofs = new Builder();
+    const out = { b: new Builder(), glow: new Builder(), tops: [], rooms: [], boxes: [], circles: [], things: [] }, roofs = new Builder();
     for (const p of list) if (PIECES[p.t]) piece(p, paint, out, roofs);
     this.roof = roofs.mesh(MAT);
-    this.group.add(out.b.mesh(), this.roof);
-    Object.assign(this.data, { boxes: out.boxes, circles: out.circles, things: out.things });
+    const tops = out.tops.map(t => { const g = new THREE.Group(); g.add(t.top.mesh(), t.glow.mesh(GLOW, false, false)); this.group.add(g); return g; });
+    this.group.add(out.b.mesh(), out.glow.mesh(GLOW, false, false), this.roof);
+    Object.assign(this.data, { boxes: out.boxes, circles: out.circles, things: out.things, rooms: out.rooms.map(m => ({ box: m.box, top: tops[m.top] })) });
     this.roofCells = new Set(list.filter(p => p.t === 'dach').map(p => p.i + ':' + p.j));
   }
   // Dach ausblenden, wenn man darunter steht

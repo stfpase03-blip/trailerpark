@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { Builder, seeded, MAT } from './util.js';
+import { buildTrailer } from './interior.js';
+import { DECO, YARD } from './deco.js';
 
 export const CHUNK = 64;
 export const ROAD = 9;
@@ -25,12 +27,46 @@ export function chunkKind(cx, cz) {
 const PAINT = ['#e9e4d4', '#9fd0c7', '#f0c26b', '#d98a8a', '#a9bbe0', '#c9d98f', '#e8a15c', '#b9a6c9'];
 const JUNK = ['#8a5a3c', '#5d6b73', '#b34a3a', '#3f6f8f', '#c2a33a', '#77804f', '#dcdcd4'];
 
+// Körnung für den Boden: feine und grobe Flecken, in Weltkoordinaten
+const noise = (() => {
+  const n = 128, data = new Uint8Array(n * n * 4);
+  const coarse = Array.from({ length: 16 * 16 }, Math.random);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const a = x / 8, b = y / 8, i = a | 0, j = b | 0, u = a - i, v = b - j, c = (p, q) => coarse[(p % 16) + (q % 16) * 16];
+    const soft = c(i, j) * (1 - u) * (1 - v) + c(i + 1, j) * u * (1 - v) + c(i, j + 1) * (1 - u) * v + c(i + 1, j + 1) * u * v;
+    data.set([Math.random() * 255, soft * 255, 0, 255], (x + y * n) * 4);
+  }
+  const t = new THREE.DataTexture(data, n, n);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  return t;
+})();
+const GROUND = new THREE.MeshLambertMaterial({ vertexColors: true });
+GROUND.onBeforeCompile = s => {
+  s.uniforms.uNoise = { value: noise };
+  s.vertexShader = 'varying vec2 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xz;');
+  s.fragmentShader = 'uniform sampler2D uNoise; varying vec2 vW;\n' + s.fragmentShader.replace('#include <color_fragment>',
+    '#include <color_fragment>\nfloat fine = texture2D(uNoise, vW / 9.0).r; float big = texture2D(uNoise, vW / 37.0).g;\ndiffuseColor.rgb *= 0.87 + fine * 0.14 + big * 0.18;');
+};
+// Fenster und Lampen: tagsüber dezent, nachts hell
+export const GLOW = new THREE.MeshBasicMaterial({ vertexColors: true });
+
 export class Chunk {
+  // leere Sammelstelle, auch fürs selbst Gebaute
+  static blank(r) { return Object.assign(Object.create(Chunk.prototype), { b: new Builder(), d: new Builder(), glow: new Builder(), tops: [], rooms: [], boxes: [], circles: [], things: [], map: [], r }); }
+  // Fügt die gesammelten Formen als Netze in eine Gruppe ein
+  static finish(o, group) {
+    const solid = o.b.mesh(), small = o.d.mesh(MAT, false, true), glow = o.glow.mesh(GLOW, false, false);
+    group.add(solid, small, glow);
+    const tops = o.tops.map(t => { const g = new THREE.Group(); g.add(t.top.mesh(), t.glow.mesh(GLOW, false, false)); group.add(g); return g; });
+    return { small, tops, rooms: o.rooms.map(r => ({ box: r.box, top: tops[r.top] })) };
+  }
+
   constructor(cx, cz) {
     this.cx = cx; this.cz = cz; this.kind = chunkKind(cx, cz);
     this.boxes = []; this.circles = []; this.things = []; this.map = [];
     this.group = new THREE.Group();
     const b = this.b = new Builder(), flat = this.flat = new Builder();
+    this.d = new Builder(); this.glow = new Builder(); this.tops = []; this.rooms = [];
     const r = this.r = seeded(cx, cz);
     const X = this.X = cx * CHUNK, Z = this.Z = cz * CHUNK;
 
@@ -68,15 +104,23 @@ export class Chunk {
     if (this.kind !== 'plot' && this.kind !== 'lake') for (let i = r() * 3 | 0; i >= 0; i--) this.rock(X + r.range(11, 15), Z + r.range(12, 60));
     // Laterne am Straßenrand
     this.cyl(X + ROAD + 0.6, Z + ROAD + 0.6, 0.22, 5, '#565b60', true);
-    b.add('ball', X + ROAD + 0.6, 5.1, Z + ROAD + 0.6, 0.6, 0.4, 0.6, '#fff0a0');
+    this.glow.add('ball', X + ROAD + 0.6, 5.1, Z + ROAD + 0.6, 0.6, 0.4, 0.6, '#fff0a0');
+    this.streets();
+    if (this.kind !== 'lake') for (let i = 0; i < (clean ? 45 : 90); i++) {
+      const x = X + r.range(ROAD + 0.5, CHUNK - 0.5), z = Z + r.range(ROAD + 0.5, CHUNK - 0.5);
+      if (!this.rooms.some(m => x > m.box[0] - 0.3 && x < m.box[2] + 0.3 && z > m.box[1] - 0.3 && z < m.box[3] + 0.3) && this.kind !== 'baumarkt' && this.kind !== 'police') {
+        if (r() < 0.2) DECO.flower(this, x, z); else DECO.tuft(this, x, z);
+      }
+    }
 
-    const gm = flat.mesh(MAT, false, true); this.group.add(gm, b.mesh());
+    this.group.add(flat.mesh(GROUND, false, true));
+    Object.assign(this, Chunk.finish(this, this.group));
     for (const t of this.things) if (t.type === 'bottle') {
       const bb = new Builder();
       bb.add('cyl', 0, 0.22, 0, 0.22, 0.42, 0.22, '#2f8f4a').add('cyl', 0, 0.54, 0, 0.09, 0.24, 0.09, '#2f8f4a').add('cyl', 0, 0.67, 0, 0.12, 0.05, 0.12, '#e8d44d');
       t.mesh = bb.mesh(MAT, false, false); t.mesh.position.set(t.x, 0, t.z); this.group.add(t.mesh);
     }
-    this.b = this.flat = null;
+    this.b = this.d = this.glow = this.flat = null; this.tops = this.tops.length ? this.tops : [];
   }
   rect(x, z, w, d, y, color) { this.flat.add('box', this.X + x + w / 2, y - 0.05, this.Z + z + d / 2, w, 0.1, d, color); }
   // Kiste mit Kollision (achsenparallel)
@@ -101,27 +145,7 @@ export class Chunk {
     else for (let i = 0; i < 3; i++) b.add('cone', x + i * 0.14, 0.25, z + r.range(-0.1, 0.1), 0.12, r.range(0.3, 0.6), 0.12, '#5c8f35');
   }
   tire(x, z, y = 0.14) { this.b.add('torus', x, y, z, 1.1, 1.1, 1.1, '#222428', Math.PI / 2); }
-  trailer(x, z, color, face, len = 10) {
-    const b = this.b, f = face, r = this.r;
-    this.solid(x, z, len, 2.7, 4.2, color, 0.45);
-    this.boxes.push([x - len / 2, z - 2.1, x + len / 2, z + 2.1]);
-    b.add('cyl', x, 3.15, z, 4.2, len * 0.98, 1.1, '#cfccc0', 0, 0, Math.PI / 2);
-    b.add('box', x, 1.15, z, len + 0.05, 0.25, 4.25, r.pick(JUNK));
-    for (const s of [-1, 1]) {
-      b.add('torus', x + s * len * 0.28, 0.45, z + 1.9, 1.2, 1.2, 1.6, '#202226');
-      b.add('torus', x + s * len * 0.28, 0.45, z - 1.9, 1.2, 1.2, 1.6, '#202226');
-    }
-    b.add('box', x - len * 0.15, 1.5, z + f * 2.12, 1.25, 2.1, 0.08, '#7a4f36');
-    b.add('box', x - len * 0.15, 0.22, z + f * 2.6, 1.7, 0.44, 0.9, '#9b7a52');
-    for (const dx of [-0.38, 0.2, 0.36]) {
-      b.add('box', x + dx * len, 2.15, z + f * 2.12, 1.5, 1.0, 0.07, '#f4f1e6');
-      b.add('box', x + dx * len, 2.15, z + f * 2.15, 1.3, 0.8, 0.06, r() < 0.2 ? '#c9a86a' : '#4a7fa8');
-    }
-    for (let i = 0; i < 7; i++) b.add('box', x + r.range(-len / 2, len / 2), r.range(0.7, 2.9), z + f * 2.11, r.range(0.2, 0.9), r.range(0.1, 0.5), 0.03, '#96643f');
-    b.add('cyl', x + len * 0.2, 3.95, z, 0.06, 1.2, 0.06, '#888888');
-    b.add('cyl', x + len * 0.2, 4.6, z, 1.1, 0.07, 1.1, '#d9d9d9', 0.9);
-    this.map.push([x - len / 2, z - 2.1, len, 4.2, color]);
-  }
+  trailer(x, z, color, face, len = 10, own = false) { buildTrailer(this, x, z, color, face, len, own); }
   car(x, z, color) {
     const b = this.b;
     this.solid(x, z, 4.2, 0.75, 2, color, 0.4);
@@ -175,6 +199,19 @@ export class Chunk {
     this.b.add('cyl', x, 0.45, z, 0.05, 0.9, 0.05, '#e87aa0').add('ball', x, 1.0, z, 0.65, 0.4, 0.35, '#ff85b0').add('cyl', x + 0.3, 1.3, z, 0.08, 0.55, 0.08, '#ff85b0', 0, 0, -0.3).add('ball', x + 0.4, 1.6, z, 0.24, 0.2, 0.18, '#ff85b0');
   }
   bottle(x, z) { this.thing('bottle', x, z, 1.3); }
+  // Gullys, Risse, Flickstellen, Strommasten
+  streets() {
+    const X = this.X, Z = this.Z, r = this.r;
+    for (let i = 0; i < 18; i++) {
+      const along = r.range(1, CHUNK - 1), across = r.range(0.8, ROAD - 0.8), h = i % 2;
+      this.flat.add('box', X + (h ? across : along), -0.045 + i * 0.0001, Z + (h ? along : across), r.range(0.06, 0.12), 0.1, r.range(0.8, 2.4), '#4a4745', 0, r() * 3);
+    }
+    for (const [x, z] of [[24, 6.5], [6.5, 40]]) this.flat.add('cyl', X + x, -0.043, Z + z, 1.1, 0.1, 1.1, '#43403e').add('cyl', X + x, -0.04, Z + z, 0.7, 0.1, 0.7, '#57534f');
+    for (let i = 0; i < 5; i++) this.flat.add('box', X + 1.4 + i * 1.5, -0.038, Z + ROAD + 0.4, 0.8, 0.1, 0.6, '#d8d4c8');
+    this.cyl(X + CHUNK - 4, Z + ROAD + 0.8, 0.28, 6.5, '#6e4d33', true);
+    this.d.add('box', X + CHUNK - 4, 6.2, Z + ROAD + 0.8, 0.12, 0.12, 1.6, '#4a3424');
+    for (const s of [-0.6, 0.6]) for (let k = 0; k < 8; k++) this.d.add('box', X + CHUNK - 4 - 4 - k * 8, 6.1 - Math.sin((k + 0.5) / 8 * Math.PI) * 0.5, Z + ROAD + 0.8 + s, 8.05, 0.025, 0.025, '#222222');
+  }
   rock(x, z) {
     this.b.add('rock', x, 0.55, z, 1.9, 1.5, 1.7, '#9a958a', 0.3, x).add('rock', x + 0.8, 0.25, z + 0.5, 0.9, 0.7, 0.9, '#858075', 0, z);
     this.circles.push([x, z, 0.8]);
@@ -229,8 +266,19 @@ export class Chunk {
     if (r() < 0.25) this.toilet(x - 10, z - face * 9);
     for (let i = 0; i < 4; i++) if (r() < 0.55) this.bottle(x + r.range(-11, 11), z + face * r.range(-1, 10));
     if (r() < 0.5) for (let i = 0; i < 3; i++) this.tire(x + 10, z + face * 5, 0.14 + i * 0.28);
-    // schiefer Zaun
-    for (let i = -12; i <= 12; i += 1.5) if (r() < 0.55) this.b.add('box', x + i, 0.55, z - face * 12.6, 0.25, r.range(0.8, 1.2), 0.1, '#b79a6c', 0, 0, r.range(-0.25, 0.25));
+    for (const [dx, dz] of [[-10, 1], [9, 3], [-6, 8], [8, 9], [2, 10], [-10.5, -6], [10, -8], [-1, 6]]) if (r() < 0.72) DECO[r.pick(YARD)](this, x + dx + r.range(-1, 1), z + face * dz);
+    // Lichterkette zwischen zwei Pfosten
+    if (r() < 0.4) {
+      for (const s of [-5, 5]) this.cyl(x + s, z + face * 4.5, 0.12, 2.9, '#555555', true);
+      for (let i = 0; i < 15; i++) { const k = i / 14; this.glow.add('ball', x - 5 + k * 10, 2.85 - Math.sin(k * Math.PI) * 0.45, z + face * 4.5, 0.16, 0.2, 0.16, ['#ff4d4d', '#ffd23a', '#4dd2ff', '#7dff6a'][i % 4]); }
+    }
+    // schiefer Zaun mit Querlatten
+    for (let i = -12; i <= 12; i += 0.8) if (r() < 0.86) this.b.add('box', x + i, 0.55, z - face * 12.6, 0.3, r.range(0.85, 1.15), 0.09, r.pick(['#b79a6c', '#a88a5c', '#c7ab7c']), 0, 0, r.range(-0.1, 0.1));
+    for (const y of [0.35, 0.8]) this.b.add('box', x, y, z - face * 12.66, 24.6, 0.09, 0.06, '#86623c');
+    // Trampelpfad zur Tür, Gemüsebeet, Autoreifen als Blumenkübel
+    for (let i = 0; i < 6; i++) this.rect(x - this.X - 1.8 + r.range(-0.3, 0.3), z - this.Z - face * 3 + face * i * 1.3, r.range(1, 1.5), 1.2, 0.03, '#a8905f');
+    if (r() < 0.5) { this.d.add('box', x + 8, 0.1, z - face * 10, 3, 0.2, 1.8, '#6e4d33'); for (let i = 0; i < 10; i++) this.d.add('rock', x + 6.9 + (i % 5) * 0.55, 0.3, z - face * 10 - 0.4 + (i > 4) * 0.8, 0.35, 0.3, 0.35, r.pick(['#4f9a3c', '#6fae42', '#c4392f'])); }
+    for (let i = 0; i < 2; i++) if (r() < 0.6) { const px = x + r.range(-11, 11), pz = z + face * r.range(5, 11); this.tire(px, pz); this.d.add('rock', px, 0.35, pz, 0.6, 0.5, 0.6, '#4f9a3c').add('rock', px + 0.15, 0.62, pz, 0.22, 0.2, 0.22, r.pick(['#ff85b0', '#ffd23a', '#e8483a'])); }
   }
   toilet(x, z) {
     this.solid(x, z, 1.5, 2.5, 1.5, '#3c78b8');
@@ -364,6 +412,12 @@ export class World {
       }
     }
   }
+  roomAt(x, z) {
+    for (const c of this.near(x, z)) for (const m of c.rooms || []) if (x > m.box[0] && x < m.box[2] && z > m.box[1] && z < m.box[3]) return m;
+    return null;
+  }
+  // Kleinkram in der Ferne ausblenden
+  detail(x, z) { for (const c of this.chunks.values()) c.small.visible = Math.hypot(c.X + 32 - x, c.Z + 32 - z) < 105; }
   inWater(x, z) {
     for (const c of this.near(x, z)) if (c.water) {
       const [wx, wz, a, b] = c.water;
