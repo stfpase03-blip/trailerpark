@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { World, CHUNK, chunkKind, PLOT, GLOW, stolen } from './world.js';
+import { World, CHUNK, chunkKind, PLOT, GLOW, stolen, estate } from './world.js';
 import { Life } from './life.js';
 import { startConsume } from './consume.js';
 import { DRUGS, dealerAt, priceOf } from './drugs.js';
@@ -9,7 +9,7 @@ import { height } from './terrain.js';
 import { uHero } from './nature.js';
 import { makeCrime } from './crime.js';
 import { makeStory, levelOf, RANKS } from './story.js';
-import { Plot, PIECES, PAINTS, RES, START_BUILD, keys as cellKeys, inside, GROW, stage } from './build.js';
+import { Plot, CATS, PIECES, PAINTS, RES, AREAS, BIG, size as pieceSize, centre as pieceCentre, keys as cellKeys, inside, GROW, stage } from './build.js';
 import { BigMap, KINDS } from './mapview.js';
 import { GOALS, nearest, path, length } from './route.js';
 import { makeCharacter, femaleLook, animate, randomLook, disposeCharacter, NAMES } from './chars.js';
@@ -118,8 +118,8 @@ const ITEMS = {
 const SHOP = ['bier', 'korn', 'kippe', 'roh', 'chips', 'cola'];
 const SUPPLY = { samen: { n: 'Hanfsamen', i: '🌱', p: 6 }, sporen: { n: 'Pilzsporen', i: '🫙', p: 5 }, zucker: { n: 'Zucker & Hefe', i: '🧂', p: 3 } };
 const fresh = () => ({
-  hp: 100, food: 80, drink: 80, fun: 50, high: 0, money: 20, x: 36, z: -14,
-  res: { holz: 12, stein: 4, schrott: 4 }, xp: 0, job: null, build: START_BUILD.map(p => ({ ...p })), paint: 0,
+  hp: 100, food: 80, drink: 80, fun: 50, high: 0, money: 20, x: 22, z: 30,
+  res: { holz: 12, stein: 4, schrott: 4 }, xp: 0, job: null, build: [], lot: false, paint: 0,
   inv: { kippe: 5, bier: 5, roh: 2 }, goods: {}, supply: {}, gear: {}, gang: null, outfit: 0,
   stats: { bottles: 0, ko: 0, grill: 0, drugs: 0, dist: 0 }, quest: 0, crew: [], crewName: CREW_NAMES[0], crewColor: CREW_COLORS[0], love: null, puff: null, saga: { step: 0, active: false, down: 0, site: null },
 });
@@ -128,7 +128,11 @@ const SAVE = 'dosenbier-paradies-v1';
 function load(d) {
   try {
     d = d || JSON.parse(localStorage.getItem(SAVE));
-    if (d && d.inv) S = { ...fresh(), ...d, stats: { ...fresh().stats, ...d.stats }, res: { ...fresh().res, ...d.res } };
+    if (d && d.inv) {
+      S = { ...fresh(), ...d, stats: { ...fresh().stats, ...d.stats }, res: { ...fresh().res, ...d.res } };
+      // alte Spielstände: wer schon gebaut hat, behält das Grundstück
+      if (d.lot === undefined) { S.lot = (d.build?.length || 0) > 1; if (!S.lot) S.build = []; S.x = 22; S.z = 30; }
+    }
   } catch { /* ohne Spielstand starten */ }
 }
 const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(S)); } catch { /* Speicher gesperrt */ } };
@@ -429,7 +433,7 @@ function blackout(msg, home) {
   exitCar(); P.ko = true; P.ride = false; standUp(); closeMenu();
   $('black').textContent = msg; $('black').classList.add('on');
   setTimeout(() => {
-    if (home) player.position.set(36, 0, -14);
+    if (home) player.position.set(22, 0, 30);
     else {
       player.position.x += rnd(-90, 90); player.position.z += rnd(-90, 90);
       world.update(player.position.x, player.position.z, true);
@@ -491,7 +495,7 @@ const used = new Map(); // id -> Zeitpunkt, ab dem es wieder geht
 let clock = 0, sitting = null;
 function standUp() { if (sitting) { sitting = null; P.sit = false; } }
 const LABEL = {
-  stash: ['💰', 'Klauen'], hire: ['💼', 'Anheuern'], flirt: ['💘', 'Flirten'], gf: ['❤️', 'Schatzi'], puff: ['💋', 'Puff'], friend: ['🤝', 'Reden'], worker: ['💋', 'Freier'], grow: ['🌱', 'Anbau'], car: ['🚗', 'Klauen'], exit: ['🚗', 'Aussteigen'], mode: ['👕', 'Klamotten'], sell: ['💵', 'Verkaufen'], boss: ['🤝', 'Boss'], fence: ['♻️', 'Hehler'], loot: ['📦', 'Durchsuchen'],
+  forsale: ['🏷️', 'Kaufen'], stash: ['💰', 'Klauen'], hire: ['💼', 'Anheuern'], flirt: ['💘', 'Flirten'], gf: ['❤️', 'Schatzi'], puff: ['💋', 'Puff'], friend: ['🤝', 'Reden'], worker: ['💋', 'Freier'], grow: ['🌱', 'Anbau'], car: ['🚗', 'Klauen'], exit: ['🚗', 'Aussteigen'], mode: ['👕', 'Klamotten'], sell: ['💵', 'Verkaufen'], boss: ['🤝', 'Boss'], fence: ['♻️', 'Hehler'], loot: ['📦', 'Durchsuchen'],
   pet: ['🐶', 'Streicheln'], fridge: ['🧊', 'Kühlschrank'], tv: ['📺', 'Glotzen'],
   bottle: ['🍾', 'Flasche'], grill: ['🔥', 'Grillen'], kiosk: ['🏪', 'Kiosk'], sofa: ['🛋️', 'Sitzen'], trash: ['🗑️', 'Wühlen'],
   toilet: ['🚽', 'Dixi'], bed: ['🛏️', 'Pennen'], fire: ['♨️', 'Wärmen'], dealer: ['🕶️', 'Dealer'],
@@ -547,6 +551,7 @@ function act() {
     case 'flirt': biz.flirtMenu(t.n); break;
     case 'gf': t.n.yaw = Math.atan2(player.position.x - t.n.obj.position.x, player.position.z - t.n.obj.position.z); biz.gfMenu(t.n); break;
     case 'puff': biz.puffMenu(); break;
+    case 'forsale': buyLot(); break;
     case 'friend': saga.talk(t.n); break;
     case 'worker': t.n.yaw = Math.atan2(player.position.x - t.n.obj.position.x, player.position.z - t.n.obj.position.z); biz.workerMenu(t.n); break;
     case 'exit': exitCar(); break;
@@ -602,7 +607,7 @@ function act() {
     case 'dealer': say(t.n.obj, pick(L.dealer)); openDealer(t.n.spot); break;
     case 'toilet': used.set(t.id, clock + 40); add('fun', 5); add('high', -8); play('toilet'); toast(pick(['Du willst nicht wissen, wie es da drin aussah.', 'Erleichtert. Kein Klopapier.'])); break;
     case 'fire': add('fun', 8); used.set(t.id, clock + 20); toast('Schön warm. Riecht nach verbranntem Reifen.'); break;
-    case 'bed': S.hp = 100; add('high', -100); add('food', -12); add('drink', -10); for (const k in fx) fx[k] = 0; day = 0.3; wanted = 0; grow(120); moped.position.set(52, 0, -9); flash('#000000'); flashT = 1.2; toast('Ausgeschlafen. Spielstand gespeichert.'); save(); break;
+    case 'bed': S.hp = 100; add('high', -100); add('food', -12); add('drink', -10); for (const k in fx) fx[k] = 0; day = 0.3; wanted = 0; grow(120); moped.position.set(31, 0, 30); flash('#000000'); flashT = 1.2; toast('Ausgeschlafen. Spielstand gespeichert.'); save(); break;
     case 'moped': P.ride = true; play('moped_start', { vol: 0.6 }); break;
     case 'off': P.ride = false; P.sit = false; moped.position.set(player.position.x, 0, player.position.z); player.position.x += Math.cos(P.yaw) * 1.1; player.position.z -= Math.sin(P.yaw) * 1.1; world.collide(player.position, 0.45); break;
     case 'npc': {
@@ -655,7 +660,14 @@ function grow(dt) {
     if (stage(b) !== before) { changed = true; if (b.g === 0) toast(`${PIECES[b.t].i} ${PIECES[b.t].n} ist fertig!`); }
   }
   if (changed) plot.rebuild(S.build, PAINTS[S.paint]);
+  rentT += dt;
+  if (rentT >= 60) {
+    rentT = 0;
+    const sum = S.build.reduce((v, b) => v + (PIECES[b.t]?.income || 0), 0);
+    if (sum) { S.money += sum; sfx.coin(); toast(`💰 Einnahmen aus deinem Imperium: ${sum} €`); }
+  }
 }
+let rentT = 0;
 
 // ---------- Sammeln ----------
 const hits = new Map();
@@ -675,20 +687,31 @@ function gather(t, res, action) {
 
 // ---------- Bauen ----------
 let building = null; // { t, r, del }
-const onPlot = () => {
-  const p = player.position, len = PLOT.n * PLOT.cell;
-  return p.x > PLOT.x - 2 && p.x < PLOT.x + len + 2 && p.z > PLOT.z - 2 && p.z < PLOT.z + len + 2;
+// In welcher Baufläche stehst du? (-1: keine, die dir gehört)
+const areaAt = () => {
+  const p = player.position;
+  return AREAS.findIndex((A, g) => (g > 0 || S.lot) && p.x > A.x - 2 && p.x < A.x + A.nx * PLOT.cell + 2 && p.z > A.z - 2 && p.z < A.z + A.nz * PLOT.cell + 2);
 };
-const costText = c => Object.entries(c).map(([k, v]) => `${v}${RES[k].i}`).join(' ') || 'gratis';
+const onPlot = () => areaAt() >= 0;
+const worth = k => k === 'geld' ? S.money : S.res[k];
+const pay = (k, v) => { if (k === 'geld') S.money += v; else S.res[k] += v; };
+const costText = c => Object.entries(c).map(([k, v]) => `${v}${k === 'geld' ? '€' : RES[k].i}`).join(' ') || 'gratis';
 function startBuild() {
-  if (!running || menuOpen || P.ko || P.ride || !onPlot()) return;
+  const a = areaAt();
+  if (!running || menuOpen || P.ko || P.ride || a < 0) return;
   standUp();
-  building = { t: 'boden', r: 0, del: false, at: performance.now() }; camPitch = Math.max(camPitch, 0.75); camDist = Math.max(camDist, 11); camYaw = P.yaw;
-  document.body.classList.add('building');
-  $('palette').innerHTML = Object.entries(PIECES).filter(([, p]) => (p.lv || 1) <= levelOf(S.xp).lvl).map(([k, p]) => `<button data-piece="${k}"><span>${p.i}</span>${p.n}<small>${costText(p.cost)}</small></button>`).join('');
+  building = { t: 'boden', cat: Object.keys(CATS)[0], a, r: 0, del: false, at: performance.now() }; camPitch = Math.max(camPitch, 0.75); camDist = Math.max(camDist, 11); camYaw = P.yaw;
+  document.body.classList.add('building'); plot.outline(a);
+  fillPalette();
   markPiece();
 }
-function stopBuild() { building = null; document.body.classList.remove('building'); plot.preview(null); save(); }
+function fillPalette() {
+  $('cats').innerHTML = Object.keys(CATS).map(c => `<button data-cat="${c}" class="${c === building.cat ? 'on' : ''}">${c}</button>`).join('');
+  $('palette').innerHTML = CATS[building.cat].split(' ').filter(k => (PIECES[k].lv || 1) <= levelOf(S.xp).lvl).map(k => { const p = PIECES[k]; return `<button data-piece="${k}"><span>${p.i}</span>${p.n}<small>${costText(p.cost)}</small></button>`; }).join('');
+  $('palette').scrollLeft = 0;
+}
+$('cats').addEventListener('click', e => { const c = e.target.closest('button')?.dataset.cat; if (!c || !building) return; building.cat = c; building.del = false; building.t = CATS[c].split(' ')[0]; fillPalette(); markPiece(); });
+function stopBuild() { building = null; document.body.classList.remove('building'); plot.preview(null); plot.outline(null); save(); }
 function markPiece() {
   for (const b of $('palette').children) b.classList.toggle('on', !building.del && b.dataset.piece === building.t);
   $('bDel').classList.toggle('on', building.del);
@@ -696,22 +719,21 @@ function markPiece() {
 }
 // Das Feld vor der Figur
 function spot() {
-  const p = player.position, t = building.t, w = t === 'trailer' ? (building.r % 2 ? 2 : 4) : 1, h = t === 'trailer' ? (building.r % 2 ? 4 : 2) : 1;
-  const flat = PIECES[t].slot === 'floor' || PIECES[t].slot === 'roof' || PIECES[t].slot === 'wall';
-  const d = t === 'trailer' ? 6 : flat ? 1.6 : 2.4;
+  const p = player.position, t = building.t, A = AREAS[building.a], [w, h] = pieceSize(t, building.r);
+  const d = BIG[t] ? 6 : PIECES[t].slot !== 'obj' ? 1.6 : 2.4;
   const x = p.x + Math.sin(P.yaw) * d, z = p.z + Math.cos(P.yaw) * d;
-  let i = Math.round((x - PLOT.x) / PLOT.cell - w / 2), j = Math.round((z - PLOT.z) / PLOT.cell - h / 2);
-  // wer am Zaun steht, baut auf dem letzten Feld statt ins Leere
-  const near = Math.max(PLOT.x - x, x - PLOT.x - PLOT.n * PLOT.cell, PLOT.z - z, z - PLOT.z - PLOT.n * PLOT.cell) < 4;
-  if (near) { i = clamp(i, 0, PLOT.n - w); j = clamp(j, 0, PLOT.n - h); }
-  return { t, r: building.r, i, j };
+  let i = Math.round((x - A.x) / PLOT.cell - w / 2), j = Math.round((z - A.z) / PLOT.cell - h / 2);
+  // wer am Rand steht, baut auf dem letzten Feld statt ins Leere
+  const near = Math.max(A.x - x, x - A.x - A.nx * PLOT.cell, A.z - z, z - A.z - A.nz * PLOT.cell) < 4;
+  if (near) { i = clamp(i, 0, A.nx - w); j = clamp(j, 0, A.nz - h); }
+  return { t, a: building.a, r: building.r, i, j };
 }
 function check(s) {
   if (!inside(s)) return 'Das ist nicht mehr dein Grundstück.';
   const taken = new Set(S.build.flatMap(cellKeys));
   if (cellKeys(s).some(k => taken.has(k))) return 'Da steht schon was.';
-  if (s.t === 'trailer' && S.build.some(p => p.t === 'trailer')) return 'Du hast schon einen Wohnwagen. Erst abreißen.';
-  for (const [k, v] of Object.entries(PIECES[s.t].cost)) if (S.res[k] < v) return `Dir fehlt ${RES[k].n}. Sammeln oder ab zum Baumarkt.`;
+  if (s.t === 'trailer' && S.build.some(p => p.t === 'trailer')) return 'Du hast schon einen Wohnwagen gebaut. Erst abreißen.';
+  for (const [k, v] of Object.entries(PIECES[s.t].cost)) if (worth(k) < v) return k === 'geld' ? 'Dir fehlt Geld.' : `Dir fehlt ${RES[k].n}. Sammeln oder ab zum Baumarkt.`;
   return '';
 }
 // Was würde der Abriss treffen? Erst das gewählte Feld, dann die Nachbarn
@@ -719,11 +741,11 @@ function victim() {
   const p = player.position, x = p.x + Math.sin(P.yaw) * 1.6, z = p.z + Math.cos(P.yaw) * 1.6;
   let best = -1, bd = 2.6;
   S.build.forEach((b, n) => {
-    const big = b.t === 'trailer', w = big ? (b.r % 2 ? 2 : 4) : 1, h = big ? (b.r % 2 ? 4 : 2) : 1;
-    let bx = PLOT.x + (b.i + w / 2) * PLOT.cell, bz = PLOT.z + (b.j + h / 2) * PLOT.cell;
+    if ((b.a || 0) !== building.a) return;
+    let [bx, bz] = pieceCentre(b);
     if (PIECES[b.t].slot === 'wall') { const o = [[0, -1], [-1, 0], [0, 1], [1, 0]][b.r]; bx += o[0] * PLOT.cell / 2; bz += o[1] * PLOT.cell / 2; }
-    let d = Math.hypot(bx - x, bz - z) - (big ? 3 : 0);
-    if (b.t === 'boden') d += 1; // Boden zuletzt
+    let d = Math.hypot(bx - x, bz - z) - (BIG[b.t] ? 3 : 0);
+    if (PIECES[b.t].slot === 'floor') d += 1; // Boden zuletzt
     if (d < bd) { bd = d; best = n; }
   });
   return best;
@@ -733,12 +755,12 @@ function place() {
   if (building.del) {
     const n = victim(); if (n < 0) return toast('Da ist nichts zum Abreißen.');
     const [gone] = S.build.splice(n, 1);
-    for (const [k, v] of Object.entries(PIECES[gone.t].cost)) S.res[k] += Math.ceil(v / 2);
+    for (const [k, v] of Object.entries(PIECES[gone.t].cost)) pay(k, Math.ceil(v / 2));
     toast(`${PIECES[gone.t].n} abgerissen.`);
   } else {
     const s = spot(), why = check(s);
     if (why) { sfx.bad(); return toast(why); }
-    for (const [k, v] of Object.entries(PIECES[s.t].cost)) S.res[k] -= v;
+    for (const [k, v] of Object.entries(PIECES[s.t].cost)) pay(k, -v);
     story.xp(3); S.build.push(s); P.action = 'Interact'; P.use = 0.6; holdProp('axt', 0.7);
   }
   if (building.del) { play('plank'); play('wood', { delay: 0.2 }); } else { many('hammer', 3, 0.22); play('plank', { delay: 0.65, vol: 0.6 }); }
@@ -747,11 +769,21 @@ function place() {
 function updateBuild() {
   plot.update(player.position.x, player.position.z);
   if (!building) return;
-  const far = Math.max(PLOT.x - player.position.x, player.position.x - PLOT.x - PLOT.n * PLOT.cell, PLOT.z - player.position.z, player.position.z - PLOT.z - PLOT.n * PLOT.cell);
+  const A = AREAS[building.a], q = player.position;
+  const far = Math.max(A.x - q.x, q.x - A.x - A.nx * PLOT.cell, A.z - q.z, q.z - A.z - A.nz * PLOT.cell);
   if (far > 15 || P.ko) return stopBuild();
   if (building.del) {
     const n = victim(); plot.preview(n < 0 ? null : S.build[n], false);
   } else { const s = spot(); plot.preview(s, !check(s)); }
+}
+// Grundstück nebenan kaufen (zweimal drücken)
+const LOT_PRICE = 800;
+let lotAsk = 0;
+function buyLot() {
+  if (S.money < LOT_PRICE) { sfx.bad(); return toast(`Das Grundstück kostet ${LOT_PRICE} €. Dir fehlen noch ${LOT_PRICE - S.money} €.`); }
+  if (performance.now() - lotAsk > 5000) { lotAsk = performance.now(); return toast(`Grundstück für ${LOT_PRICE} € kaufen? Nochmal drücken.`); }
+  S.money -= LOT_PRICE; S.lot = estate.lot = true; sfx.coin(); story.xp(60); world.refresh(0, -1); save();
+  toast('🏗️ Gehört dir! Hier kannst du jetzt dein Imperium bauen.');
 }
 function paintTrailer() {
   if (S.money < 5) return toast('Farbe kostet 5 €.');
@@ -967,7 +999,7 @@ function drawMap() {
     map.fillStyle = '#6d6a68'; if (hasRoad(c.cx, c.cz, 'top')) map.fillRect(c.X, c.Z, CHUNK, 9); if (hasRoad(c.cx, c.cz, 'left')) map.fillRect(c.X, c.Z, 9, CHUNK);
     for (const [x, z, w, d, col] of c.map) { map.fillStyle = col; map.fillRect(x, z, w, d); }
   }
-  for (const [x, z, w, d, col] of [[PLOT.x, PLOT.z, PLOT.n * PLOT.cell, PLOT.n * PLOT.cell, '#ffd21f55']]) { map.fillStyle = col; map.fillRect(x, z, w, d); }
+  for (const [x, z, w, d, col] of AREAS.map((A, g) => [A.x, A.z, A.nx * PLOT.cell, A.nz * PLOT.cell, g || S.lot ? '#ffd21f55' : '#ffffff22'])) { map.fillStyle = col; map.fillRect(x, z, w, d); }
   const dot = (x, z, c, r = 2.6) => { map.fillStyle = c; map.beginPath(); map.arc(x, z, r, 0, 6.29); map.fill(); };
   for (const n of npcs) dot(n.obj.position.x, n.obj.position.z, n.gang ? GANGS[n.gang].color : n.role === 'bulle' ? '#1f4fff' : n.role === 'dealer' ? '#c44dff' : n.state === 'fight' ? '#ff2a2a' : '#ffffff');
   dot(moped.position.x, moped.position.z, '#ff8a1f', 3);
@@ -1195,8 +1227,9 @@ function frame(now) {
 function boot(data) {
   load(data && data.S);
   player.userData.voice = 'm1'; player.userData.pitch = 0.92; if (S.outfit || S.gang) wear(S.outfit); applyOpt();
+  estate.lot = S.lot;
   player.position.set(S.x, 0, S.z);
-  moped.position.set(52, 0, -9);
+  moped.position.set(31, 0, 30);
   plot.rebuild(S.build, PAINTS[S.paint]);
   world.update(S.x, S.z, true);
   requestAnimationFrame(frame);

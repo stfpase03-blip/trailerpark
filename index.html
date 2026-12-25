@@ -46,6 +46,7 @@ body.playing .ui{display:block}
 #buildbar{display:none;position:fixed;left:0;right:0;bottom:0;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:#1c2230e6;border-radius:18px 18px 0 0}
 body.building #buildbar{display:block}
 body.building #bPunch,body.building #bJump,body.building #bInv,body.building #quest{display:none}
+#cats{display:flex;gap:5px;overflow-x:auto;touch-action:pan-x;padding-bottom:5px}#cats button{flex:0 0 auto;font-size:12px;font-weight:700;padding:5px 9px;background:#e9e6da;border:2px solid transparent}#cats button.on{background:#ffd21f;border-color:#fff}
 #palette{display:flex;gap:6px;overflow-x:auto;touch-action:pan-x;padding-bottom:6px}
 #palette button{flex:0 0 72px;display:flex;flex-direction:column;align-items:center;font-size:11px;padding:5px 2px;background:#e9e6da;border:3px solid transparent}
 #palette span{font-size:24px}#palette small{font-size:11px;font-weight:700}
@@ -68,7 +69,7 @@ body.building #bPunch,body.building #bJump,body.building #bInv,body.building #qu
 .set{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:6px 0}.set input{flex:1;max-width:220px}
 .set button.on{outline:3px solid #2a2a32}#panel h4{margin:10px 0 2px}
 /* Bauleiste: die linke Seite bleibt frei zum Laufen */
-#buildbar,#tools{pointer-events:none}#buildbar button,#palette{pointer-events:auto}
+#buildbar,#tools{pointer-events:none}#buildbar button,#palette,#cats{pointer-events:auto}
 @media (orientation:landscape){
   #buildbar{left:calc(210px + env(safe-area-inset-left));right:env(safe-area-inset-right);background:none;padding:0 8px calc(6px + env(safe-area-inset-bottom))}
   #palette{background:#1c2230e6;border-radius:12px;padding:5px}
@@ -145,6 +146,7 @@ h1{font-size:clamp(40px,12vw,78px);line-height:.95;color:#ffd21f;-webkit-text-st
 <button id="bBrake" class="ui pedal" aria-label="Bremse">BREMSE</button>
 <button id="bHorn" class="ui round" aria-label="Hupe">📣</button>
 <div id="buildbar">
+  <div id="cats"></div>
   <div id="palette"></div>
   <div id="tools"><button id="bRot">↻ Drehen</button><button id="bDel">⛏️ Abriss</button><button id="bPaint">🎨 5 €</button><button id="bDone">✖ Fertig</button></div>
   <button id="bPlace" class="big">✅ Hinstellen</button>

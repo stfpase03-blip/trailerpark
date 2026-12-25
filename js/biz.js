@@ -57,7 +57,7 @@ export function makeBiz(ctx) {
   }
   // Leute hängen in deiner Kluft am Grundstück rum
   function hangouts() {
-    const p = player.position, x = PLOT.x + PLOT.n * PLOT.cell / 2, z = PLOT.z + PLOT.n * PLOT.cell - 1.5;
+    const p = player.position, x = S().lot ? PLOT.x + PLOT.n * PLOT.cell / 2 : 24, z = S().lot ? PLOT.z + PLOT.n * PLOT.cell - 1.5 : 38;
     const near = Math.hypot(p.x - x, p.z - z) < 70;
     S().crew.forEach((m, i) => {
       const key = 'crew:' + m.id;
@@ -121,7 +121,7 @@ export function makeBiz(ctx) {
   }
   function breakup() { toast(`💔 ${S().love.name} ist weg.`); S().love = null; for (const n of [...npcs]) if (n.role === 'gf') removeNPC(n); }
   function girlfriend() {
-    const love = S().love, p = player.position, x = PLOT.x + PLOT.n * PLOT.cell / 2 + 6, z = PLOT.z + PLOT.n * PLOT.cell - 3;
+    const love = S().love, p = player.position, x = S().lot ? PLOT.x + PLOT.n * PLOT.cell / 2 + 6 : 27, z = S().lot ? PLOT.z + PLOT.n * PLOT.cell - 3 : 27;
     if (!love?.together || Math.hypot(p.x - x, p.z - z) > 70 || npcs.some(n => n.role === 'gf')) return;
     const n = spawnNPC(x, z, 'gf', { key: 'gf', x, z }, love.look, { female: true, voice: love.voice }); n.name = love.name; n.idle = 'Idle_Loop'; n.hp = 200;
   }

@@ -2,12 +2,13 @@
 import { CHUNK, ROAD, chunkKind, PLOT } from './world.js';
 import { dealerAt } from './drugs.js';
 import { seeded } from './util.js';
-import { GANGS, zoneOf, hasRoad } from './zones.js';
+import { GANGS, zoneOf, regionOf, hasRoad } from './zones.js';
 import { FRIENDS, home } from './saga.js';
 
 export const KINDS = {
   plot: { c: '#c8e86a', i: '🏠', n: 'Dein Grundstück' },
   home: { c: '#93c058', i: '🏪', n: 'Kiosk' },
+  camp: { c: '#b9b478', i: '🚐', n: 'Trailerpark' },
   market: { c: '#a7a9a0', i: '🏪', n: 'Kiosk' },
   police: { c: '#8fb0e8', i: '🚓', n: 'Polizei' },
   baumarkt: { c: '#f0a455', i: '🧱', n: 'Baumarkt' },
@@ -40,7 +41,7 @@ function corner(i, j) {
   const r = seeded(i * 7 + 501, j * 3 - 77);
   return [i * CHUNK + r.range(-24, 24), j * CHUNK + r.range(-24, 24)];
 }
-const LOOSE = new Set(['junk', 'wild', 'forest', 'farm', 'slum', 'suburb', 'tanke', 'bolz', 'playground']);
+const LOOSE = new Set(['camp', 'junk', 'wild', 'forest', 'farm', 'slum', 'suburb', 'tanke', 'bolz', 'playground']);
 
 export class BigMap {
   constructor(root, canvas, info) {
@@ -97,16 +98,14 @@ export class BigMap {
       }
     }
     for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) { const d = dealerAt(cx, cz); if (d && z > 0.65) icons.push(['🕶️', d.x, d.z, 20]); }
-    // Reviernamen
+    // Ein Name je Park
     const seen = new Set();
-    for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) {
-      const rx = Math.floor((cx + 2) / 4), rz = Math.floor((cz + 2) / 4), gang = GANGS[zoneOf(cx, cz)], key = rx + ',' + rz;
-      if (!gang || seen.has(key) || z < 0.3) continue; seen.add(key);
-      // ein Name je Gebiet: nur am Viertel links oben
-      const bx = rx * 4 - 2, bz = rz * 4 - 2;
-      if (GANGS[zoneOf(bx - 1, bz)] === gang || GANGS[zoneOf(bx, bz - 1)] === gang) continue;
-      const X = sx((bx + 4) * CHUNK), Y = sy((bz + 4) * CHUNK) - 20 * z;
-      g.font = '800 13px sans-serif'; g.textAlign = 'center'; g.lineWidth = 4; g.strokeStyle = '#000'; g.strokeText(`${gang.i} ${gang.n}`, X, Y); g.fillStyle = '#fff'; g.fillText(`${gang.i} ${gang.n}`, X, Y);
+    for (let cx = x0 - 2; cx <= x1 + 2; cx++) for (let cz = z0 - 2; cz <= z1 + 2; cz++) {
+      const R = regionOf(cx, cz), gang = GANGS[R.gang];
+      if ((!gang && R.type !== 'home') || seen.has(R.key) || z < 0.3) continue; seen.add(R.key);
+      const name = gang ? `${gang.i} ${gang.n}` : '🏡 Dein Park';
+      const X = sx((R.centre[0] + 0.5) * CHUNK), Y = sy((R.centre[1] + 0.15) * CHUNK);
+      g.font = '800 13px sans-serif'; g.textAlign = 'center'; g.lineWidth = 4; g.strokeStyle = '#000'; g.strokeText(name, X, Y); g.fillStyle = '#fff'; g.fillText(name, X, Y);
     }
     if (info.route) {
       g.lineJoin = g.lineCap = 'round';
