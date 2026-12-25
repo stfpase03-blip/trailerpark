@@ -1,5 +1,6 @@
 // Einbrechen: Bewohner zu Hause, Zeugen, Schläge oder Polizei
 import { pick, seeded } from './util.js';
+import { L } from './lines.js';
 
 export function makeCrime(ctx) {
   const { npcs, player, world, say, toast } = ctx;
@@ -28,8 +29,8 @@ export function makeCrime(ctx) {
   }
   function react(n) {
     n.consume = null;
-    if (Math.random() < 0.55) { n.state = 'fight'; n.target = ctx.P; say(n.obj, pick(['Finger weg von meinem Zeug!', 'DIEB! Jetzt knallt es!', 'Ich brech dir die Finger!'])); }
-    else { n.state = 'call'; n.t = 6; n.idle = 'Idle_TalkingPhone_Loop'; say(n.obj, 'Ich ruf die Bullen!'); toast('📱 Jemand ruft die Polizei. Hau ihn um oder hau ab!'); }
+    if (Math.random() < 0.55) { n.state = 'fight'; n.target = ctx.P; say(n.obj, pick(L.thief)); }
+    else { n.state = 'call'; n.t = 6; n.idle = 'Idle_TalkingPhone_Loop'; say(n.obj, L.call[0]); toast('📱 Jemand ruft die Polizei. Hau ihn um oder hau ab!'); }
   }
 
   return {
@@ -52,7 +53,7 @@ export function makeCrime(ctx) {
       const mine = roomOf(p);
       const owner = mine && npcs.find(n => n.role === 'owner' && !n.ko && n.state === 'idle' && roomOf(n.obj.position) === mine);
       if (!owner) { warned = 0; return; }
-      if (!warned) say(owner.obj, pick(['Ey! Raus aus meiner Bude!', 'Hast du geklingelt?! Raus!', 'Verschwinde, sofort!']));
+      if (!warned) say(owner.obj, pick(L.owner));
       warned += 0.4;
       if (warned > 4.5) { warned = 0; react(owner); }
     },

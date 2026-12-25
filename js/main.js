@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { World, CHUNK, chunkKind, PLOT, GLOW } from './world.js';
+import { World, CHUNK, chunkKind, PLOT, GLOW, stolen } from './world.js';
 import { Life } from './life.js';
 import { startConsume } from './consume.js';
 import { DRUGS, dealerAt, priceOf } from './drugs.js';
@@ -11,7 +11,11 @@ import { Plot, PIECES, PAINTS, RES, START_BUILD, keys as cellKeys, inside } from
 import { BigMap, KINDS } from './mapview.js';
 import { makeCharacter, animate, randomLook, disposeCharacter, NAMES } from './chars.js';
 import { Builder, MAT, rnd, pick, clamp } from './util.js';
-import { sfx, initAudio, toggleMute } from './audio.js';
+import { initAudio, play, loop, speak, listener, opt, saveOpt } from './audio.js';
+import { L } from './lines.js';
+import { GANGS } from './zones.js';
+import { rollCar, freeCar } from './vehicles.js';
+import { makeUnderworld, GOODS, GEAR, OUTFITS } from './underworld.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('c');
@@ -62,6 +66,20 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 
+// ---------- Geräusche ----------
+const many = (name, n, gap, o = {}) => { for (let i = 0; i < n; i++) play(name, { ...o, delay: (o.delay || 0) + i * gap }); };
+const sfx = {
+  whoosh: () => play('whoosh', { vol: 0.5 }),
+  hit: at => { play(Math.random() < 0.35 ? 'punch_big' : 'punch', { at }); play('body', { at, vol: 0.35, delay: 0.03 }); },
+  drink: () => { many('drink', 3, 0.45, { vol: 0.9 }); },
+  smoke: () => { play('breath', { vol: 0.5 }); play('hiss', { vol: 0.15, delay: 0.1 }); },
+  eat: () => many('eat', 3, 0.35),
+  sizzle: () => play('sizzle', { vol: 0.8 }),
+  coin: () => play('coin', { vol: 0.6 }),
+  trip: () => { play('breath', { rate: 0.75 }); play('thud', { vol: 0.4, rate: 0.6 }); },
+  bad: () => play('thud', { vol: 0.8, rate: 0.7 }),
+};
+
 // ---------- Spielstand ----------
 const ITEMS = {
   kippe: { n: 'Kippe', i: '🚬', p: 1, d: 'Entspannt. Kostet etwas Gesundheit.' },
@@ -77,7 +95,7 @@ const SHOP = ['bier', 'korn', 'kippe', 'roh', 'chips', 'cola'];
 const fresh = () => ({
   hp: 100, food: 80, drink: 80, fun: 50, high: 0, money: 20, x: 36, z: -14,
   res: { holz: 12, stein: 4, schrott: 4 }, xp: 0, job: null, build: START_BUILD.map(p => ({ ...p })), paint: 0,
-  inv: { kippe: 5, bier: 5, roh: 2 },
+  inv: { kippe: 5, bier: 5, roh: 2 }, goods: {}, gear: {}, gang: null, outfit: 0,
   stats: { bottles: 0, ko: 0, grill: 0, drugs: 0, dist: 0 }, quest: 0,
 });
 let S = fresh();
@@ -145,8 +163,10 @@ function ripple(dt) {
 
 // ---------- Sprechblasen und Meldungen ----------
 const bubbles = [];
-function say(obj, text, dur = 2.4) {
+function say(obj, text, dur = 2.6) {
   if (obj.position.distanceTo(player.position) > 18) return;
+  speak(obj.userData, text, obj.position);
+  if (opt.bubbles === false) return;
   const old = bubbles.find(b => b.obj === obj);
   if (old) { old.el.remove(); bubbles.splice(bubbles.indexOf(old), 1); }
   if (bubbles.length >= 1) bubbles.shift().el.remove();
@@ -163,18 +183,19 @@ function toast(text) {
 // ---------- Leute ----------
 const npcs = [];
 const IDLES = ['Idle_Loop', 'Idle_Loop', 'Idle_Talking_Loop', 'Idle_FoldArms_Loop', 'Idle_TalkingPhone_Loop', 'Dance_Loop'];
-const CHAT = ['Haste mal ne Kippe?', 'Mein Ex schuldet mir noch 20 Euro!', 'Wer hat mein Bier geklaut?!', 'Heute Abend Grillen bei mir.', 'Das ist KEIN Müll, das ist Deko.', 'Der Gartenzwerg hat mich angeguckt.', 'Ich such nur Pfand, ehrlich.', 'Bei mir regnet\'s durchs Dach.', 'Gestern war wild, frag nicht.', 'Jogginghose ist Abendgarderobe.', 'Mein Moped fährt fast.', 'Nach dem Bier ist vor dem Bier.'];
-const ANGRY = ['Was guckst du?!', 'Komm her, du Lappen!', 'Jetzt gibt\'s Ärger!', 'Meine Jogginghose!', 'Das war mein gutes Ohr!'];
-const SCARED = ['Hilfe! Der spinnt!', 'Nicht ins Gesicht!', 'Ich ruf meine Mutter!'];
-
-function spawnNPC(x, z, role = 'bewohner', spot = null) {
-  const look = role === 'bulle'
+const FEMALE = new Set(['Schantall', 'Mandy', 'Jacqueline', 'Cindy', 'Peggy', 'Sabrina', 'Biggi', 'Doreen', 'Uschi', 'Chantal']);
+function spawnNPC(x, z, role = 'bewohner', spot = null, extra = null) {
+  let look = role === 'bulle'
     ? { ...randomLook(), shirt: '#2c4a8f', pants: '#1c2540', style: 'cap', tank: false, stain: false, stripes: false, shorts: false, shades: true }
     : role === 'dealer' ? { ...randomLook(), shirt: '#333a42', pants: '#2b2b33', style: 'hat', shades: true, tank: false, shorts: false } : randomLook();
+  look = { ...look, ...extra };
+  const name = pick(NAMES), female = role === 'bewohner' && FEMALE.has(name) || role === 'gang' && FEMALE.has(name);
+  if (female) Object.assign(look, { beard: false, style: pick(['bun', 'curlers', 'bun', 'cap']) });
   const obj = makeCharacter(look);
   obj.position.set(x, 0, z); scene.add(obj);
+  obj.userData.voice = female ? pick(['f1', 'f2', 'f3']) : pick(['m1', 'm2', 'm3']); obj.userData.pitch = rnd(0.9, 1.12);
   const n = {
-    obj, role, spot, name: role === 'dealer' ? spot.name : role === 'bulle' ? 'Wachtmeister Krause' : pick(NAMES),
+    obj, role, spot, name: role === 'dealer' ? spot.name : role === 'bulle' ? 'Wachtmeister Krause' : name,
     hp: role === 'bulle' ? 110 : rnd(30, 65), brave: role !== 'bewohner' || Math.random() < 0.7,
     state: 'idle', idle: pick(IDLES), t: rnd(0, 4), yaw: rnd(0, 6.28), phase: 0, speed: 0, punch: 0, use: 0, ko: false, cool: 0, target: null,
   };
@@ -202,19 +223,21 @@ function populate(dt) {
   if (npcs.length < (touch ? 18 : 26)) {
     const a = rnd(0, 6.28), d = npcs.length < 9 ? rnd(7, 35) : rnd(35, 80);
     const pos = { x: px + Math.cos(a) * d, z: pz + Math.sin(a) * d };
-    if (!world.inWater(pos.x, pos.z)) { world.collide(pos, 0.5); spawnNPC(pos.x, pos.z); }
+    if (!world.inWater(pos.x, pos.z)) { world.collide(pos, 0.5); under.ambient(pos); }
   }
+  const beat = npcs.find(n => n.role === 'bulle' && n.patrol && !n.ko);
+  if (wanted >= 4 && beat && beat.state !== 'fight') { beat.state = 'fight'; beat.target = P; say(beat.obj, pick(L.cop)); }
   if (wanted >= 4 && !npcs.some(n => n.role === 'bulle' && !n.ko)) {
     const a = rnd(0, 6.28), c = spawnNPC(px + Math.cos(a) * 28, pz + Math.sin(a) * 28, 'bulle');
-    c.state = 'fight'; c.target = P; say(c.obj, 'Halt! Ruhestörung!');
+    c.state = 'fight'; c.target = P; say(c.obj, L.cop[0]); play('siren', { vol: 0.5 });
     toast('🚓 Die Nachbarn haben Wachtmeister Krause gerufen!');
   }
   // Ab und zu prügeln sich die Nachbarn untereinander
   if (Math.random() < 0.006) {
-    const calm = npcs.filter(n => n.role === 'bewohner' && n.state !== 'fight' && !n.ko);
+    const calm = npcs.filter(n => n.role === 'bewohner' && !n.snob && n.state !== 'fight' && !n.ko);
     const a = pick(calm);
     const b = a && calm.find(o => o !== a && o.obj.position.distanceTo(a.obj.position) < 14);
-    if (b) { a.state = b.state = 'fight'; a.target = b; b.target = a; say(a.obj, 'Du hast meinen Zwerg umgetreten!'); }
+    if (b) { a.state = b.state = 'fight'; a.target = b; b.target = a; say(a.obj, pick(L.angry)); }
   }
 }
 function knockOut(n, byPlayer) {
@@ -222,7 +245,8 @@ function knockOut(n, byPlayer) {
   if (byPlayer) {
     S.stats.ko++; story.xp(5);
     const k = Math.random();
-    if (k < 0.3) { const m = 1 + (Math.random() * 6 | 0); S.money += m; sfx.coin(); toast(`💥 ${n.name}: ${m} € erbeutet`); }
+    if (under.knocked(n)) { /* Beute schon verbucht */ }
+    else if (k < 0.3) { const m = 1 + (Math.random() * 6 | 0); S.money += m; sfx.coin(); toast(`💥 ${n.name}: ${m} € erbeutet`); }
     else if (k < 0.55) { const c = 1 + (Math.random() * 3 | 0); S.inv.kippe = (S.inv.kippe || 0) + c; toast(`💥 ${n.name}: nur ${c} Kippen`); }
     else if (k < 0.62) { S.inv.bier = (S.inv.bier || 0) + 1; toast(`💥 ${n.name}: ein Dosenbier`); }
     else toast(`💥 ${n.name}: Taschen leer`);
@@ -234,7 +258,7 @@ function updateNPC(n, dt) {
   const p = n.obj.position;
   n.cool -= dt; n.t -= dt; n.speed = 0;
   if (n.state === 'ko') {
-    if (n.t <= 0) { n.ko = false; n.state = 'idle'; n.hp = 35; n.t = 2; say(n.obj, 'Aua... was war los?'); }
+    if (n.t <= 0) { n.ko = false; n.state = 'idle'; n.hp = 35; n.t = 2; say(n.obj, L.wake[0]); }
   } else if (n.state === 'fight') {
     const isP = n.target === P, tp = isP ? player.position : n.target?.obj.position;
     const d = tp ? p.distanceTo(tp) : 99;
@@ -244,10 +268,11 @@ function updateNPC(n, dt) {
       n.yaw = Math.atan2(way.x - p.x, way.z - p.z);
       if (d > 1.3 || way !== tp) n.speed = n.role === 'bulle' ? 5.2 : 3.6;
       else if (n.cool <= 0) {
-        n.cool = rnd(0.8, 1.5); n.punch = 0.3; n.hand = !n.hand; sfx.hit();
+        n.cool = rnd(0.8, 1.5); n.punch = 0.3; n.hand = !n.hand; sfx.hit(p);
+        if (Math.random() < 0.3) say(n.obj, pick(L.angry));
         const dmg = rnd(4, 9);
-        if (isP) { if (fx.pille > 0) { n.state = 'idle'; n.target = null; say(n.obj, 'Ach, komm her, Umarmung!'); } else hurt(dmg, n); }
-        else { n.target.hit = 0.4; n.target.hp -= dmg * 1.5; if (n.target.hp <= 0) knockOut(n.target, false); }
+        if (isP) { if (fx.pille > 0) { n.state = 'idle'; n.target = null; say(n.obj, L.hug[0]); } else { hurt(dmg, n); if (n.mug && !P.ko) under.rob(n); } }
+        else { n.target.hit = 0.4; if (Math.random() < 0.3) say(n.target.obj, pick(L.ouch)); n.target.hp -= dmg * 1.5; if (n.target.hp <= 0) knockOut(n.target, false); }
       }
     }
   } else if (n.state === 'call') {
@@ -255,13 +280,13 @@ function updateNPC(n, dt) {
     if (n.t <= 0) { n.state = 'idle'; wanted = 6; toast('🚨 Die Polizei ist unterwegs!'); }
   } else if (n.role === 'owner' || n.party || n.quest) {
     if (p.distanceTo(player.position) < 6) n.yaw = Math.atan2(player.position.x - p.x, player.position.z - p.z);
-  } else if (n.role !== 'dealer') {
+  } else if (n.role !== 'dealer' && n.role !== 'boss' && n.role !== 'fence') {
     if (n.state === 'flee') { n.yaw = Math.atan2(p.x - player.position.x, p.z - player.position.z); n.speed = 4.4; if (n.t <= 0) n.state = 'idle'; }
     else if (n.state === 'walk') { n.speed = 1.6; if (n.t <= 0) { n.state = 'idle'; n.t = rnd(1, 5); } }
     else if (n.t <= 0) {
       n.state = 'walk'; n.t = rnd(2, 7); n.yaw += rnd(-2.5, 2.5); n.idle = pick(IDLES);
-      if (Math.random() < 0.18 && p.distanceTo(player.position) < 14) say(n.obj, pick(CHAT));
-      if (Math.random() < 0.3 && !n.consume && p.distanceTo(player.position) < 40) {
+      if (Math.random() < 0.18 && !n.gang && !n.snob && !n.homeless && p.distanceTo(player.position) < 14) say(n.obj, pick(L.chat));
+      if (Math.random() < 0.3 && !n.consume && !n.snob && !n.gang && !n.mugger && p.distanceTo(player.position) < 40) {
         n.state = 'idle'; n.t = 9; const kind = pick(['bier', 'bier', 'kippe', 'kippe', 'wurst']);
         n.consume = startConsume(kind, (m, f) => { if (m.distanceTo(player.position) < 30) for (let i = 0; i < 3; i++) puff(m.x + f.x * (0.2 + i * 0.12), m.y, m.z + f.z * (0.2 + i * 0.12), '#dddddd', 0.14, 0.5, 1.4); });
       }
@@ -272,6 +297,8 @@ function updateNPC(n, dt) {
     else { n.yaw = Math.atan2(n.spot.x - p.x, n.spot.z - p.z); n.speed = 2; }
   } else n.yaw = Math.atan2(player.position.x - p.x, player.position.z - p.z);
   if (n.speed) {
+    n.walked = (n.walked || 0) + n.speed * dt;
+    if (n.walked > 1.1) { n.walked = 0; const d = p.distanceTo(player.position); if (d < 9) { const f = surface(p); play(f === 'water' ? 'splash' : 'step_' + f, { at: p, vol: 0.25 }); } }
     const nx = p.x + Math.sin(n.yaw) * n.speed * dt, nz = p.z + Math.cos(n.yaw) * n.speed * dt;
     if (world.inWater(nx, nz)) n.yaw += Math.PI;
     else { p.x = nx; p.z = nz; }
@@ -288,18 +315,53 @@ function updateNPC(n, dt) {
 // ---------- Springen ----------
 function jump() {
   if (!running || menuOpen || P.ko || P.air) return;
-  if (P.ride) return toast('Erst absteigen.');
+  if (P.ride || P.car) return toast('Erst aussteigen.');
   standUp();
   P.air = true; P.vy = fx.koks > 0 ? 8.6 : 6.2; P.airTime = 0; sfx.whoosh();
 }
 
 const crime = makeCrime({ npcs, player, world, say, toast, spawnNPC, P });
 const story = makeStory({ npcs, player, scene, world, say, toast, sfx, spawnNPC, removeNPC, state: () => S, add: (k, v) => add(k, v), openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu() });
+const under = makeUnderworld({ npcs, player, scene, world, say, toast, spawnNPC, removeNPC, animate, P, story, state: () => S, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), addWanted: v => { wanted += v; }, nearCar: () => !!(P.car || nearParked()), sellCar: () => { const t = nearParked(); if (P.car) { exitCar(); return sellNearest(); } if (t) { world.takeCar(t); freeCar(t.car.mesh); return true; } return false; } });
+const nearParked = () => world.loose.things.find(t => Math.hypot(t.x - player.position.x, t.z - player.position.z) < 14);
+function sellNearest() { const t = nearParked(); if (!t) return false; world.takeCar(t); freeCar(t.car.mesh); return true; }
+
+// ---------- Autos ----------
+let stealing = 0;
+function stealCar(t) {
+  const parked = t.chunk === world.loose;
+  if (!parked) {
+    if (!stealing) {
+      stealing = 1; P.action = 'Interact'; P.use = 1.4; P.yaw = Math.atan2(t.x - player.position.x, t.z - player.position.z);
+      const quiet = S.gear.brech; if (quiet) play('metal_light'); else many('unlock', 3, 0.4);
+      return later(quiet ? 0.6 : 1.3, () => { stealing = 0; if (P.ko || !t.chunk.things.includes(t)) return; enterCar(t); story.xp(8);
+        if (Math.random() < (quiet ? 0.1 : 0.45)) alarm(); });
+    }
+    return;
+  }
+  enterCar(t);
+}
+function alarm() {
+  many('horn', 4, 0.6, { vol: 0.8 }); wanted += 2.5; toast('🚨 Die Alarmanlage geht los!');
+  if (Math.random() < 0.65) { const p = player.position, n = spawnNPC(p.x + 6, p.z + 6, 'owner'); n.state = 'fight'; n.target = P; n.brave = true; say(n.obj, L.alarm[0]); }
+}
+function enterCar(t) {
+  standUp(); P.ride = false;
+  const mesh = world.takeCar(t); scene.add(mesh); P.car = mesh; P.vel = 0; P.yaw = mesh.rotation.y;
+  player.position.set(mesh.position.x, 0, mesh.position.z); play('carstart'); camDist = Math.max(camDist, 11);
+}
+function exitCar() {
+  const mesh = P.car; if (!mesh) return;
+  P.car = null; P.vel = 0; player.visible = true; rollCar(mesh, 0, 0, 1);
+  mesh.position.set(player.position.x, 0, player.position.z);
+  player.position.x += Math.cos(P.yaw) * 2.2; player.position.z -= Math.sin(P.yaw) * 2.2;
+  world.parkCar(mesh, P.yaw); world.collide(player.position, 0.45); play('thud', { vol: 0.6 }); camDist = touch ? 8.5 : 8;
+}
 
 // ---------- Kampf und Schaden ----------
 function punch() {
   if (!running || menuOpen || P.ko || P.cool > 0) return;
-  if (P.ride) return toast('Erst absteigen.');
+  if (P.ride || P.car) return toast('Erst aussteigen.');
   standUp();
   P.cool = fx.brause > 0 ? 0.2 : 0.38; P.punch = 0.3; P.hand = !P.hand; sfx.whoosh();
   const p = player.position;
@@ -313,19 +375,21 @@ function punch() {
   if (!best) return;
   P.yaw = Math.atan2(best.obj.position.x - p.x, best.obj.position.z - p.z);
   P.hook = Math.random() < 0.4; best.hit = 0.4;
-  best.hp -= rnd(10, 17) * (S.high > 35 ? 1.35 : 1) * (fx.ana > 0 ? 2.2 : 1);
-  sfx.hit(); wanted += 0.6; shake = 0.25;
+  under.hitBy(best); best.hp -= rnd(10, 17) * (S.gear.ring ? 1.35 : 1) * (S.high > 35 ? 1.35 : 1) * (fx.ana > 0 ? 2.2 : 1);
+  sfx.hit(best.obj.position); wanted += best.gang || best.mugger ? 0.15 : 0.6; shake = 0.25;
+  if (Math.random() < 0.5) say(best.obj, pick(L.ouch));
   const q = best.obj.position;
   puff(q.x, 1.9, q.z, '#ffe04a', 0.45, 0.5, 0.35);
   q.x += Math.sin(P.yaw) * 0.45; q.z += Math.cos(P.yaw) * 0.45; world.collide(q, 0.4);
   if (best.hp <= 0) knockOut(best, true);
-  else if (best.brave) { if (best.state !== 'fight') say(best.obj, pick(ANGRY)); best.state = 'fight'; best.target = P; }
-  else { best.state = 'flee'; best.t = 5; say(best.obj, pick(SCARED)); }
+  else if (best.brave) { if (best.state !== 'fight') say(best.obj, pick(L.angry)); best.state = 'fight'; best.target = P; }
+  else { best.state = 'flee'; best.t = 5; say(best.obj, pick(L.scared)); }
 }
 function hurt(dmg, from) {
   if (P.ko) return;
   S.hp -= dmg * (fx.schmerz > 0 ? 0.35 : 1); shake = 0.35; standUp(); P.hit = 0.4;
   if (from && P.ride) { P.ride = false; }
+  if (from && P.car) exitCar();
   flash('#ff2a2a');
   if (S.hp <= 0) {
     if (from?.role === 'bulle') { wanted = 0; const f = Math.min(S.money, 15); S.money -= f; blackout(`Krause hat dich verknackt. ${f} € Strafe.`, true); }
@@ -336,7 +400,7 @@ let flashT = 0;
 function flash(c) { $('flash').style.background = c; flashT = 0.35; }
 function blackout(msg, home) {
   if (P.ko) return;
-  P.ko = true; P.ride = false; standUp(); closeMenu();
+  exitCar(); P.ko = true; P.ride = false; standUp(); closeMenu();
   $('black').textContent = msg; $('black').classList.add('on');
   setTimeout(() => {
     if (home) player.position.set(36, 0, -14);
@@ -372,14 +436,14 @@ function consume(id) {
   P.consume = startConsume(id,
     (m, f) => { for (let i = 0; i < 6; i++) puff(m.x + f.x * (0.2 + i * 0.1), m.y + i * 0.02, m.z + f.z * (0.2 + i * 0.1), id === 'tuete' ? '#cfe8c4' : '#e4e4e4', 0.12 + i * 0.03, 0.5, 1.6); sfx.smoke(); },
     () => { sfx.eat(); const m = player.userData.mouth.getWorldPosition(new THREE.Vector3()); for (let i = 0; i < 3; i++) puff(m.x, m.y - 0.15, m.z, '#c99a5a', 0.06, -1.2, 0.5); });
-  if (id === 'bier') { add('drink', 30); add('fun', 9); add('high', 11); later(0.9, sfx.drink); later(2.9, () => { sfx.burp(); toast('*RÜLPS*'); }); S.inv.leer = (S.inv.leer || 0) + 1; }
-  if (id === 'korn') { add('drink', 40); add('fun', 14); add('high', 30); later(0.9, sfx.drink); later(2.4, sfx.burp); }
+  if (id === 'bier') { play('hiss', { vol: 0.5 }); add('drink', 30); add('fun', 9); add('high', 11); later(0.9, sfx.drink); later(2.9, () => speak(player.userData, L.ahh[0])); S.inv.leer = (S.inv.leer || 0) + 1; }
+  if (id === 'korn') { add('drink', 40); add('fun', 14); add('high', 30); later(0.9, sfx.drink); later(2.4, () => speak(player.userData, L.ahh[1])); }
   if (id === 'cola') { add('high', -20); add('hp', 4); later(0.9, sfx.drink); }
   if (id === 'wurst') { add('food', 40); add('hp', 18); add('fun', 6); }
   if (id === 'chips') { add('food', 18); add('drink', -6); }
   if (id === 'kippe') { add('fun', 10); add('hp', -2); }
   if (DRUGS[id]) {
-    fx[id] = DRUGS[id].sec; S.stats.drugs++; story.xp(4); sfx.trip(); toast(`${DRUGS[id].i} ${DRUGS[id].n}: ${DRUGS[id].d}`);
+    under.consumed(); fx[id] = DRUGS[id].sec; S.stats.drugs++; story.xp(4); sfx.trip(); toast(`${DRUGS[id].i} ${DRUGS[id].n}: ${DRUGS[id].d}`);
     if (id === 'tuete') { add('high', 18); add('fun', 22); }
     if (id === 'koks') { add('high', 16); add('fun', 30); add('food', 20); }
     if (id === 'brause') { add('high', 18); add('hp', -10); add('fun', 18); }
@@ -398,7 +462,7 @@ const used = new Map(); // id -> Zeitpunkt, ab dem es wieder geht
 let clock = 0, sitting = null;
 function standUp() { if (sitting) { sitting = null; P.sit = false; } }
 const LABEL = {
-  stash: ['💰', 'Klauen'], loot: ['📦', 'Durchsuchen'],
+  stash: ['💰', 'Klauen'], car: ['🚗', 'Klauen'], exit: ['🚗', 'Aussteigen'], mode: ['👕', 'Klamotten'], sell: ['💵', 'Verkaufen'], boss: ['🤝', 'Boss'], fence: ['♻️', 'Hehler'], loot: ['📦', 'Durchsuchen'],
   pet: ['🐶', 'Streicheln'], fridge: ['🧊', 'Kühlschrank'], tv: ['📺', 'Glotzen'],
   bottle: ['🍾', 'Flasche'], grill: ['🔥', 'Grillen'], kiosk: ['🏪', 'Kiosk'], sofa: ['🛋️', 'Sitzen'], trash: ['🗑️', 'Wühlen'],
   toilet: ['🚽', 'Dixi'], bed: ['🛏️', 'Pennen'], fire: ['♨️', 'Wärmen'], dealer: ['🕶️', 'Dealer'],
@@ -408,6 +472,7 @@ const LABEL = {
 function target() {
   const p = player.position;
   if (sitting) return { type: 'stand' };
+  if (P.car) return { type: 'exit' };
   if (P.ride) return { type: 'off' };
   let best = null, bd = 9;
   for (const c of world.near(p.x, p.z)) for (const t of c.things) {
@@ -421,6 +486,8 @@ function target() {
   for (const n of npcs) {
     const d = n.obj.position.distanceTo(p);
     if ((n.offer || n.client) && d < 2.4 && !n.ko && n.state !== 'fight' && (!best || best.type === 'npc' || n.offer)) return { type: 'npc', n };
+    if ((n.role === 'boss' || n.role === 'fence') && d < 2.8 && !n.ko && n.state !== 'fight') return { type: n.role, n };
+    if ((!best || best.type === 'npc') && under.canSell(n) && d < 2 && !n.ko && n.state !== 'fight') return { type: 'sell', n };
     if (n.role === 'dealer' && d < 2.6 && !n.ko && n.state !== 'fight') return { type: 'dealer', n };
     if (!best && d < 2 && !n.ko && n.state !== 'fight') best = { type: 'npc', n };
   }
@@ -430,18 +497,27 @@ function act() {
   if (!running || menuOpen || P.ko) return;
   const t = target(); if (!t) return;
   switch (t.type) {
-    case 'pet': { const a = t.a; a.happy = 3; P.yaw = Math.atan2(a.obj.position.x - player.position.x, a.obj.position.z - player.position.z); P.action = 'PickUp_Table'; P.use = 1.2; add('fun', 6); if (a.kind === 'dog') sfx.bark(); for (let i = 0; i < 4; i++) puff(a.obj.position.x, 1 + i * 0.2, a.obj.position.z, '#ff6a9a', 0.14, 0.9, 1); toast(a.kind === 'dog' ? 'Guter Hund! Er liebt dich. Als Einziger.' : 'Die Katze duldet dich. Kurz.'); break; }
+    case 'car': stealCar(t); break;
+    case 'exit': exitCar(); break;
+    case 'mode': openMode(); break;
+    case 'sell': under.sell(t.n); break;
+    case 'boss': play('lever', { vol: 0.4 }); if (S.gang?.id !== t.n.spot.gang) say(t.n.obj, L.boss[0]); else say(t.n.obj, L.boss[S.gang.debt ? 3 : 1]); under.bossMenu(t.n.spot.gang); break;
+    case 'fence': say(t.n.obj, pick(L.fence)); under.fenceMenu(); break;
+    case 'pet': { const a = t.a; a.happy = 3; P.yaw = Math.atan2(a.obj.position.x - player.position.x, a.obj.position.z - player.position.z); P.action = 'PickUp_Table'; P.use = 1.2; add('fun', 6); play(a.kind === 'dog' ? 'dog' : 'cat', { at: a.obj.position }); for (let i = 0; i < 4; i++) puff(a.obj.position.x, 1 + i * 0.2, a.obj.position.z, '#ff6a9a', 0.14, 0.9, 1); toast(a.kind === 'dog' ? 'Guter Hund! Er liebt dich. Als Einziger.' : 'Die Katze duldet dich. Kurz.'); break; }
     case 'stash': case 'loot': {
       used.set(t.id, clock + 240); P.action = 'PickUp_Table'; P.use = 1; story.xp(6);
+      play('wood', { vol: 0.5 }); play('paper', { delay: 0.25 });
       const k = Math.random();
       if (t.type === 'stash' && k < 0.55) { const m = 3 + (Math.random() * 14 | 0); S.money += m; sfx.coin(); toast(`💰 ${m} € aus der Schublade`); }
       else if (k < 0.7) { const r = pick(['holz', 'stein', 'schrott']), m = 3 + (Math.random() * 5 | 0); S.res[r] += m; sfx.coin(); toast(`${RES[r].i} ${m} ${RES[r].n} eingesackt`); }
       else if (k < 0.82) { const d = pick(Object.keys(DRUGS)); S.inv[d] = (S.inv[d] || 0) + 1; sfx.coin(); toast(`${DRUGS[d].i} ${DRUGS[d].n} gefunden`); }
       else toast('Nur alte Socken.');
+      if (Math.random() < 0.55) { const g = pick(t.type === 'stash' ? ['schmuck', 'handy', 'handy'] : ['radio', 'tv', 'kupfer', 'kupfer']); S.goods[g] = (S.goods[g] || 0) + 1; later(0.7, () => toast(`${GOODS[g].i} ${GOODS[g].n} für den Hehler`)); }
       crime.steal(); break;
     }
     case 'fridge': {
       used.set(t.id, clock + 120); P.action = 'Interact'; P.use = 1;
+      play('lever', { vol: 0.6 }); play('thud', { vol: 0.35, delay: 0.1 }); many('clink', 2, 0.18, { delay: 0.3, vol: 0.4 }); play('thud', { vol: 0.5, delay: 1.1 });
       const got = pick(['bier', 'bier', 'cola', 'roh', 'chips']); S.inv[got] = (S.inv[got] || 0) + 1; sfx.coin();
       if (t.own) toast(`Aus deinem Kühlschrank: ${ITEMS[got].i} ${ITEMS[got].n}`);
       else {
@@ -449,15 +525,16 @@ function act() {
       }
       break;
     }
-    case 'tv': used.set(t.id, clock + 30); add('fun', 14); sfx.coin(); toast(pick(['Verkaufssender: Messerblock nur heute 19,99.', 'Talkshow: „Mein Nachbar grillt mein Sofa!“', 'Autorennen. Du fieberst mit.', 'Testbild. Irgendwie beruhigend.'])); break;
+    case 'tv': used.set(t.id, clock + 30); add('fun', 14); play('lever', { vol: 0.5 }); toast(pick(['Verkaufssender: Messerblock nur heute 19,99.', 'Talkshow: „Mein Nachbar grillt mein Sofa!“', 'Autorennen. Du fieberst mit.', 'Testbild. Irgendwie beruhigend.'])); break;
     case 'tree': gather(t, 'holz', 'TreeChopping_Loop'); break;
     case 'rock': gather(t, 'stein', 'TreeChopping_Loop'); break;
     case 'scrap': gather(t, 'schrott', 'Interact'); break;
     case 'store': openStore(); break;
     case 'police': openPolice(); break;
-    case 'bottle': story.xp(1); P.action = 'PickUp_Table'; P.use = 0.9; used.set(t.id, clock + 180); t.mesh.visible = false; S.inv.leer = (S.inv.leer || 0) + 1; S.stats.bottles++; sfx.coin(); toast(`Pfandflasche! (${S.inv.leer} im Beutel)`); break;
+    case 'bottle': play('glass'); story.xp(1); P.action = 'PickUp_Table'; P.use = 0.9; used.set(t.id, clock + 180); t.mesh.visible = false; S.inv.leer = (S.inv.leer || 0) + 1; S.stats.bottles++; toast(`Pfandflasche! (${S.inv.leer} im Beutel)`); break;
     case 'trash': {
       used.set(t.id, clock + 90); P.action = 'PickUp_Table'; P.use = 1.1;
+      play('plastic'); play('paper', { delay: 0.3 }); play('tin', { delay: 0.6, vol: 0.4 });
       const k = Math.random();
       if (k < 0.3) { const n = 1 + (Math.random() * 3 | 0); S.inv.leer = (S.inv.leer || 0) + n; S.stats.bottles += n; toast(`${n} Pfandflaschen im Müll. Jackpot.`); }
       else if (k < 0.45) { S.inv.kippe = (S.inv.kippe || 0) + 2; toast('Zwei halbe Kippen. Noch gut!'); }
@@ -467,22 +544,22 @@ function act() {
       else toast('Nur Windeln und Werbung.');
       break;
     }
-    case 'sofa': sitting = t; P.sit = true; player.position.set(t.x, 0, t.z); P.yaw = t.yaw ?? (t.face > 0 ? 0 : Math.PI) + (t.rot || 0); toast('Füße hoch. Du erholst dich.'); break;
+    case 'sofa': play('thud', { vol: 0.5 }); sitting = t; P.sit = true; player.position.set(t.x, 0, t.z); P.yaw = t.yaw ?? (t.face > 0 ? 0 : Math.PI) + (t.rot || 0); toast('Füße hoch. Du erholst dich.'); break;
     case 'stand': standUp(); break;
     case 'grill': if (S.inv.roh > 0) { P.action = 'Interact'; P.use = 1.5; openGrill(); } else toast('Keine rohe Wurst. Kauf welche am Kiosk.'); break;
-    case 'kiosk': openShop(); break;
-    case 'dealer': say(t.n.obj, pick(['Alles bio. Also irgendwie.', 'Du hast mich nie gesehen.', 'Beste Ware vom Platz!'])); openDealer(t.n.spot); break;
-    case 'toilet': used.set(t.id, clock + 40); add('fun', 5); add('high', -8); sfx.burp(); toast(pick(['Du willst nicht wissen, wie es da drin aussah.', 'Erleichtert. Kein Klopapier.'])); break;
+    case 'kiosk': play('clink', { vol: 0.5 }); openShop(); break;
+    case 'dealer': say(t.n.obj, pick(L.dealer)); openDealer(t.n.spot); break;
+    case 'toilet': used.set(t.id, clock + 40); add('fun', 5); add('high', -8); play('toilet'); toast(pick(['Du willst nicht wissen, wie es da drin aussah.', 'Erleichtert. Kein Klopapier.'])); break;
     case 'fire': add('fun', 8); used.set(t.id, clock + 20); toast('Schön warm. Riecht nach verbranntem Reifen.'); break;
     case 'bed': S.hp = 100; add('high', -100); add('food', -12); add('drink', -10); for (const k in fx) fx[k] = 0; day = 0.3; wanted = 0; moped.position.set(52, 0, -9); flash('#000000'); flashT = 1.2; toast('Ausgeschlafen. Spielstand gespeichert.'); save(); break;
-    case 'moped': P.ride = true; toast('Knatter knatter!'); break;
+    case 'moped': P.ride = true; play('carstart', { rate: 1.6, vol: 0.5 }); break;
     case 'off': P.ride = false; P.sit = false; moped.position.set(player.position.x, 0, player.position.z); player.position.x += Math.cos(P.yaw) * 1.1; player.position.z -= Math.sin(P.yaw) * 1.1; world.collide(player.position, 0.45); break;
     case 'npc': {
       if (story.deliver(t.n) || story.talk(t.n)) break;
       t.n.yaw = Math.atan2(player.position.x - t.n.obj.position.x, player.position.z - t.n.obj.position.z); t.n.state = 'idle'; t.n.t = 4;
-      if (Math.random() < 0.25 && S.inv.kippe > 0) { S.inv.kippe--; S.money += 2; say(t.n.obj, 'Kippe? Danke! Hier, 2 Euro.'); }
-      else if (Math.random() < 0.2) { S.inv.bier = (S.inv.bier || 0) + 1; say(t.n.obj, 'Hier, ein Bier. Frag nicht.'); }
-      else say(t.n.obj, pick(CHAT));
+      if (Math.random() < 0.25 && S.inv.kippe > 0) { S.inv.kippe--; S.money += 2; say(t.n.obj, L.kippe[0]); }
+      else if (Math.random() < 0.2) { S.inv.bier = (S.inv.bier || 0) + 1; say(t.n.obj, L.gift[0]); }
+      else say(t.n.obj, pick(t.n.snob ? L.snob : t.n.homeless ? L.homeless : t.n.gang ? L.gangchat : L.chat));
       add('fun', 3);
     }
   }
@@ -493,7 +570,9 @@ const hits = new Map();
 function gather(t, res, action) {
   if (P.use > 0) return;
   P.yaw = Math.atan2(t.x - player.position.x, t.z - player.position.z);
-  P.action = action; P.use = 1; holdProp('axt', 1.1); sfx.hit(); shake = 0.15;
+  P.action = action; P.use = 1; holdProp('axt', 1.1); shake = 0.15;
+  const snd = res === 'holz' ? 'chop' : res === 'stein' ? 'mining' : 'wrench';
+  many(snd, 2, 0.45, { delay: 0.15 }); if (res === 'schrott') play('metal', { delay: 0.6, vol: 0.5 });
   const got = 2 + (Math.random() * 3 | 0);
   S.res[res] += got; add('food', -0.4); story.xp(1);
   puff(t.x, 1.4, t.z, res === 'holz' ? '#c79a5e' : '#b8b4aa', 0.5, 0.8, 0.7);
@@ -566,7 +645,8 @@ function place() {
     for (const [k, v] of Object.entries(PIECES[s.t].cost)) S.res[k] -= v;
     story.xp(3); S.build.push(s); P.action = 'Interact'; P.use = 0.6; holdProp('axt', 0.7);
   }
-  sfx.hit(); plot.ghostKey = '-'; plot.rebuild(S.build, PAINTS[S.paint]); save();
+  if (building.del) { play('plank'); play('wood', { delay: 0.2 }); } else { many('hammer', 3, 0.22); play('plank', { delay: 0.65, vol: 0.6 }); }
+  plot.ghostKey = '-'; plot.rebuild(S.build, PAINTS[S.paint]); save();
 }
 function updateBuild() {
   plot.update(player.position.x, player.position.z);
@@ -591,6 +671,21 @@ function openPolice() {
   openMenu('🚓 Wache', wanted >= 1
     ? `<p>„Die Nachbarn haben sich beschwert.“ Bußgeld: <b>${fine} €</b></p><p><button data-fine="${fine}" ${S.money < fine ? 'disabled' : ''}>Bezahlen</button></p>`
     : '<p>„Gegen dich liegt nichts vor. Heute. Raus jetzt.“</p>');
+}
+
+// ---------- Klamottenladen ----------
+function wear(i) {
+  S.outfit = i;
+  const fresh2 = makeCharacter({ skin: '#e0a57a', hair: '#5a3618', build: 'belly', beard: true, ...OUTFITS[i].look });
+  disposeCharacter(player); player.clear();
+  player.add(...fresh2.children); player.userData = fresh2.userData; player.userData.voice = 'm1'; player.userData.pitch = 0.92;
+  player.userData.hand.add(prop); P.consume = null;
+}
+function openMode() {
+  openMenu('👕 Mode Müller', `<p>Dein Geld: <b>${S.money} €</b></p>` + OUTFITS.map((o, i) => {
+    const have = S.owned?.[i] || i === 0;
+    return `<div class="row"><span class="ico" style="color:${o.look.shirt}">⬤</span><span class="grow"><b>${o.n}</b><small>${S.outfit === i ? 'trägst du gerade' : have ? 'gehört dir' : 'neu'}</small></span><button data-wear="${i}" ${S.outfit === i || !have && S.money < o.p ? 'disabled' : ''}>${have ? 'Anziehen' : o.p + ' €'}</button></div>`;
+  }).join(''));
 }
 
 // ---------- Große Karte ----------
@@ -640,13 +735,16 @@ function flip() {
 }
 $('menu').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
+  play('metal_light', { vol: 0.12, rate: 1.8 });
+  if (b.dataset.gang) return under.gangButton(b.dataset.gang);
+  if (b.dataset.fence) return under.fenceButton(b.dataset.fence);
+  if (b.dataset.wear) { const i = +b.dataset.wear; S.owned = S.owned || {}; if (!S.owned[i] && i) { S.money -= OUTFITS[i].p; S.owned[i] = 1; sfx.coin(); } play('zipper'); wear(i); return openMode(); }
+  if (b.dataset.opt) { const [k, v] = b.dataset.opt.split(':'); opt[k] = +v; saveOpt(); applyOpt(); return openHelp(); }
   if (b.id === 'close') return closeMenu();
   if (b.id === 'flip') return flip();
   if (b.dataset.job) return story.accept();
   if (b.dataset.res) { const r = RES[b.dataset.res]; if (S.money >= r.p * 5) { S.money -= r.p * 5; S.res[b.dataset.res] += 10; sfx.coin(); openStore(); } return; }
   if (b.dataset.fine) { S.money -= +b.dataset.fine; wanted = 0; for (const n of [...npcs]) if (n.role === 'bulle') removeNPC(n); toast('Bezahlt. Du bist wieder sauber.'); return closeMenu(); }
-  if (b.id === 'mute') { b.textContent = toggleMute() ? 'Ton an' : 'Ton aus'; return; }
-  if (b.id === 'reset') { if (b.dataset.sure) { S = fresh(); used.clear(); player.position.set(S.x, 0, S.z); moped.position.set(52, 0, -9); plot.rebuild(S.build, PAINTS[S.paint]); save(); closeMenu(); } else { b.dataset.sure = 1; b.textContent = 'Wirklich? Nochmal tippen'; } return; }
   if (b.dataset.use) { closeMenu(); consume(b.dataset.use); return; }
   if (b.dataset.pfand) { S.money += S.inv.leer; toast(`+${S.inv.leer} € Pfand`); S.inv.leer = 0; sfx.coin(); openShop(); return; }
   const buy = b.dataset.buy, deal = b.dataset.deal, id = buy || deal;
@@ -654,12 +752,25 @@ $('menu').addEventListener('click', e => {
   const price = deal ? priceOf(dealing, id) : ITEMS[id].p;
   if (S.money >= price) { S.money -= price; S.inv[id] = (S.inv[id] || 0) + 1; sfx.coin(); if (deal) openDealer(dealing); else openShop(); }
 });
-function openHelp() {
-  openMenu('⚙️ Hilfe', `<p><b>Handy:</b> links wischen zum Laufen (ganz außen = rennen), rechts wischen zum Umschauen.</p>
-  <p><b>PC:</b> WASD laufen, Shift rennen, Maus ziehen zum Umschauen, E benutzen, F schlagen, Leertaste springen, I Tasche, M Karte, B Bauen (R drehen).</p><p><b>Grundstück:</b> Sammle Holz, Stein und Schrott oder kauf sie im Baumarkt und tippe auf 🔨. Deine Karte öffnest du mit einem Tipp auf die kleine Karte.</p>
-  <p>Dealer (🕶️ auf der Karte) stehen an vielen Ecken. Halte deinen 🍺-Pegel oben. Nachbarn mit ❗ haben Aufträge. Ruf bringt Level und neue Bauteile. In fremden Wohnwagen kannst du klauen – lass dich nicht erwischen. Pfandflaschen bringen Geld. Im Bett wird gespeichert (sonst alle paar Sekunden).</p>
-  <p><button id="mute">Ton aus</button> <button id="reset">Neu anfangen</button></p>`);
+function applyOpt() {
+  const g = opt.gfx ?? 2;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, [1, 1.3, touch ? 1.6 : 2][g]));
+  sun.castShadow = g > 0;
+  scene.fog.near = [50, 65, 80][g]; scene.fog.far = [130, 165, 195][g];
+  opt.bubbles = opt.bubbles === 0 || opt.bubbles === false ? false : true;
+  resize();
 }
+function openHelp() {
+  const slider = (k, label, min = 0, max = 100, val = opt[k]) => `<label class="set"><span>${label}</span><input type="range" min="${min}" max="${max}" value="${val}" data-slide="${k}"></label>`;
+  const choice = (k, label, names, val) => `<div class="set"><span>${label}</span><span>${names.map(([v, n]) => `<button data-opt="${k}:${v}" class="${val === v ? 'on' : ''}">${n}</button>`).join('')}</span></div>`;
+  openMenu('⚙️ Einstellungen', `<h4>Ton</h4>${slider('master', 'Gesamt')}${slider('sfx', 'Geräusche')}${slider('voice', 'Stimmen')}${slider('amb', 'Umgebung & Motoren')}
+  <h4>Bild</h4>${choice('gfx', 'Grafik', [[0, 'Sparsam'], [1, 'Mittel'], [2, 'Schön']], opt.gfx ?? 2)}${choice('bubbles', 'Sprechblasen', [[1, 'An'], [0, 'Aus']], opt.bubbles === false ? 0 : 1)}
+  <h4>Steuerung</h4>${slider('sens', 'Kamera-Tempo', 40, 200, opt.sens ?? 100)}${choice('follow', 'Kamera dreht mit', [[1, 'An'], [0, 'Aus']], opt.follow ?? 1)}
+  <h4>So geht's</h4><p><b>Handy:</b> links wischen zum Laufen (ganz außen = rennen), rechts wischen zum Umschauen.</p>
+  <p><b>PC:</b> WASD, Shift rennen, E benutzen, F schlagen, Leertaste springen, I Tasche, M Karte, B Bauen (R drehen).</p>
+  <p>Autos knacken, Beute und Karren bei Schrott-Ede verkaufen. Gangs haben Reviere: beim Boss beitreten, Ware verkaufen, abzahlen. Nachbarn mit ❗ haben Aufträge. Halte deinen 🍺-Pegel oben.</p>`);
+}
+$('menu').addEventListener('input', e => { const k = e.target.dataset.slide; if (k) { opt[k] = +e.target.value; saveOpt(); } });
 
 // ---------- Eingabe ----------
 let keys = {}, camYaw = Math.PI, camPitch = 0.42, camDist = touch ? 8.5 : 8;
@@ -695,7 +806,7 @@ canvas.addEventListener('pointermove', e => {
     const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
     stick.x = x; stick.y = y; $('knob').style.transform = `translate(${x * 40}px, ${y * 40}px)`;
   } else if (e.pointerId === look.id) {
-    camYaw -= (e.clientX - look.x) * 0.0065; camPitch = clamp(camPitch + (e.clientY - look.y) * 0.0045, 0.1, 1.25);
+    const k = (opt.sens ?? 100) / 100; camYaw -= (e.clientX - look.x) * 0.0065 * k; camPitch = clamp(camPitch + (e.clientY - look.y) * 0.0045 * k, 0.1, 1.25);
     look.x = e.clientX; look.y = e.clientY;
   }
 });
@@ -732,7 +843,7 @@ function drawMap() {
   }
   for (const [x, z, w, d, col] of [[PLOT.x, PLOT.z, PLOT.n * PLOT.cell, PLOT.n * PLOT.cell, '#ffd21f55']]) { map.fillStyle = col; map.fillRect(x, z, w, d); }
   const dot = (x, z, c, r = 2.6) => { map.fillStyle = c; map.beginPath(); map.arc(x, z, r, 0, 6.29); map.fill(); };
-  for (const n of npcs) dot(n.obj.position.x, n.obj.position.z, n.role === 'bulle' ? '#1f4fff' : n.role === 'dealer' ? '#c44dff' : n.state === 'fight' ? '#ff2a2a' : '#ffffff');
+  for (const n of npcs) dot(n.obj.position.x, n.obj.position.z, n.gang ? GANGS[n.gang].color : n.role === 'bulle' ? '#1f4fff' : n.role === 'dealer' ? '#c44dff' : n.state === 'fight' ? '#ff2a2a' : '#ffffff');
   dot(moped.position.x, moped.position.z, '#ff8a1f', 3);
   const mk = story.marker();
   if (mk) { const dx = mk.x - p.x, dz = mk.z - p.z, d = Math.hypot(dx, dz), k = Math.min(1, 54 / (d * s || 1)); dot(p.x + dx * k, p.z + dz * k, '#ffd21f', 6); }
@@ -763,21 +874,31 @@ function update(dt) {
     let yaw = camYaw + Math.atan2(-ix, -iy);
     if (S.high > 30) yaw += Math.sin(clock * 2.3) * (S.high - 30) / 90; // Torkeln
     let d = Math.atan2(Math.sin(yaw - P.yaw), Math.cos(yaw - P.yaw));
-    P.yaw += d * Math.min(1, dt * (P.ride ? 3.5 : 14));
-    let sp = P.ride ? 15 : run ? 7.5 : 4;
+    P.yaw += d * Math.min(1, dt * (P.car ? 2.4 : P.ride ? 3.5 : 14));
+    let sp = P.car ? 21 : P.ride ? 15 : run ? 7.5 : 4;
     if (fx.brause > 0) sp *= 1.7; else if (fx.koks > 0) sp *= 1.35; else if (fx.tuete > 0) sp *= 0.8; else if (fx.schmerz > 0) sp *= 0.85;
     if (S.food <= 0 || S.drink <= 0) sp *= 0.6;
     if (world.inWater(p.x, p.z)) sp *= 0.45;
     sp *= Math.min(1, len);
+    if (P.ride || P.car) sp = P.vel = (P.vel || 0) + (sp - (P.vel || 0)) * Math.min(1, dt * (P.car ? 1.3 : 2));
     p.x += Math.sin(P.yaw) * sp * dt; p.z += Math.cos(P.yaw) * sp * dt;
-    P.speed = P.ride ? 0 : sp; P.roll = P.ride ? sp : 0; S.stats.dist += sp * dt;
-    world.collide(p, P.ride ? 0.7 : 0.45);
-    if (P.ride) {
-      mopedSnd -= dt; if (mopedSnd <= 0) { sfx.moped(sp); mopedSnd = 0.08; if (Math.random() < 0.5) puff(p.x - Math.sin(P.yaw), 0.4, p.z - Math.cos(P.yaw), '#777777', 0.3, 0.6, 0.8); }
-      for (const n of npcs) if (!n.ko && n.obj.position.distanceTo(p) < 1.2 && sp > 7) { sfx.hit(); wanted += 1.5; knockOut(n, true); }
+    P.speed = P.ride || P.car ? 0 : sp; P.roll = P.ride || P.car ? sp : 0; S.stats.dist += sp * dt;
+    const wx = p.x, wz = p.z;
+    world.collide(p, P.car ? 1.3 : P.ride ? 0.7 : 0.45);
+    if ((P.car || P.ride) && sp > 8 && Math.hypot(p.x - wx, p.z - wz) > sp * dt * 0.5) { play('crash', { vol: Math.min(1, sp / 16) }); shake = 0.4; P.vel = 2; }
+    if (P.ride || P.car) {
+      if (Math.random() < dt * 7) puff(p.x - Math.sin(P.yaw) * (P.car ? 2.3 : 1), 0.4, p.z - Math.cos(P.yaw) * (P.car ? 2.3 : 1), '#888888', 0.3, 0.6, 0.8);
+      for (const n of npcs) if (!n.ko && n.role !== 'biker' && n.obj.position.distanceTo(p) < (P.car ? 2 : 1.2) && sp > 7) { sfx.hit(n.obj.position); wanted += 1.5; knockOut(n, true); }
+    } else {
+      stride += sp * dt;
+      if (stride > (sp > 5 ? 1.5 : 0.95) && !P.air) { stride = 0; const f = surface(p); if (f === 'water') play('splash', { vol: 0.5 }); else play('step_' + f, { vol: sp > 5 ? 0.6 : 0.4 }); }
     }
     // beim Spazieren dreht die Kamera sanft mit
-    if (look.id === null && iy < 0.3) camYaw += Math.atan2(Math.sin(P.yaw - camYaw), Math.cos(P.yaw - camYaw)) * dt * (P.ride ? 2.2 : 0.5);
+    if (look.id === null && iy < 0.3) if (opt.follow !== 0) camYaw += Math.atan2(Math.sin(P.yaw - camYaw), Math.cos(P.yaw - camYaw)) * dt * (P.ride || P.car ? 2.2 : 0.5);
+  } else if (P.ride || P.car) {
+    // ausrollen
+    P.vel = (P.vel || 0) * Math.max(0, 1 - dt * 2.5); P.roll = P.vel;
+    if (P.vel > 0.3) { p.x += Math.sin(P.yaw) * P.vel * dt; p.z += Math.cos(P.yaw) * P.vel * dt; world.collide(p, P.car ? 1.3 : 0.7); }
   }
   world.update(p.x, p.z);
   P.sit = !!sitting;
@@ -785,6 +906,11 @@ function update(dt) {
     const turn = Math.atan2(Math.sin(P.yaw - (P.lastYaw ?? P.yaw)), Math.cos(P.yaw - (P.lastYaw ?? P.yaw))) / Math.max(dt, 0.001);
     moped.position.set(p.x, 0, p.z); moped.rotation.y = P.yaw; rollMoped(moped, P.roll, clamp(turn / 2.5, -1, 1), dt);
   } else rollMoped(moped, 0, 0, dt);
+  if (P.car) {
+    const turn = Math.atan2(Math.sin(P.yaw - (P.lastYaw ?? P.yaw)), Math.cos(P.yaw - (P.lastYaw ?? P.yaw))) / Math.max(dt, 0.001);
+    P.car.position.set(p.x, 0, p.z); P.car.rotation.y = P.yaw; rollCar(P.car, P.roll, clamp(turn / 2, -1, 1), dt);
+  }
+  player.visible = !P.car;
   P.lastYaw = P.yaw;
   player.position.y = P.ride ? 0 : sitting ? 0.16 : world.inWater(p.x, p.z) ? -0.45 : 0;
   // Sprung: Höhe und Schwerkraft
@@ -806,7 +932,7 @@ function update(dt) {
   if (P.consume && (P.consume.kind === 'kippe' || P.consume.kind === 'tuete') && player.userData.prop && Math.random() < dt * 5) {
     const q = player.userData.prop.getWorldPosition(new THREE.Vector3()); puff(q.x, q.y + 0.05, q.z, '#dddddd', 0.07, 0.5, 1.2);
   }
-  life.update(dt, p, a => { if (Math.random() < 0.7) { sfx.bark(); puff(a.obj.position.x, 1.2, a.obj.position.z, '#ffffff', 0.2, 0.6, 0.4); } });
+  life.update(dt, p, a => { if (Math.random() < 0.7) { play('dog', { at: a.obj.position, range: 40 }); puff(a.obj.position.x, 1.2, a.obj.position.z, '#ffffff', 0.2, 0.6, 0.4); } });
   for (const k in fx) if (fx[k] > 0) { fx[k] -= dt; if (fx[k] <= 0) wearOff(k); }
 
   S.food = clamp(S.food - dt * 0.1 * (fx.koks > 0 ? 0 : fx.tuete > 0 ? 2.2 : 1), 0, 100);
@@ -823,6 +949,8 @@ function update(dt) {
   wanted = Math.max(0, wanted - dt * 0.08);
 
   updateBuild();
+  const biker = under.update(dt);
+  soundscape(dt, biker);
   crime.update(dt); story.update(dt, clock); ripple(dt);
   populate(dt);
   for (const n of npcs) {
@@ -848,6 +976,38 @@ function update(dt) {
   const q = QUESTS[S.quest];
   if (q && S.stats[q.k] >= q.n) { S.money += q.r; S.quest++; sfx.coin(); toast(`✅ Auftrag geschafft: +${q.r} €`); }
 }
+
+// ---------- Klangkulisse ----------
+let stride = 0, chirp = 3;
+const engines = { moped: loop('sounds/moped.mp3', { a: 0.1, b: 2.1 }), car: loop('sounds/car.mp3', { a: 0.1, b: 2.5 }), bike: loop('sounds/moped.mp3', { a: 0.1, b: 2.1 }) };
+const beds = { wind: loop('sounds/sfx/wind0.mp3'), night: loop('sounds/sfx/crickets0.mp3'), rain: loop('sounds/sfx/rain0.mp3'), fire: loop('sounds/sfx/fire0.mp3') };
+function surface(p) {
+  if (world.inWater(p.x, p.z)) return 'water';
+  if (world.roomAt(p.x, p.z)) return 'wood';
+  const cx = Math.floor(p.x / CHUNK), cz = Math.floor(p.z / CHUNK);
+  if (p.x - cx * CHUNK < 9 || p.z - cz * CHUNK < 9) return 'hard';
+  const k = world.chunks.get(cx + ',' + cz)?.kind;
+  return ['junk', 'slum', 'farm', 'playground', 'schrott', 'party'].includes(k) ? 'sand' : ['market', 'police', 'baumarkt', 'tanke', 'mode', 'hq'].includes(k) ? 'hard' : 'grass';
+}
+function soundscape(dt, biker) {
+  const p = player.position, night = day > 0.82 || day < 0.2;
+  listener(p.x, p.z, camYaw);
+  engines.moped.set(P.ride ? 0.45 + (P.roll || 0) / 40 : 0, 0.8 + (P.roll || 0) / 17);
+  engines.car.set(P.car ? 0.55 + (P.roll || 0) / 45 : 0, 0.85 + (P.roll || 0) / 19);
+  engines.bike.set(biker < 30 ? (1 - biker / 30) * 0.5 : 0, 1.15);
+  beds.wind.set(0.1); beds.night.set(night ? 0.3 : 0); beds.rain.set(story.storm() ? 0.6 : 0);
+  let fire = 0;
+  for (const c of world.near(p.x, p.z)) for (const t of c.things) if (t.type === 'fire') fire = Math.max(fire, 1 - Math.hypot(t.x - p.x, t.z - p.z) / 14);
+  beds.fire.set(fire * 0.7);
+  if ((chirp -= dt) <= 0) {
+    chirp = rnd(2.5, 9);
+    if (story.storm()) play('thunder', { vol: 0.7, bus: 'amb' });
+    else if (!night) play(Math.random() < 0.15 ? 'crow' : 'bird', { vol: rnd(0.1, 0.3), bus: 'amb' });
+    for (const a of life.list) if (Math.hypot(a.obj.position.x - p.x, a.obj.position.z - p.z) < 14 && Math.random() < 0.25) { play(a.kind === 'bird' ? 'flap' : a.kind, { at: a.obj.position, vol: 0.7 }); break; }
+  }
+}
+function hushed() { for (const l of [...Object.values(engines), ...Object.values(beds)]) l.set(0); }
+addEventListener('visibilitychange', () => { if (document.hidden) hushed(); });
 
 function environment(dt) {
   const p = player.position;
@@ -905,10 +1065,10 @@ function hud(dt) {
   $('bubbles').hidden = menuOpen;
   hudT -= dt; if (hudT > 0) return; hudT = 0.1;
   for (const k of ['hp', 'food', 'drink', 'fun', 'high']) $('m_' + k).style.width = S[k] + '%';
-  $('money').textContent = S.money + ' €';
+  $('money').textContent = S.money + ' €' + (S.gang ? ` · ${GANGS[S.gang.id].i}` : '');
   $('fx').textContent = Object.keys(fx).filter(k => fx[k] > 0).map(k => `${DRUGS[k].i}${Math.ceil(fx[k])}s`).join(' ');
   $('res').textContent = Object.entries(RES).map(([k, r]) => r.i + S.res[k]).join(' ');
-  $('bBuild').hidden = !(running && !building && !menuOpen && !P.ride && onPlot());
+  $('bBuild').hidden = !(running && !building && !menuOpen && !P.ride && !P.car && onPlot());
   const q = QUESTS[S.quest];
   const L = levelOf(S.xp);
   $('lvl').textContent = `⭐ ${L.lvl} ${RANKS[Math.min(L.lvl - 1, RANKS.length - 1)]}`; $('xp').style.width = L.rest / L.next * 100 + '%';
@@ -928,6 +1088,7 @@ function frame(now) {
 
 function boot(data) {
   load(data && data.S);
+  player.userData.voice = 'm1'; player.userData.pitch = 0.92; if (S.outfit) wear(S.outfit); applyOpt();
   player.position.set(S.x, 0, S.z);
   moped.position.set(52, 0, -9);
   plot.rebuild(S.build, PAINTS[S.paint]);
@@ -942,5 +1103,5 @@ function persist() { if (running && !P.ko) { S.x = player.position.x; S.z = play
 setInterval(persist, 5000);
 addEventListener('pagehide', persist);
 window.claude?.hot?.snapshot(() => ({ running, S: { ...S, x: player.position.x, z: player.position.z } }));
-if (location.hostname === 'localhost') window.__game = { story, crime, moped, openDealer, dealerAt, getWanted: () => wanted, setDay: v => { day = v; }, life, setCam: (y, pi, d) => { if (y === null) { camPitch = 0.42; camDist = 8.5; } else { camYaw = y; camPitch = pi; camDist = d; } }, jump, plot, bigMap, openMap, startBuild, place, stopBuild, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, P, fx, player, npcs, world, act, punch, consume, openInv, openShop, openGrill, closeMenu, chunkKind };
+if (location.hostname === 'localhost') window.__game = { under, stolen, story, crime, moped, openDealer, dealerAt, getWanted: () => wanted, setDay: v => { day = v; }, life, setCam: (y, pi, d) => { if (y === null) { camPitch = 0.42; camDist = 8.5; } else { camYaw = y; camPitch = pi; camDist = d; } }, jump, plot, bigMap, openMap, startBuild, place, stopBuild, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, P, fx, player, npcs, world, act, punch, consume, openInv, openShop, openGrill, closeMenu, chunkKind };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});

@@ -1,42 +1,84 @@
-let ac, noiseBuf;
-export let muted = false;
-export const toggleMute = () => (muted = !muted);
+// Echte Aufnahmen (siehe sounds/LIZENZ.txt), räumlich abgespielt; Stimmen pro Person
+import { key } from './lines.js';
+
+const N = { step_grass: 4, step_hard: 4, step_wood: 4, step_sand: 4, punch: 4, punch_big: 3, whoosh: 3, slap: 1, body: 3, wood: 3, plank: 3, metal: 3, metal_light: 3, mining: 3, glass: 3, thud: 3, tin: 3, hammer: 4, chop: 4, wrench: 2, saw: 2, plastic: 3, paper: 3, coin: 1, drink: 4, pour: 2, eat: 4, breath: 3, hiss: 2, sizzle: 2, fire: 2, toilet: 2, splash: 4, swim: 1, dog: 5, cat: 3, bird: 4, crow: 1, flap: 2, crickets: 2, wind: 2, rain: 1, thunder: 1, siren: 1, horn: 1, carstart: 1, crash: 2, lever: 2, unlock: 3, zipper: 1, chain: 2, phone: 2, clink: 2 };
+export const opt = { master: 80, sfx: 100, voice: 100, amb: 70, ...JSON.parse(localStorage.getItem('dbp-opt') || '{}') };
+export const saveOpt = () => { localStorage.setItem('dbp-opt', JSON.stringify(opt)); apply(); };
+
+let ac, out, bus = {};
+const cache = new Map(), ear = { x: 0, z: 0, yaw: 0 };
+function apply() {
+  if (!ac) return;
+  out.gain.value = opt.master / 100;
+  for (const k of ['sfx', 'voice', 'amb']) bus[k].gain.value = opt[k] / 100;
+}
 export function initAudio() {
   try {
-    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
-    ac.resume();
-    if (!noiseBuf) {
-      noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
-      const d = noiseBuf.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    if (navigator.audioSession) navigator.audioSession.type = 'playback'; // auch bei stumm geschaltetem iPhone
+    if (!ac) {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      const comp = ac.createDynamicsCompressor(); comp.connect(ac.destination);
+      out = ac.createGain(); out.connect(comp);
+      for (const k of ['sfx', 'voice', 'amb']) { bus[k] = ac.createGain(); bus[k].connect(out); }
+      apply();
+      for (const n of ['step_grass', 'step_hard', 'punch', 'whoosh']) for (let i = 0; i < N[n]; i++) load(`sounds/sfx/${n}${i}.mp3`);
     }
+    ac.resume();
   } catch { ac = null; }
 }
-function tone(f1, f2, dur, type = 'square', vol = 0.15, at = 0) {
-  if (!ac || muted) return;
-  const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
-  o.type = type; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur);
+export const listener = (x, z, yaw) => { ear.x = x; ear.z = z; ear.yaw = yaw; };
+function load(url) {
+  if (!cache.has(url)) cache.set(url, fetch(url).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => new Promise((ok, no) => ac.decodeAudioData(b, ok, no))).catch(() => null));
+  return cache.get(url);
 }
-function noise(dur, freq, vol = 0.2, at = 0) {
-  if (!ac || muted) return;
-  const t = ac.currentTime + at, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
-  s.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.value = freq;
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  s.connect(f).connect(g).connect(ac.destination); s.start(t); s.stop(t + dur);
+// Lautstärke und Richtung aus der Position
+function place(at, range) {
+  if (!at) return [1, 0];
+  const dx = at.x - ear.x, dz = at.z - ear.z, d = Math.hypot(dx, dz);
+  const g = d > range ? 0 : Math.min(1, 3.5 / (d + 1)) * (1 - d / range) * 1.4;
+  return [Math.min(1, g), d < 0.5 ? 0 : Math.sin(Math.atan2(-dx, dz) + ear.yaw) * 0.7];
 }
-export const sfx = {
-  whoosh: () => noise(0.12, 900, 0.15),
-  hit: () => { noise(0.14, 260, 0.8); tone(160, 50, 0.15, 'sine', 0.4); },
-  drink: () => { for (let i = 0; i < 4; i++) tone(260, 480, 0.09, 'sine', 0.2, i * 0.16); },
-  burp: () => tone(130, 60, 0.5, 'sawtooth', 0.18, 0.75),
-  smoke: () => { noise(0.05, 4000, 0.3); noise(0.9, 700, 0.08, 0.2); },
-  eat: () => { for (let i = 0; i < 4; i++) noise(0.08, 1500, 0.35, i * 0.18); },
-  sizzle: () => noise(1.2, 5000, 0.12),
-  bark: () => { tone(420, 210, 0.09, 'sawtooth', 0.14); tone(380, 180, 0.11, 'sawtooth', 0.14, 0.16); },
-  coin: () => { tone(880, 880, 0.08); tone(1320, 1320, 0.15, 'square', 0.12, 0.08); },
-  trip: () => { for (let i = 0; i < 6; i++) tone(300 + i * 90, 600 + i * 90, 0.3, 'triangle', 0.12, i * 0.1); },
-  bad: () => tone(200, 90, 0.4, 'sawtooth', 0.15),
-  moped: s => tone(60 + s * 9, 55 + s * 9, 0.09, 'sawtooth', 0.05),
-};
+function source(buf, vol, pan, rate, dest) {
+  const s = ac.createBufferSource(), g = ac.createGain();
+  s.buffer = buf; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g);
+  if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; g.connect(p).connect(dest); } else g.connect(dest);
+  return { s, g };
+}
+export function play(name, { at, vol = 1, rate, delay = 0, range = 30, bus: b = 'sfx' } = {}) {
+  if (!ac) return;
+  const [g, pan] = place(at, range); if (g <= 0.02) return;
+  const i = Math.random() * N[name] | 0, t = ac.currentTime + delay;
+  load(`sounds/sfx/${name}${i}.mp3`).then(buf => { if (buf) source(buf, vol * g, pan, rate || 0.93 + Math.random() * 0.14, bus[b]).s.start(Math.max(t, ac.currentTime)); });
+}
+// Dauerschleife; set() regelt Lautstärke und Tonhöhe weich
+export function loop(url, { a = 0, b = 0, bus: k = 'amb' } = {}) {
+  let node = null, asked = false, vol = 0, rate = 1;
+  return {
+    set(v, r = 1) {
+      vol = v; rate = r;
+      if (!ac) return;
+      if (!node && !asked && v > 0.01) {
+        asked = true;
+        load(url).then(buf => {
+          if (!buf) return;
+          node = source(buf, 0, 0, rate, bus[k]);
+          node.s.loop = true; node.s.loopStart = a; node.s.loopEnd = b || buf.duration - 0.05; node.s.start(0, a);
+        });
+      }
+      if (node) { node.g.gain.setTargetAtTime(vol, ac.currentTime, 0.12); node.s.playbackRate.setTargetAtTime(rate, ac.currentTime, 0.1); }
+    },
+  };
+}
+// Stimme: jede Figur hat einen Sprecher und eine eigene Tonlage
+const talking = new Map();
+export function speak(who, text, at) {
+  if (!ac || !opt.voice) return;
+  const [g, pan] = place(at, 24); if (g <= 0.03) return;
+  if (talking.has(who) || talking.size >= 3) return;
+  talking.set(who, true);
+  load(`sounds/voice/${who.voice}/${key(text)}.mp3`).then(buf => {
+    if (!buf) return talking.delete(who);
+    const { s } = source(buf, Math.min(1, g * 1.5), pan, who.pitch, bus.voice);
+    s.onended = () => talking.delete(who); s.start();
+  });
+}

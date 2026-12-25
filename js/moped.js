@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Builder, MAT } from './util.js';
 import { ik, turnBone } from './consume.js';
 
-export function makeMoped() {
+export function makeMoped(color = '#d8442f') {
   const g = new THREE.Group(), lean = new THREE.Group(); g.add(lean);
   const tyre = new THREE.TorusGeometry(0.29, 0.075, 8, 20), tyreMat = new THREE.MeshLambertMaterial({ color: '#1d1f23' });
   const wheels = [0.72, -0.68].map(z => {
@@ -14,7 +14,7 @@ export function makeMoped() {
     b.add('box', 0.02, 0.2, 0, 0.03, 0.08, 0.05, '#ffd23a');
     w.add(b.mesh(MAT, false, false)); return w;
   });
-  const b = new Builder(), red = '#d8442f', chrome = '#c6cbd0', dark = '#26282d';
+  const b = new Builder(), red = color, chrome = '#c6cbd0', dark = '#26282d';
   for (const s of [-0.1, 0.1]) {
     b.add('cyl', s, 0.75, 0.56, 0.055, 0.86, 0.055, chrome, -0.4)            // Gabel
       .add('cyl', s, 0.43, -0.4, 0.06, 0.62, 0.06, dark, 1.42);              // Schwinge

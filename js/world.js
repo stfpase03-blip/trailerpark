@@ -4,6 +4,10 @@ import { buildTrailer } from './interior.js';
 import { DECO, YARD } from './deco.js';
 import { PLACES, scatter } from './outskirts.js';
 import { blob } from './water.js';
+import { zoneOf, local, GANGS } from './zones.js';
+import { PLACES as QUARTERS } from './districts.js';
+import { makeCar, freeCar } from './vehicles.js';
+export const stolen = new Set();
 
 export const CHUNK = 64;
 export const ROAD = 9;
@@ -17,6 +21,11 @@ export function chunkKind(cx, cz) {
   if (cx === 0 && cz === -1) return 'plot';
   if ((cx === -1 && cz === 0) || (mod(cx, 6) === 2 && mod(cz, 6) === 4)) return 'baumarkt';
   if ((cx === 1 && cz === 0) || (mod(cx, 7) === 4 && mod(cz, 7) === 3)) return 'police';
+  const zone = zoneOf(cx, cz), [lx, lz] = local(cx, cz);
+  if (zone === 'suburb') return lx === 1 && lz === 1 ? 'mode' : 'suburb';
+  if (zone === 'slum') return (lx + lz) % 3 === 2 ? 'junk' : 'slum';
+  if (GANGS[zone] && lx === 1 && lz === 1) return 'hq';
+  if (lx === 3 && lz === 2 && zone === 'trailer') return 'schrott';
   let r = seeded(cx * 3 + 11, cz * 3 - 7)();
   for (const [kind, share] of [['park', .42], ['junk', .07], ['forest', .1], ['lake', .08], ['party', .07], ['market', .06], ['farm', .1], ['playground', .04], ['bolz', .03], ['tanke', .03]]) if ((r -= share) < 0) return kind;
   return 'park';
@@ -68,13 +77,14 @@ export class Chunk {
     const r = this.r = seeded(cx, cz);
     const X = this.X = cx * CHUNK, Z = this.Z = cz * CHUNK;
 
-    const ground = { park: '#8fbf55', junk: '#b09468', forest: '#5f9a45', lake: '#8fc25a', party: '#a9a35e', market: '#a7a9a0', home: '#93c058', plot: '#9cc75c', police: '#a7a9a0', baumarkt: '#b4aea2', farm: '#9a8a52', tanke: '#a3a79a', playground: '#8fbf55', bolz: '#86b552' }[this.kind];
+    const ground = { park: '#8fbf55', junk: '#b09468', forest: '#5f9a45', lake: '#8fc25a', party: '#a9a35e', market: '#a7a9a0', home: '#93c058', plot: '#9cc75c', police: '#a7a9a0', baumarkt: '#b4aea2', farm: '#9a8a52', tanke: '#a3a79a', playground: '#8fbf55', bolz: '#86b552', suburb: '#79c458', mode: '#8fbf55', slum: '#8a7a5c', hq: '#8a857a', schrott: '#8d7350' }[this.kind];
+    this.cars = [];
     this.rect(ROAD, ROAD, CHUNK - ROAD, CHUNK - ROAD, 0, ground);
     this.rect(0, 0, CHUNK, ROAD, 0, '#6d6a68');
     this.rect(0, ROAD, ROAD, CHUNK - ROAD, 0, '#6d6a68');
     for (let i = 14; i < CHUNK; i += 8) { this.rect(i, 4.3, 3.5, 0.3, 0.02, '#e8d96a'); this.rect(4.3, i, 0.3, 3.5, 0.02, '#e8d96a'); }
     // Dreck, Pfützen, Müll
-    const clean = this.kind === 'plot';
+    const clean = ['plot', 'suburb', 'mode'].includes(this.kind);
     for (let i = 0; i < (clean ? 0 : 26); i++) {
       const s = r.range(1, 4.5);
       this.rect(r.range(1, CHUNK - 6), r.range(1, CHUNK - 6), s, s * r.range(0.4, 1.2), 0.012 + i * 0.0004, r.pick(['#8d7048', '#7a6240', '#9c8456', '#6f8f40']));
@@ -82,6 +92,7 @@ export class Chunk {
     for (let i = 0; i < (clean ? 0 : 90); i++) this.litter(X + r.range(1, CHUNK - 1), Z + r.range(1, CHUNK - 1));
 
     if (this.kind === 'home') this.home();
+    else if (QUARTERS[this.kind]) QUARTERS[this.kind](this);
     else if (PLACES[this.kind]) PLACES[this.kind](this);
     else if (this.kind === 'plot') this.plot();
     else if (this.kind === 'police') this.police();
@@ -105,10 +116,10 @@ export class Chunk {
     this.cyl(X + ROAD + 0.6, Z + ROAD + 0.6, 0.22, 5, '#565b60', true);
     this.glow.add('ball', X + ROAD + 0.6, 5.1, Z + ROAD + 0.6, 0.6, 0.4, 0.6, '#fff0a0');
     this.streets();
-    if (!['plot', 'lake', 'police', 'baumarkt', 'tanke', 'bolz'].includes(this.kind)) scatter(this);
+    if (!['plot', 'lake', 'police', 'baumarkt', 'tanke', 'bolz', 'suburb', 'mode', 'hq', 'schrott'].includes(this.kind)) scatter(this);
     if (this.kind !== 'lake') for (let i = 0; i < (clean ? 45 : 90); i++) {
       const x = X + r.range(ROAD + 0.5, CHUNK - 0.5), z = Z + r.range(ROAD + 0.5, CHUNK - 0.5);
-      if (!this.rooms.some(m => x > m.box[0] - 0.3 && x < m.box[2] + 0.3 && z > m.box[1] - 0.3 && z < m.box[3] + 0.3) && !['baumarkt', 'police', 'tanke', 'playground', 'bolz', 'farm'].includes(this.kind)) {
+      if (!this.rooms.some(m => x > m.box[0] - 0.3 && x < m.box[2] + 0.3 && z > m.box[1] - 0.3 && z < m.box[3] + 0.3) && !['baumarkt', 'police', 'tanke', 'playground', 'bolz', 'farm', 'mode', 'hq', 'schrott', 'slum'].includes(this.kind)) {
         if (r() < 0.2) DECO.flower(this, x, z); else DECO.tuft(this, x, z);
       }
     }
@@ -120,6 +131,7 @@ export class Chunk {
       bb.add('cyl', 0, 0.22, 0, 0.22, 0.42, 0.22, '#2f8f4a').add('cyl', 0, 0.54, 0, 0.09, 0.24, 0.09, '#2f8f4a').add('cyl', 0, 0.67, 0, 0.12, 0.05, 0.12, '#e8d44d');
       t.mesh = bb.mesh(MAT, false, false); t.mesh.position.set(t.x, 0, t.z); this.group.add(t.mesh);
     }
+    for (const car of this.cars) { car.mesh = makeCar(car.color); car.mesh.position.set(car.x, 0, car.z); car.mesh.rotation.y = car.yaw; this.group.add(car.mesh); }
     this.b = this.d = this.glow = this.flat = null; this.tops = this.tops.length ? this.tops : [];
   }
   rect(x, z, w, d, y, color) { this.flat.add('box', this.X + x + w / 2, y - 0.05, this.Z + z + d / 2, w, 0.1, d, color); }
@@ -147,15 +159,12 @@ export class Chunk {
   tire(x, z, y = 0.14) { this.b.add('torus', x, y, z, 1.1, 1.1, 1.1, '#222428', Math.PI / 2); }
   trailer(x, z, color, face, len = 10, own = false) { buildTrailer(this, x, z, color, face, len, own); }
   car(x, z, color) {
-    const b = this.b;
-    this.solid(x, z, 4.2, 0.75, 2, color, 0.4);
-    this.boxes.push([x - 2.1, z - 1, x + 2.1, z + 1]);
-    b.add('box', x - 0.3, 1.5, z, 2.2, 0.7, 1.85, color);
-    b.add('box', x - 0.3, 1.52, z, 2.0, 0.55, 1.9, '#9fc6d6');
-    for (const sx of [-1.4, 1.4]) for (const sz of [-1, 1]) if (this.r() > 0.25) b.add('torus', x + sx, 0.42, z + sz, 1.1, 1.1, 1.5, '#202226');
-    b.add('box', x + 1.5, 1.17, z + 0.3, 1, 0.05, 0.8, '#7c4b2c');
+    const id = `car:${Math.round(x)},${Math.round(z)}`;
+    if (stolen.has(id)) return;
+    const box = [x - 2.1, z - 1, x + 2.1, z + 1], car = { id, x, z, color, yaw: Math.PI / 2, box };
+    this.boxes.push(box); this.cars.push(car);
     this.map.push([x - 2.1, z - 1, 4.2, 2, color]);
-    if (color !== '#f4f4f4') this.thing('scrap', x, z, 2.9);
+    this.thing('car', x, z, 3, { car, chunk: this });
   }
   sofa(x, z, face = 1) {
     const b = this.b, c = this.r.pick(['#8c5a45', '#5f6f4a', '#7a4f7a', '#a86a32']);
@@ -417,11 +426,25 @@ export class World {
     }
   }
   *near(x, z) {
-    yield this.extra;
+    yield this.extra; yield this.loose;
     const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
       const c = this.chunks.get((cx + dx) + ',' + (cz + dz)); if (c) yield c;
     }
+  }
+  loose = { boxes: [], circles: [], things: [], rooms: [], map: [], cars: [] };
+  takeCar(t) {
+    const list = t.chunk;
+    list.things.splice(list.things.indexOf(t), 1); list.cars.splice(list.cars.indexOf(t.car), 1); list.boxes.splice(list.boxes.indexOf(t.car.box), 1);
+    t.car.mesh.removeFromParent(); stolen.add(t.car.id); return t.car.mesh;
+  }
+  parkCar(mesh, yaw) {
+    const x = mesh.position.x, z = mesh.position.z, w = Math.abs(Math.sin(yaw)) * 1.1 + 1, h = Math.abs(Math.cos(yaw)) * 1.1 + 1;
+    const car = { id: 'park' + performance.now(), x, z, yaw, color: mesh.userData.color, mesh, box: [x - w, z - h, x + w, z + h] };
+    mesh.rotation.y = yaw; this.scene.add(mesh);
+    this.loose.boxes.push(car.box); this.loose.cars.push(car);
+    this.loose.things.push({ type: 'car', id: car.id, x, z, r: 3.2, car, chunk: this.loose });
+    if (this.loose.cars.length > 4) { const t = this.loose.things[0]; this.takeCar(t); freeCar(t.car.mesh); }
   }
   // Schiebt einen Kreis aus allen Hindernissen heraus
   collide(p, rad) {

@@ -1,0 +1,11 @@
+Geräusche (sfx/): CC0 1.0, aus dem Paket "game-sound-effects" (Kenney.nl, OpenGameArt, Freesound).
+
+moped.mp3: Ausschnitt aus "Piaggio Vespa Suono Motore.ogg", Wikimedia Commons, CC BY-SA 4.0
+  https://commons.wikimedia.org/wiki/File:Piaggio_Vespa_Suono_Motore.ogg  von Dan1gia2 (gekürzt, als Schleife geschnitten; diese Datei steht ebenfalls unter CC BY-SA 4.0)
+car.mp3: Ausschnitt aus "Rover-v8-rr79.ogg", Wikimedia Commons, gemeinfrei
+  https://commons.wikimedia.org/wiki/File:Rover-v8-rr79.ogg
+
+Stimmen (voice/): mit Piper (rhasspy/piper) erzeugt.
+  thorsten, thorsten_emotional: Thorsten-Voice, CC0
+  kerstin: rhasspy/dataset-voice-kerstin, CC0
+  karlsson, ramona, eva_k: M-AILABS Speech Dataset, https://www.caito.de/2019/01/03/the-m-ailabs-speech-dataset/

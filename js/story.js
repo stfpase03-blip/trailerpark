@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { pick, rnd, clamp, Builder } from './util.js';
 import { DRUGS } from './drugs.js';
+import { L } from './lines.js';
+import { play } from './audio.js';
 
 export const RANKS = ['Frischling', 'Pfandsammler', 'Dosenstecher', 'Grillmeister', 'Platzwart', 'Kiezgröße', 'Platzkönig', 'Legende'];
 export const need = lvl => 60 + lvl * 60;
@@ -26,12 +28,12 @@ export function makeStory(ctx) {
   function offerFor(name) {
     const kind = pick(['bier', 'wurst', 'paket', 'klopper', 'zwerg', 'pfand']);
     const lvl = levelOf(S().xp).lvl, pay = n => n + lvl * 3;
-    if (kind === 'bier') return { kind, name, text: 'Ich verdurste! Bring mir 2 Dosenbier.', item: 'bier', n: 2, money: pay(10), xp: 40 };
-    if (kind === 'wurst') return { kind, name, text: 'Mein Grill ist hin. Besorg mir eine Grillwurst.', item: 'wurst', n: 1, money: pay(9), xp: 40 };
-    if (kind === 'paket') return { kind, name, text: 'Bring das Päckchen zu meinem Kumpel. Nicht reingucken.', ...spotNear(80, 190), money: pay(18), xp: 50 };
-    if (kind === 'klopper') return { kind, name, text: 'So ein Typ schuldet mir Geld. Hau ihn um.', ...spotNear(50, 120), money: pay(22), xp: 70 };
-    if (kind === 'zwerg') return { kind, name, text: 'Mein goldener Gartenzwerg wurde entführt! Hol ihn zurück.', ...spotNear(70, 160), money: pay(25), xp: 80 };
-    return { kind: 'pfand', name, text: 'Sammle 5 Pfandflaschen für mich. Rücken, du verstehst.', from: S().stats.bottles, n: 5, money: pay(12), xp: 40 };
+    if (kind === 'bier') return { kind, name, text: L.job[0], item: 'bier', n: 2, money: pay(10), xp: 40 };
+    if (kind === 'wurst') return { kind, name, text: L.job[1], item: 'wurst', n: 1, money: pay(9), xp: 40 };
+    if (kind === 'paket') return { kind, name, text: L.job[2], ...spotNear(80, 190), money: pay(18), xp: 50 };
+    if (kind === 'klopper') return { kind, name, text: L.job[3], ...spotNear(50, 120), money: pay(22), xp: 70 };
+    if (kind === 'zwerg') return { kind, name, text: L.job[4], ...spotNear(70, 160), money: pay(25), xp: 80 };
+    return { kind: 'pfand', name, text: L.job[5], from: S().stats.bottles, n: 5, money: pay(12), xp: 40 };
   }
   let target = null, gnome = null;
   function clearTarget() { if (gnome) { scene.remove(gnome); gnome.geometry.dispose(); gnome = null; } target = null; }
@@ -43,7 +45,7 @@ export function makeStory(ctx) {
     if (n.offer && !j) {
       const o = n.offer;
       ctx.openMenu(`❗ ${n.name} hat was für dich`, `<p>„${o.text}“</p><p>Lohn: <b>${o.money} €</b> und ${o.xp} Ruf</p><button class="big" data-job="1">Mach ich</button>`);
-      ctx.pending = { n, o }; return true;
+      ctx.pending = { n, o }; say(n.obj, o.text); return true;
     }
     return false;
   }
@@ -54,9 +56,9 @@ export function makeStory(ctx) {
   // Gegenstände beim Auftraggeber abliefern (irgendein Nachbar mit dem Namen reicht)
   function deliver(n) {
     const j = S().job; if (!j || n.name !== j.name) return false;
-    if (j.item && (S().inv[j.item] || 0) >= j.n) { S().inv[j.item] -= j.n; say(n.obj, 'Du bist der Beste!'); finish(); return true; }
-    if (j.kind === 'pfand' && S().stats.bottles - j.from >= j.n) { say(n.obj, 'Ehrenmann!'); finish(); return true; }
-    say(n.obj, j.item ? `Und? Wo sind meine ${j.n}x?` : 'Erst den Auftrag, dann quatschen.'); return true;
+    if (j.item && (S().inv[j.item] || 0) >= j.n) { S().inv[j.item] -= j.n; say(n.obj, L.jobdone[0]); finish(); return true; }
+    if (j.kind === 'pfand' && S().stats.bottles - j.from >= j.n) { say(n.obj, L.jobdone[1]); finish(); return true; }
+    say(n.obj, L.jobwait[j.item ? 0 : 1]); return true;
   }
   function updateJob() {
     const j = S().job, p = player.position;
@@ -129,10 +131,10 @@ export function makeStory(ctx) {
     if (ev.kind === 'razzia') for (const o of crowd) {
       if (o.ko || o.state === 'fight') continue;
       const q = o.obj.position, d = q.distanceTo(p);
-      o.state = 'walk'; o.t = 1; o.yaw = Math.atan2(p.x - q.x, p.z - q.z);
+      o.state = 'walk'; o.t = 1; if (!o.cried) { o.cried = true; say(o.obj, L.cop[1]); play('siren', { vol: 0.4 }); } o.yaw = Math.atan2(p.x - q.x, p.z - q.z);
       const stash = Object.keys(DRUGS).filter(k => S().inv[k] > 0);
-      if (d < 1.8 && stash.length) { for (const k of stash) S().inv[k] = 0; const f = Math.min(S().money, 15); S().money -= f; say(o.obj, 'Das nehmen wir mit.'); toast(`🚓 Stoff weg und ${f} € Strafe.`); sfx.bad(); ev.t = 0; }
-      else if (d < 2.5 && !stash.length) { say(o.obj, 'Sauber. Glück gehabt.'); ev.t = Math.min(ev.t, 3); }
+      if (d < 1.8 && stash.length) { for (const k of stash) S().inv[k] = 0; const f = Math.min(S().money, 15); S().money -= f; say(o.obj, L.search[0]); toast(`🚓 Stoff weg und ${f} € Strafe.`); sfx.bad(); ev.t = 0; }
+      else if (d < 2.5 && !stash.length) { say(o.obj, L.search[1]); ev.t = Math.min(ev.t, 3); }
     }
     if (ev.kind === 'sturm') {
       rain.position.set(p.x, 0, p.z);
