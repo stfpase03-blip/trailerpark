@@ -1,0 +1,316 @@
+import * as THREE from 'three';
+import { Builder, seeded, MAT } from './util.js';
+
+export const CHUNK = 64;
+export const ROAD = 9;
+const VIEW = 3;
+
+export function chunkKind(cx, cz) {
+  if (cx === 0 && cz === 0) return 'home';
+  const r = seeded(cx * 3 + 11, cz * 3 - 7)();
+  if (r < 0.55) return 'park';
+  if (r < 0.66) return 'junk';
+  if (r < 0.77) return 'forest';
+  if (r < 0.86) return 'lake';
+  if (r < 0.94) return 'party';
+  return 'market';
+}
+
+const PAINT = ['#e9e4d4', '#9fd0c7', '#f0c26b', '#d98a8a', '#a9bbe0', '#c9d98f', '#e8a15c', '#b9a6c9'];
+const JUNK = ['#8a5a3c', '#5d6b73', '#b34a3a', '#3f6f8f', '#c2a33a', '#77804f', '#dcdcd4'];
+
+class Chunk {
+  constructor(cx, cz) {
+    this.cx = cx; this.cz = cz; this.kind = chunkKind(cx, cz);
+    this.boxes = []; this.circles = []; this.things = []; this.map = [];
+    this.group = new THREE.Group();
+    const b = this.b = new Builder(), flat = this.flat = new Builder();
+    const r = this.r = seeded(cx, cz);
+    const X = this.X = cx * CHUNK, Z = this.Z = cz * CHUNK;
+
+    const ground = { park: '#8fbf55', junk: '#b09468', forest: '#5f9a45', lake: '#8fc25a', party: '#a9a35e', market: '#a7a9a0', home: '#93c058' }[this.kind];
+    this.rect(ROAD, ROAD, CHUNK - ROAD, CHUNK - ROAD, 0, ground);
+    this.rect(0, 0, CHUNK, ROAD, 0, '#6d6a68');
+    this.rect(0, ROAD, ROAD, CHUNK - ROAD, 0, '#6d6a68');
+    for (let i = 14; i < CHUNK; i += 8) { this.rect(i, 4.3, 3.5, 0.3, 0.02, '#e8d96a'); this.rect(4.3, i, 0.3, 3.5, 0.02, '#e8d96a'); }
+    // Dreck, Pfützen, Müll
+    for (let i = 0; i < 26; i++) {
+      const s = r.range(1, 4.5);
+      this.rect(r.range(1, CHUNK - 6), r.range(1, CHUNK - 6), s, s * r.range(0.4, 1.2), 0.012 + i * 0.0004, r.pick(['#8d7048', '#7a6240', '#9c8456', '#6f8f40']));
+    }
+    for (let i = 0; i < 90; i++) this.litter(X + r.range(1, CHUNK - 1), Z + r.range(1, CHUNK - 1));
+
+    if (this.kind === 'home') this.home();
+    else if (this.kind === 'lake') this.lake();
+    else if (this.kind === 'forest') this.forest();
+    else {
+      let q = 0;
+      for (const qz of [0, 1]) for (const qx of [0, 1]) {
+        const x = X + ROAD + 13.7 + qx * 27.5, z = Z + ROAD + 13.7 + qz * 27.5;
+        if (this.kind === 'junk') this.junkLot(x, z);
+        else if (this.kind === 'market' && q === 0) this.kiosk(x, z);
+        else if (this.kind === 'party' && q === 3) this.partyLot(x, z);
+        else this.lot(x, z);
+        q++;
+      }
+    }
+    // Laterne und Wäsche am Straßenrand
+    this.cyl(X + ROAD + 0.6, Z + ROAD + 0.6, 0.22, 5, '#565b60', true);
+    b.add('ball', X + ROAD + 0.6, 5.1, Z + ROAD + 0.6, 0.6, 0.4, 0.6, '#fff0a0');
+
+    const gm = flat.mesh(MAT, false, true); this.group.add(gm, b.mesh());
+    for (const t of this.things) if (t.type === 'bottle') {
+      const bb = new Builder();
+      bb.add('cyl', 0, 0.22, 0, 0.22, 0.42, 0.22, '#2f8f4a').add('cyl', 0, 0.54, 0, 0.09, 0.24, 0.09, '#2f8f4a').add('cyl', 0, 0.67, 0, 0.12, 0.05, 0.12, '#e8d44d');
+      t.mesh = bb.mesh(MAT, false, false); t.mesh.position.set(t.x, 0, t.z); this.group.add(t.mesh);
+    }
+    this.b = this.flat = null;
+  }
+  rect(x, z, w, d, y, color) { this.flat.add('box', this.X + x + w / 2, y - 0.05, this.Z + z + d / 2, w, 0.1, d, color); }
+  // Kiste mit Kollision (achsenparallel)
+  solid(x, z, w, h, d, color, y = 0) {
+    this.b.add('box', x, y + h / 2, z, w, h, d, color);
+    if (y < 1) this.boxes.push([x - w / 2, z - d / 2, x + w / 2, z + d / 2]);
+  }
+  cyl(x, z, dia, h, color, solid) {
+    this.b.add('cyl', x, h / 2, z, dia, h, dia, color);
+    if (solid) this.circles.push([x, z, dia / 2]);
+  }
+  thing(type, x, z, r, extra) {
+    const t = { type, x, z, r, id: `${type}:${Math.round(x)}:${Math.round(z)}`, ...extra };
+    this.things.push(t); return t;
+  }
+  litter(x, z) {
+    const r = this.r, b = this.b, k = r();
+    if (k < 0.28) b.add('cyl', x, 0.07, z, 0.14, 0.3, 0.14, r.pick(['#d8342c', '#c7ccd1', '#2b62c4']), Math.PI / 2, r() * 6);
+    else if (k < 0.55) b.add('box', x, 0.03, z, r.range(0.2, 0.5), 0.05, r.range(0.2, 0.4), r.pick(['#e8e6da', '#c49a62', '#d9534f']), 0, r() * 6);
+    else if (k < 0.66) b.add('ball', x, 0.25, z, r.range(0.6, 0.9), 0.6, r.range(0.6, 0.9), r.pick(['#1f2226', '#2c3440', '#3b5d8a']));
+    else if (k < 0.8) b.add('rock', x, 0.08, z, 0.3, 0.2, 0.3, '#8b857a');
+    else for (let i = 0; i < 3; i++) b.add('cone', x + i * 0.14, 0.25, z + r.range(-0.1, 0.1), 0.12, r.range(0.3, 0.6), 0.12, '#5c8f35');
+  }
+  tire(x, z, y = 0.14) { this.b.add('torus', x, y, z, 1.1, 1.1, 1.1, '#222428', Math.PI / 2); }
+  trailer(x, z, color, face, len = 10) {
+    const b = this.b, f = face, r = this.r;
+    this.solid(x, z, len, 2.7, 4.2, color, 0.45);
+    this.boxes.push([x - len / 2, z - 2.1, x + len / 2, z + 2.1]);
+    b.add('cyl', x, 3.15, z, 4.2, len * 0.98, 1.1, '#cfccc0', 0, 0, Math.PI / 2);
+    b.add('box', x, 1.15, z, len + 0.05, 0.25, 4.25, r.pick(JUNK));
+    for (const s of [-1, 1]) {
+      b.add('torus', x + s * len * 0.28, 0.45, z + 1.9, 1.2, 1.2, 1.6, '#202226');
+      b.add('torus', x + s * len * 0.28, 0.45, z - 1.9, 1.2, 1.2, 1.6, '#202226');
+    }
+    b.add('box', x - len * 0.15, 1.5, z + f * 2.12, 1.25, 2.1, 0.08, '#7a4f36');
+    b.add('box', x - len * 0.15, 0.22, z + f * 2.6, 1.7, 0.44, 0.9, '#9b7a52');
+    for (const dx of [-0.38, 0.2, 0.36]) {
+      b.add('box', x + dx * len, 2.15, z + f * 2.12, 1.5, 1.0, 0.07, '#f4f1e6');
+      b.add('box', x + dx * len, 2.15, z + f * 2.15, 1.3, 0.8, 0.06, r() < 0.2 ? '#c9a86a' : '#4a7fa8');
+    }
+    for (let i = 0; i < 7; i++) b.add('box', x + r.range(-len / 2, len / 2), r.range(0.7, 2.9), z + f * 2.11, r.range(0.2, 0.9), r.range(0.1, 0.5), 0.03, '#96643f');
+    b.add('cyl', x + len * 0.2, 3.95, z, 0.06, 1.2, 0.06, '#888888');
+    b.add('cyl', x + len * 0.2, 4.6, z, 1.1, 0.07, 1.1, '#d9d9d9', 0.9);
+    this.map.push([x - len / 2, z - 2.1, len, 4.2, color]);
+  }
+  car(x, z, color) {
+    const b = this.b;
+    this.solid(x, z, 4.2, 0.75, 2, color, 0.4);
+    this.boxes.push([x - 2.1, z - 1, x + 2.1, z + 1]);
+    b.add('box', x - 0.3, 1.5, z, 2.2, 0.7, 1.85, color);
+    b.add('box', x - 0.3, 1.52, z, 2.0, 0.55, 1.9, '#9fc6d6');
+    for (const sx of [-1.4, 1.4]) for (const sz of [-1, 1]) if (this.r() > 0.25) b.add('torus', x + sx, 0.42, z + sz, 1.1, 1.1, 1.5, '#202226');
+    b.add('box', x + 1.5, 1.17, z + 0.3, 1, 0.05, 0.8, '#7c4b2c');
+    this.map.push([x - 2.1, z - 1, 4.2, 2, color]);
+  }
+  sofa(x, z, face = 1) {
+    const b = this.b, c = this.r.pick(['#8c5a45', '#5f6f4a', '#7a4f7a', '#a86a32']);
+    b.add('box', x, 0.35, z, 2.6, 0.45, 1.1, c);
+    b.add('box', x, 0.85, z - face * 0.45, 2.6, 0.75, 0.3, c);
+    for (const s of [-1, 1]) b.add('box', x + s * 1.3, 0.6, z, 0.3, 0.65, 1.15, c);
+    b.add('box', x + 0.5, 0.6, z, 0.6, 0.04, 0.5, '#d6c28a');
+    this.thing('sofa', x, z, 1.9, { face });
+  }
+  grill(x, z) {
+    const b = this.b;
+    b.add('ball', x, 0.95, z, 1.2, 0.6, 0.9, '#26282c');
+    b.add('box', x, 1.14, z, 1.0, 0.04, 0.7, '#777b80');
+    for (let i = 0; i < 4; i++) b.add('cyl', x - 0.3 + i * 0.2, 1.2, z, 0.1, 0.45, 0.1, '#a9492e', Math.PI / 2);
+    for (const s of [-0.35, 0.35]) b.add('cyl', x + s, 0.4, z, 0.08, 0.85, 0.08, '#555555', 0, 0, s * 0.5);
+    this.circles.push([x, z, 0.65]);
+    this.thing('grill', x, z, 2);
+  }
+  bin(x, z) {
+    this.cyl(x, z, 0.95, 1.15, '#5f7f78', true);
+    this.b.add('cyl', x + 0.15, 1.22, z, 1.05, 0.08, 1.05, '#4a625d', 0, 0, 0.18);
+    this.b.add('ball', x - 0.2, 1.2, z, 0.5, 0.35, 0.5, '#1f2226');
+    this.thing('trash', x, z, 1.7);
+  }
+  tree(x, z, s = 1) {
+    this.cyl(x, z, 0.55 * s, 2.6 * s, '#80583a', true);
+    const c = this.r.pick(['#4f9a3c', '#62ad45', '#3f8a3f']);
+    this.b.add('ball', x, 3.4 * s, z, 3 * s, 2.3 * s, 3 * s, c).add('ball', x + 0.9 * s, 2.9 * s, z + 0.4 * s, 1.9 * s, 1.5 * s, 1.9 * s, c).add('ball', x - 0.7 * s, 4.2 * s, z, 1.8 * s, 1.5 * s, 1.8 * s, c);
+    this.map.push([x - 1, z - 1, 2, 2, '#3f8a3f']);
+  }
+  line(x, z) {
+    for (const s of [-2.6, 2.6]) this.cyl(x + s, z, 0.14, 2.3, '#8a8a8a', true);
+    this.b.add('box', x, 2.25, z, 5.2, 0.03, 0.03, '#333333');
+    for (let i = -2; i <= 2; i++) this.b.add('box', x + i * 0.95, 1.85, z, 0.6, this.r.range(0.5, 0.85), 0.04, this.r.pick(['#ffffff', '#e86a8f', '#6aa9e8', '#f2d14b', '#ffffff']));
+  }
+  gnome(x, z) {
+    this.b.add('cone', x, 0.35, z, 0.45, 0.7, 0.45, '#2f6fc4').add('ball', x, 0.75, z, 0.32, 0.32, 0.32, '#f2c29b').add('cone', x, 1.06, z, 0.32, 0.42, 0.32, '#d8342c');
+  }
+  flamingo(x, z) {
+    this.b.add('cyl', x, 0.45, z, 0.05, 0.9, 0.05, '#e87aa0').add('ball', x, 1.0, z, 0.65, 0.4, 0.35, '#ff85b0').add('cyl', x + 0.3, 1.3, z, 0.08, 0.55, 0.08, '#ff85b0', 0, 0, -0.3).add('ball', x + 0.4, 1.6, z, 0.24, 0.2, 0.18, '#ff85b0');
+  }
+  bottle(x, z) { this.thing('bottle', x, z, 1.3); }
+  lot(x, z) {
+    const r = this.r, face = r() < 0.5 ? 1 : -1;
+    this.trailer(x + r.range(-2, 2), z - face * 6, r.pick(PAINT), face, r.range(8, 12));
+    if (r() < 0.6) this.sofa(x + r.range(-7, -3), z + face * 1, face);
+    if (r() < 0.45) this.grill(x + r.range(2, 7), z + face * r.range(0, 3));
+    if (r() < 0.55) this.car(x + r.range(-6, 6), z + face * 7, r.pick(JUNK));
+    if (r() < 0.8) this.bin(x + 9.5, z - face * r.range(2, 8));
+    if (r() < 0.45) this.line(x + r.range(-4, 4), z + face * 11);
+    if (r() < 0.35) this.tree(x - 11, z + r.range(-10, 10), r.range(0.9, 1.3));
+    if (r() < 0.4) this.flamingo(x + r.range(-9, 9), z + face * r.range(3, 5));
+    if (r() < 0.4) this.gnome(x + r.range(-9, 9), z - face * 2.5);
+    if (r() < 0.25) this.toilet(x - 10, z - face * 9);
+    for (let i = 0; i < 4; i++) if (r() < 0.55) this.bottle(x + r.range(-11, 11), z + face * r.range(-1, 10));
+    if (r() < 0.5) for (let i = 0; i < 3; i++) this.tire(x + 10, z + face * 5, 0.14 + i * 0.28);
+    // schiefer Zaun
+    for (let i = -12; i <= 12; i += 1.5) if (r() < 0.55) this.b.add('box', x + i, 0.55, z - face * 12.6, 0.25, r.range(0.8, 1.2), 0.1, '#b79a6c', 0, 0, r.range(-0.25, 0.25));
+  }
+  toilet(x, z) {
+    this.solid(x, z, 1.5, 2.5, 1.5, '#3c78b8');
+    this.b.add('box', x, 2.57, z, 1.65, 0.15, 1.65, '#dde3e8').add('box', x, 1.15, z + 0.77, 1.0, 2.0, 0.06, '#2d5f96');
+    this.thing('toilet', x, z + 1.2, 1.6);
+  }
+  junkLot(x, z) {
+    const r = this.r;
+    for (let i = 0; i < 3; i++) this.car(x + r.range(-9, 9), z - 9 + i * 8, r.pick(JUNK));
+    for (let i = 0; i < 45; i++) {
+      const px = x + 7 + r.range(-3, 3), pz = z + r.range(-5, 5);
+      this.b.add(r.pick(['box', 'rock', 'cyl', 'torus']), px, r.range(0.2, 1.6), pz, r.range(0.4, 1.4), r.range(0.3, 1.1), r.range(0.4, 1.4), r.pick(JUNK), r() * 3, r() * 3, r() * 3);
+    }
+    this.circles.push([x + 7, z, 3.4]);
+    this.bin(x - 11, z - 3); this.bin(x - 11, z - 1);
+    for (let i = 0; i < 6; i++) this.bottle(x + r.range(-11, 2), z + r.range(-11, 11));
+    if (r() < 0.5) this.fire(x - 7, z + 4);
+  }
+  fire(x, z) {
+    this.cyl(x, z, 0.9, 1.0, '#7c4b2c', true);
+    for (let i = 0; i < 5; i++) this.b.add('cone', x + this.r.range(-0.2, 0.2), 1.3, z + this.r.range(-0.2, 0.2), 0.3, this.r.range(0.5, 0.9), 0.3, this.r.pick(['#ff9a1f', '#ffd23a', '#ff5a1f']));
+    this.thing('fire', x, z, 2);
+  }
+  partyLot(x, z) {
+    const r = this.r;
+    this.fire(x, z);
+    this.sofa(x, z - 3.5, 1); this.sofa(x, z + 3.5, -1);
+    this.grill(x + 5, z);
+    for (const s of [-1, 1]) {
+      this.solid(x - 7, z + s * 5, 1.4, 2.2, 1, '#222428');
+      this.b.add('cyl', x - 6.28, 1.5, z + s * 5, 0.7, 0.06, 0.7, '#777777', 0, 0, Math.PI / 2);
+    }
+    for (let i = 0; i < 16; i++) this.b.add('ball', x - 8 + i, 3.3 - Math.sin(i / 15 * Math.PI) * 0.4, z - 6, 0.22, 0.28, 0.22, r.pick(['#ff4d4d', '#ffd23a', '#4dd2ff', '#7dff6a']));
+    this.cyl(x - 8, z - 6, 0.15, 3.4, '#555555', true); this.cyl(x + 7, z - 6, 0.15, 3.4, '#555555', true);
+    for (let i = 0; i < 10; i++) this.bottle(x + r.range(-10, 10), z + r.range(-10, 10));
+  }
+  kiosk(x, z) {
+    const b = this.b;
+    this.solid(x, z, 7, 3.2, 4, '#e8c24a');
+    b.add('box', x, 3.4, z, 7.6, 0.35, 4.6, '#c4392f').add('box', x, 1.9, z + 2.03, 4.6, 1.4, 0.08, '#30343a').add('box', x, 1.15, z + 2.3, 5, 0.14, 0.6, '#8a6a48');
+    for (let i = 0; i < 9; i++) b.add('cyl', x - 2 + i * 0.5, 1.45, z + 2.25, 0.18, 0.45, 0.18, i % 3 ? '#2f8f4a' : '#c98a2e');
+    for (let i = 0; i < 8; i++) b.add('box', x - 3.3 + i * 0.94, 2.95, z + 2.6, 0.94, 0.08, 1.3, i % 2 ? '#ffffff' : '#c4392f', 0.35);
+    // Bierdosen-Schild
+    b.add('cyl', x, 4.5, z, 1.3, 1.9, 1.3, '#d9dde2').add('cyl', x, 4.5, z, 1.33, 0.8, 1.33, '#2f7a4a');
+    this.thing('kiosk', x, z + 3.1, 2.4);
+    this.bin(x + 5, z + 2);
+    this.map.push([x - 3.5, z - 2, 7, 4, '#ffd21f']);
+  }
+  home() {
+    const X = this.X, Z = this.Z;
+    this.trailer(X + 22, Z + 18, '#8fc7d9', 1, 11);
+    this.thing('bed', X + 20.3, Z + 20.9, 1.7);
+    this.sofa(X + 15, Z + 26, 1); this.grill(X + 27, Z + 25); this.flamingo(X + 17, Z + 22); this.gnome(X + 27, Z + 21);
+    this.bin(X + 30, Z + 17); this.line(X + 20, Z + 46); this.toilet(X + 13, Z + 16);
+    this.kiosk(X + 49, Z + 22);
+    this.trailer(X + 45, Z + 46, '#d98a8a', -1, 10);
+    this.car(X + 33, Z + 40, '#b34a3a'); this.tree(X + 14, Z + 54, 1.2); this.tree(X + 57, Z + 56, 1.1);
+    this.fire(X + 43, Z + 36);
+    for (let i = 0; i < 14; i++) this.bottle(X + this.r.range(14, 58), Z + this.r.range(24, 56));
+  }
+  forest() {
+    const r = this.r;
+    for (let i = 0; i < 48; i++) this.tree(this.X + r.range(12, 61), this.Z + r.range(12, 61), r.range(0.8, 1.5));
+    this.trailer(this.X + 36, this.Z + 36, '#77804f', 1, 8);
+    this.fire(this.X + 36, this.Z + 42);
+    for (let i = 0; i < 9; i++) {
+      const x = this.X + r.range(12, 60), z = this.Z + r.range(12, 60);
+      this.b.add('cyl', x, 0.15, z, 0.14, 0.3, 0.14, '#f1ead8').add('ball', x, 0.32, z, 0.42, 0.24, 0.42, '#d8342c');
+      this.thing('shroom', x, z, 1.4);
+    }
+  }
+  lake() {
+    const b = this.b, r = this.r, x = this.X + 36, z = this.Z + 36;
+    this.flat.add('cyl', x, -0.02, z, 44, 0.1, 40, '#cdb67c').add('cyl', x, 0, z, 39, 0.1, 35, '#2f9fd0').add('cyl', x, 0.008, z, 26, 0.1, 22, '#2389bd');
+    this.water = [x, z, 19, 17];
+    for (let i = 0; i < 7; i++) {
+      const a = r() * 6.28;
+      this.tire(x + Math.cos(a) * r.range(4, 16), z + Math.sin(a) * r.range(4, 14), 0.08);
+    }
+    b.add('box', x - 8, 0.45, z + 3, 4, 0.5, 1.6, '#5fb8d8').add('box', x - 8, 0.72, z + 3, 3.4, 0.1, 1.2, '#8a6a48');
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * 6.28 + 0.4, px = x + Math.cos(a) * 25, pz = z + Math.sin(a) * 23;
+      if (i % 2) this.tree(px, pz, r.range(0.8, 1.1)); else this.bottle(px, pz);
+    }
+    this.sofa(x + 20, z - 19, 1); this.grill(x + 15, z - 21);
+    this.map.push([x - 19, z - 17, 38, 34, '#2f9fd0']);
+  }
+}
+
+export class World {
+  constructor(scene) { this.scene = scene; this.chunks = new Map(); this.queue = []; this.last = ''; }
+  update(x, z, all) {
+    const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK), key = cx + ',' + cz;
+    if (key !== this.last) {
+      this.last = key; this.queue = [];
+      for (let dx = -VIEW; dx <= VIEW; dx++) for (let dz = -VIEW; dz <= VIEW; dz++)
+        if (!this.chunks.has((cx + dx) + ',' + (cz + dz))) this.queue.push([cx + dx, cz + dz, dx * dx + dz * dz]);
+      this.queue.sort((a, b) => a[2] - b[2]);
+      for (const [k, c] of this.chunks) if (Math.abs(c.cx - cx) > VIEW + 1 || Math.abs(c.cz - cz) > VIEW + 1) {
+        this.scene.remove(c.group); c.group.traverse(o => o.geometry && o.geometry.dispose()); this.chunks.delete(k);
+      }
+    }
+    // Pro Bild nur eine neue Kachel, damit nichts ruckelt
+    let n = all ? 999 : 1;
+    while (n-- > 0 && this.queue.length) {
+      const [a, b] = this.queue.shift(), c = new Chunk(a, b);
+      this.chunks.set(a + ',' + b, c); this.scene.add(c.group);
+    }
+  }
+  *near(x, z) {
+    const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      const c = this.chunks.get((cx + dx) + ',' + (cz + dz)); if (c) yield c;
+    }
+  }
+  // Schiebt einen Kreis aus allen Hindernissen heraus
+  collide(p, rad) {
+    for (const c of this.near(p.x, p.z)) {
+      for (const [x1, z1, x2, z2] of c.boxes) {
+        if (p.x < x1 - rad || p.x > x2 + rad || p.z < z1 - rad || p.z > z2 + rad) continue;
+        const a = p.x - (x1 - rad), b = x2 + rad - p.x, d = p.z - (z1 - rad), e = z2 + rad - p.z, m = Math.min(a, b, d, e);
+        if (m === a) p.x = x1 - rad; else if (m === b) p.x = x2 + rad; else if (m === d) p.z = z1 - rad; else p.z = z2 + rad;
+      }
+      for (const [x, z, r] of c.circles) {
+        const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz), min = r + rad;
+        if (d < min && d > 1e-4) { p.x = x + dx / d * min; p.z = z + dz / d * min; }
+      }
+    }
+  }
+  inWater(x, z) {
+    for (const c of this.near(x, z)) if (c.water) {
+      const [wx, wz, a, b] = c.water;
+      if (((x - wx) / a) ** 2 + ((z - wz) / b) ** 2 < 1) return true;
+    }
+    return false;
+  }
+}

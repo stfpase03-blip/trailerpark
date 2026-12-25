@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Dosenbier-Paradies</title>
+<meta name="claude:search" content="Dosenbier-Paradies ist ein deutsches 3D-Open-World-Spiel im Cartoon-Look, das auf einem überzeichneten Trailerpark spielt. Man läuft oder fährt Moped, sammelt Pfand, grillt, raucht, trinkt, nimmt erfundene Rauschmittel und prügelt sich mit Nachbarn. Für Erwachsene; Handy und PC.">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;overscroll-behavior:none;background:#8fcdf2;font-family:ui-rounded,"SF Pro Rounded",system-ui,sans-serif;color:#fff}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+[hidden]{display:none!important}
+button{font:inherit;font-weight:800;border:0;border-radius:14px;background:#ffd21f;color:#1c1a14;padding:10px 16px;cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.4}
+.ui{position:fixed;display:none}
+body.playing .ui{display:block}
+#stats{top:calc(8px + env(safe-area-inset-top));left:calc(8px + env(safe-area-inset-left));width:152px;background:#1c2230cc;border-radius:14px;padding:8px 10px;font-size:14px;pointer-events:none}
+.bar{display:flex;align-items:center;gap:6px;margin-top:3px}
+.bar span{width:18px;text-align:center}
+.bar div{flex:1;height:8px;background:#ffffff33;border-radius:5px;overflow:hidden}
+.bar i{display:block;height:100%}
+#money{font-size:18px;font-weight:900;color:#ffd21f}
+#map{top:calc(8px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right));width:118px;height:118px;border-radius:50%;border:3px solid #fff;box-shadow:0 3px 10px #0006;pointer-events:none}
+#quest{top:calc(136px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right));max-width:180px;background:#1c2230cc;border-radius:10px;padding:5px 9px;font-size:12px;text-align:right;pointer-events:none}
+.round{width:64px;height:64px;border-radius:50%;font-size:28px;padding:0;box-shadow:0 4px 0 #0005}
+#bPunch{right:calc(18px + env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom));width:82px;height:82px;font-size:38px;background:#ff6a4d}
+#bInv{right:calc(112px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom))}
+#bHelp{right:calc(26px + env(safe-area-inset-right));bottom:calc(126px + env(safe-area-inset-bottom));width:42px;height:42px;font-size:19px;background:#fffc}
+#bAct{left:50%;transform:translateX(-50%);bottom:calc(132px + env(safe-area-inset-bottom));white-space:nowrap;font-size:16px;box-shadow:0 4px 0 #0005}
+#stick{position:fixed;display:none;width:110px;height:110px;margin:-55px;border-radius:50%;background:#ffffff33;border:2px solid #ffffffaa;pointer-events:none}
+#knob{position:absolute;left:30px;top:30px;width:46px;height:46px;border-radius:50%;background:#fffd}
+#toasts{position:fixed;left:50%;transform:translateX(-50%);top:calc(178px + env(safe-area-inset-top));width:min(92vw,420px);text-align:center;pointer-events:none;z-index:3}
+#toasts div{display:inline-block;background:#1c2230e6;border-radius:12px;padding:7px 12px;margin-top:5px;font-size:14px;font-weight:700}
+.bubble{position:fixed;transform:translate(-50%,-100%);background:#fff;color:#222;border-radius:12px;padding:5px 10px;font-size:13px;font-weight:700;max-width:200px;width:max-content;text-align:center;pointer-events:none}
+#flash{position:fixed;inset:0;opacity:0;pointer-events:none}
+#black{position:fixed;inset:0;background:#000;display:flex;align-items:center;justify-content:center;text-align:center;padding:30px;font-size:22px;font-weight:800;opacity:0;pointer-events:none;transition:opacity .6s;z-index:4}
+#black.on{opacity:1;pointer-events:auto}
+#menu{position:fixed;inset:0;background:#0007;display:flex;align-items:center;justify-content:center;padding:calc(14px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));z-index:2}
+#panel{width:min(440px,100%);max-height:100%;overflow-y:auto;background:#242b3d;border-radius:20px;border:3px solid #ffd21f;padding:14px}
+#head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px}
+#panel p{margin:8px 0;font-size:14px;line-height:1.4}
+.row{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #ffffff22}
+.ico{font-size:28px}.grow{flex:1;min-width:0}.row small{display:block;opacity:.75;font-size:12px}
+#meter{position:relative;height:34px;background:#8a3a2a;border-radius:10px;margin:14px 0}
+#meter i{position:absolute;left:38%;width:24%;top:0;bottom:0;background:#48b85a}
+#meter b{position:absolute;top:-5px;bottom:-5px;width:6px;margin-left:-3px;background:#fff;border-radius:3px}
+.big{width:100%;font-size:20px;padding:16px}
+#title{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;padding:calc(40px + env(safe-area-inset-top)) 20px calc(40px + env(safe-area-inset-bottom));z-index:5}
+h1{font-size:clamp(40px,12vw,78px);line-height:.95;color:#ffd21f;-webkit-text-stroke:7px #17140c;paint-order:stroke fill;font-weight:900}
+#title p{font-weight:800;text-shadow:0 2px 4px #000a;margin-top:10px}
+#start{font-size:24px;padding:16px 44px;box-shadow:0 6px 0 #0006}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="bubbles"></div>
+<div id="flash"></div>
+<div id="stats" class="ui">
+  <div id="money"></div>
+  <div class="bar" title="Gesundheit"><span>❤️</span><div><i id="m_hp" style="background:#ff4d5e"></i></div></div>
+  <div class="bar" title="Hunger"><span>🍗</span><div><i id="m_food" style="background:#f2a33a"></i></div></div>
+  <div class="bar" title="Durst"><span>💧</span><div><i id="m_drink" style="background:#4db8ff"></i></div></div>
+  <div class="bar" title="Laune"><span>😎</span><div><i id="m_fun" style="background:#ffe04a"></i></div></div>
+  <div class="bar" title="Rausch"><span>🌀</span><div><i id="m_high" style="background:#c66bff"></i></div></div>
+</div>
+<canvas id="map" class="ui" width="130" height="130"></canvas>
+<div id="quest" class="ui"></div>
+<button id="bPunch" class="ui round" aria-label="Schlagen">👊</button>
+<button id="bInv" class="ui round" aria-label="Tasche">🎒</button>
+<button id="bHelp" class="ui round" aria-label="Hilfe">⚙️</button>
+<button id="bAct" class="ui" hidden></button>
+<div id="stick"><div id="knob"></div></div>
+<div id="toasts"></div>
+<div id="menu" hidden><div id="panel"><div id="head"><h3 id="menuTitle"></h3><button id="close">✕</button></div><div id="menuBody"></div></div></div>
+<div id="black"></div>
+<div id="title">
+  <div><h1>DOSENBIER<br>PARADIES</h1><p>Das Trailerpark-Leben. Dreckig, laut, grenzenlos.</p></div>
+  <div><button id="start" disabled>Lädt…</button><p>Ab 18 · Alles erfunden, nichts nachmachen</p></div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
