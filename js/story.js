@@ -27,9 +27,13 @@ export function makeStory(ctx) {
   // ---------- Aufträge ----------
   const spotNear = (min, max) => { const a = rnd(0, 6.28), d = rnd(min, max), p = { x: player.position.x + Math.cos(a) * d, z: player.position.z + Math.sin(a) * d }; world.collide(p, 1); return { x: Math.round(p.x), z: Math.round(p.z) }; };
   function offerFor(name) {
-    const kind = pick(['bier', 'wurst', 'paket', 'klopper', 'zwerg', 'pfand']);
+    const kind = pick(['bier', 'wurst', 'paket', 'klopper', 'zwerg', 'pfand', 'kippe', 'schnaps', 'gross', 'weit']);
     const lvl = levelOf(S().xp).lvl, pay = n => n + lvl * 3;
     if (kind === 'bier') return { kind, name, text: L.job[0], item: 'bier', n: 2, money: pay(10), xp: 40 };
+    if (kind === 'kippe') return { kind, name, text: L.job[0], item: 'kippe', n: 3, money: pay(11), xp: 40, what: '3 Kippen' };
+    if (kind === 'schnaps') return { kind, name, text: L.job[0], item: 'schnaps', n: 1, money: pay(20), xp: 60, what: 'eine Flasche Selbstgebrannten' };
+    if (kind === 'gross') return { kind, name, text: L.job[0], item: 'bier', n: 4, money: pay(22), xp: 60, what: '4 Dosenbier' };
+    if (kind === 'weit') return { kind: 'paket', name, text: L.job[2], ...spotNear(220, 420), money: pay(40), xp: 90 };
     if (kind === 'wurst') return { kind, name, text: L.job[1], item: 'wurst', n: 1, money: pay(9), xp: 40 };
     if (kind === 'paket') return { kind, name, text: L.job[2], ...spotNear(80, 190), money: pay(18), xp: 50 };
     if (kind === 'klopper') return { kind, name, text: L.job[3], ...spotNear(50, 120), money: pay(22), xp: 70 };
@@ -45,7 +49,7 @@ export function makeStory(ctx) {
     const j = S().job;
     if (n.offer && !j) {
       const o = n.offer;
-      ctx.openMenu(`❗ ${n.name} hat was für dich`, `<p>„${o.text.deSubtitle}“</p><p>Lohn: <b>${o.money} €</b> und ${o.xp} Ruf</p><button class="big" data-job="1">Mach ich</button>`);
+      ctx.openMenu(`❗ ${n.name} hat was für dich`, `<p>„${o.what ? `Bring mir ${o.what}, ja?` : o.text.deSubtitle}“</p><p>Lohn: <b>${o.money} €</b> und ${o.xp} Ruf</p><button class="big" data-job="1">Mach ich</button>`);
       ctx.pending = { n, o }; say(n.obj, o.text); return true;
     }
     return false;

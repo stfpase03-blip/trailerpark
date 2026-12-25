@@ -286,6 +286,7 @@ function searchPockets(n) {
   if (!n.ko || !n.lootable) return;
   n.lootable = false; n.t = Math.min(n.t, 7); standUp(); P.action = 'PickUp_Table'; P.use = 1; play('zipper', { vol: 0.5 });
   const k = Math.random();
+  saga.searched(n);
   if (under.knocked(n)) { /* Beute schon verbucht */ }
   else if (k < 0.45) { const m = 2 + (Math.random() * 9 | 0); S.money += m; sfx.coin(); toast(`👖 ${n.name}: ${m} € gefunden`); }
   else if (k < 0.7) { const c = 1 + (Math.random() * 3 | 0); S.inv.kippe = (S.inv.kippe || 0) + c; toast(`👖 ${n.name}: ${c} Kippen`); }
@@ -426,9 +427,9 @@ function jump() {
 }
 
 const crime = makeCrime({ npcs, player, world, say, toast, spawnNPC, P });
-const biz = makeBiz({ toVan: () => { closeMenu(); setRoute('pin', { x: VAN.x - 1, z: VAN.z + 4 }); toast('📍 Navi zu deinem Wohnwagen.'); },
+const biz = makeBiz({ missions: () => saga.list(), toVan: () => { closeMenu(); setRoute('pin', { x: VAN.x - 1, z: VAN.z + 4 }); toast('📍 Navi zu deinem Wohnwagen.'); },
   buyVan: () => { estate.van = true; world.refresh(Math.floor(VAN.x / CHUNK), Math.floor(VAN.z / CHUNK)); }, world, npcs, player, say, toast, spawnNPC, removeNPC, P, state: () => S, add: (k, v) => add(k, v), openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), addWanted: v => { wanted += v; }, story: { xp: v => story.xp(v) }, fade: t => fade(t) });
-const saga = makeSaga({ npcs, player, say, toast, spawnNPC, removeNPC, P, state: () => S, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), story: { xp: v => story.xp(v) }, save: () => save(), takeCar: () => { exitCar(); sellNearest(); }, ownCar: () => P.car === truck });
+const saga = makeSaga({ scene, route: at => { closeMenu(); setRoute('pin', at); toast('📍 Navi ist an.'); }, npcs, player, say, toast, spawnNPC, removeNPC, P, state: () => S, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), story: { xp: v => story.xp(v) }, save: () => save(), takeCar: () => { exitCar(); sellNearest(); }, ownCar: () => P.car === truck });
 const story = makeStory({ saga: () => saga.marker(), npcs, player, scene, world, say, toast, sfx, spawnNPC, removeNPC, state: () => S, add: (k, v) => add(k, v), openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu() });
 const under = makeUnderworld({ npcs, player, scene, world, say, toast, spawnNPC, removeNPC, animate, P, story, state: () => S, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), addWanted: v => { wanted += v; }, dress: () => wear(S.outfit), gunRows: () => arms.shopRows('guns'), nearCar: () => !!((P.car && P.car !== truck) || nearParked()), sellCar: () => { const t = nearParked(); if (P.car === truck) exitCar(); else if (P.car) { exitCar(); return sellNearest(); } if (t) { world.takeCar(t); freeCar(t.car.mesh); return true; } return false; } });
 const nearParked = () => world.loose.things.find(t => !t.car.mesh.userData.own && Math.hypot(t.x - player.position.x, t.z - player.position.z) < 14);
@@ -1091,7 +1092,7 @@ function flip() {
 $('menu').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   play('metal_light', { vol: 0.12, rate: 1.8 });
-  if (b.dataset.saga) return saga.accept();
+  if (b.dataset.saga) return saga.button(b.dataset.saga);
   if (b.dataset.reset) return askReset(b);
   if (b.dataset.biz) return biz.button(b.dataset.biz);
   if (b.dataset.gang) return under.gangButton(b.dataset.gang);
@@ -1160,7 +1161,7 @@ function openHelp() {
   <h4>Steuerung</h4>${slider('sens', 'Kamera-Tempo', 40, 200, opt.sens ?? 100)}${choice('follow', 'Kamera dreht mit', [[1, 'An'], [0, 'Aus']], opt.follow ?? 1)}
   <h4>So geht's</h4><p><b>Handy:</b> links wischen zum Laufen (ganz außen = rennen), rechts wischen zum Umschauen.</p>
   <p><b>PC:</b> WASD, Shift rennen, E benutzen, F schlagen, Leertaste springen, I Tasche, M Karte, B Bauen (R drehen).</p>
-  <p><b>👥 oben rechts:</b> deine Leute einteilen (verkaufen, begleiten, Pause) und dein Wohnwagen-Business. Wen du umhaust, dem kannst du die 👖 Taschen durchsuchen. Wen du mit dem Auto überfährst, der ist nur noch platt.</p>
+  <p><b>👥 oben rechts:</b> deine Leute einteilen (verkaufen, begleiten, Pause) und dein Wohnwagen-Business. Wen du umhaust, dem kannst du die 👖 Taschen durchsuchen. Wen du mit dem Auto überfährst, der ist nur noch platt. Unter 👥 → ⭐ Missionen siehst du, wer gerade Arbeit für dich hat: Ralle und seine Leute oder deine Kumpels in den vier Gangs. Begleiter steigen mit ein.</p>
   <p>Autos knacken, Beute und Karren bei Schrott-Ede verkaufen. Gangs haben Reviere: beim Boss beitreten, Ware verkaufen, abzahlen. Auf dem Grundstück kannst du Hanftöpfe, Pilzkisten und eine Brennerei bauen (Zubehör im Baumarkt). Verkauf nicht in fremden Gang-Revieren. Nachbarn mit ❗ haben Aufträge. Halte deinen 🍺-Pegel oben.</p>`);
 }
 $('menu').addEventListener('input', e => { const k = e.target.dataset.slide; if (k) { opt[k] = +e.target.value; saveOpt(); } });
@@ -1515,5 +1516,5 @@ function persist() {
 setInterval(persist, 5000);
 addEventListener('pagehide', persist);
 window.claude?.hot?.snapshot(() => ({ running, S: { ...S, x: player.position.x, z: player.position.z } }));
-if (location.hostname === 'localhost') window.__game = { npcs, spawnNPC, player, P, dress, openTailor, rebuild: () => plot.rebuild(S.build, PAINTS[S.paint]), indoor3d, getS: () => S, truck, arms, ambience, under, stolen, story, crime, moped, openDealer, dealerAt, getWanted: () => wanted, setDay: v => { day = v; }, life, setCam: (y, pi, d) => { if (y === null) { camPitch = 0.42; camDist = 8.5; } else { camYaw = y; camPitch = pi; camDist = d; } }, jump, plot, bigMap, openMap, startBuild, place, stopBuild, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, P, fx, player, npcs, world, act, punch, consume, openInv, openShop, openGrill, closeMenu, chunkKind };
+if (location.hostname === 'localhost') window.__game = { saga, npcs, spawnNPC, player, P, dress, openTailor, rebuild: () => plot.rebuild(S.build, PAINTS[S.paint]), indoor3d, getS: () => S, truck, arms, ambience, under, stolen, story, crime, moped, openDealer, dealerAt, getWanted: () => wanted, setDay: v => { day = v; }, life, setCam: (y, pi, d) => { if (y === null) { camPitch = 0.42; camDist = 8.5; } else { camYaw = y; camPitch = pi; camDist = d; } }, jump, plot, bigMap, openMap, startBuild, place, stopBuild, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, P, fx, player, npcs, world, act, punch, consume, openInv, openShop, openGrill, closeMenu, chunkKind };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});

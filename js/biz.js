@@ -82,7 +82,7 @@ export function makeBiz(ctx) {
   }
   function crewMenu() {
     const s = S(), crew = s.crew, wares = Object.keys(PRICE).reduce((a, k) => a + (s.inv[k] || 0), 0), cash = crew.reduce((a, m) => a + m.cash, 0);
-    let html = money();
+    let html = money() + big('missions', '⭐ Missionen');
     if (!crew.length) html += `<p>Du hast noch keine Leute. ${unlocked() ? 'Sprich Nachbarn mit 💼 über dem Kopf an.' : 'Brenn oder ernte erst mal selbst was, dann melden sich Nachbarn mit 💼 über dem Kopf.'}</p>`;
     else html += big('give', `📦 Ware gerecht verteilen (${wares})`, !wares) + big('collect', `💶 Alles abkassieren (${cash} €)`, !cash) + `<p><b>${s.crewName}</b> (${crew.length} von ${MAX_CREW})</p>` + crew.map(memberCard).join('');
     html += vanCard();
@@ -264,6 +264,7 @@ export function makeBiz(ctx) {
   function button(cmd) {
     const [what, arg, more] = cmd.split(':'), s = S(), m = s.crew[+arg];
     if (what === 'crew') return crewMenu();
+    if (what === 'missions') return ctx.missions();
     if (what === 'racket') return racket(arg.replace(/_/g, ':'));
     if (what === 'flirt') return flirt(arg);
     if (what === 'gf') return gf(arg);
