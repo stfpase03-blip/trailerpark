@@ -145,10 +145,11 @@ export function homeCamp(c) {
   const X = c.X, Z = c.Z, r = c.r;
   drive(c);
   arch(c, 'REDNECK PARK', 'Home sweet trailer');
-  c.trailer(X + 22, Z + 18, '#8fc7d9', 1, 11, true);
+  c.trailer(X + 22, Z + 26, '#8fc7d9', 1, 11, true);
   c.kiosk(X + 49, Z + 22);
   const cars = { n: 2 };
-  [[50.5, 36], [50.5, 47], [50.5, 58], [21.5, 49], [21.5, 59]].forEach(([x, z], i) => slot(c, X + x, Z + z - 1.5, x < 36 ? -1 : 1, i, null, i === 1, cars));
-  c.car(X + 44, Z + 29, '#b34a3a'); c.fire(X + 43, Z + 41); c.bin(X + 12, Z + 16); c.toilet(X + 14, Z + 12.5);
+  // dein Heim steckt mitten in der Reihe: Nachbarn direkt davor und dahinter
+  [[50.5, 34.5], [50.5, 45.5], [50.5, 56.5], [21.5, 16], [21.5, 47.5], [21.5, 58]].forEach(([x, z], i) => slot(c, X + x, Z + z, x < 36 ? -1 : 1, i, null, i === 1, cars));
+  c.car(X + 44, Z + 29, '#b34a3a'); c.fire(X + 43, Z + 41); c.bin(X + 10.5, Z + 30); c.toilet(X + 10.5, Z + 35);
   for (let i = 0; i < 12; i++) c.bottle(X + r.range(40, 60), Z + r.range(26, 56));
 }

@@ -62,8 +62,8 @@ function cell(i, j) {
   const r = seeded(i + 1700, j - 1300), bx = i * CELL, bz = j * CELL;
   const sites = [];
   if (i === 0 && j === 0) {
-    sites.push(site('home', -1, -1, 1, 1, { '0,0': 'home', '0,-1': 'plot', '1,0': 'camp', '0,1': 'camp', '-1,1': 'camp', '-1,0': 'baumarkt', '1,1': 'puff', '-1,-1': 'cabin', '1,-1': 'friend' }, { centre: [0, 0], fixedE: 0 }));
-    for (const [kind, x, z] of [['schrott', -2, 0], ['friend', -2, 1], ['friend', -2, -2], ['junk', 2, 1]]) sites.push(one(kind, x, z, { ring: false, fixedE: 0 }));
+    sites.push(site('home', -1, -1, 1, 1, { '0,0': 'home', '0,-1': 'camp', '1,0': 'camp', '0,1': 'camp', '-1,1': 'camp', '-1,0': 'baumarkt', '1,1': 'puff', '-1,-1': 'cabin', '1,-1': 'friend' }, { centre: [0, 0], fixedE: 0 }));
+    for (const [kind, x, z] of [['plot', 2, -2], ['schrott', -2, 0], ['friend', -2, 1], ['friend', -2, -2], ['junk', 2, 1]]) sites.push(one(kind, x, z, { ring: false, fixedE: 0 }));
   } else if (i === 0 && j === -1) sites.push(park('kartell', -1, -5, 1, -4, r));
   else if (i === 0 && j === 1) sites.push(park('geier', -1, 3, 1, 4, r));
   else if (i === 1 && j === 1) sites.push(park('ratten', 4, 4, 6, 5, r));
@@ -143,6 +143,8 @@ function edges(c) {
       c.edges.push({ pts: way, road: false });
     }
   }
+  // versteckte Zufahrt zu deinem Grundstück
+  if (c.i === 0 && c.j === 0) { const way = []; curve({ x: 132.5, z: -59.5 }, { x: 142, z: -46 }, { x: 167, z: -46 }, { x: 164.5, z: -70 }, way); c.edges.push({ pts: way, road: false }); }
   c.edges.forEach(index);
   return c.edges;
 }
@@ -195,7 +197,7 @@ const kinds = new Map();
 export function chunkKind(cx, cz) {
   const k = cx + ',' + cz;
   let v = kinds.get(k);
-  if (!v) kinds.set(k, v = siteAt(cx, cz)?.kinds[k] || (noise(cx / 2.3 + 40, cz / 2.3) > 0.52 ? 'forest' : 'wild'));
+  if (!v) kinds.set(k, v = siteAt(cx, cz)?.kinds[k] || (Math.abs(cx - 2) <= 1 && Math.abs(cz + 2) <= 1) && 'forest' || (noise(cx / 2.3 + 40, cz / 2.3) > 0.52 ? 'forest' : 'wild'));
   return v;
 }
 const LAND = { type: 'nature', gang: null, key: 'land', centre: [1e9, 1e9] };

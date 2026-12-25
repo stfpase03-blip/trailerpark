@@ -73,7 +73,7 @@ export const PAINTS = ['#8fc7d9', '#e9e4d4', '#f0c26b', '#d98a8a', '#c9d98f', '#
 
 const C = PLOT.cell;
 // Bauflächen: das Grundstück zum Kaufen und dein Vorgarten
-export const AREAS = [{ x: PLOT.x, z: PLOT.z, nx: PLOT.n, nz: PLOT.n }, { x: 12.5, z: 22.5, nx: 8, nz: 8 }];
+export const AREAS = [{ x: PLOT.x, z: PLOT.z, nx: PLOT.n, nz: PLOT.n }, { x: 12.5, z: 29.5, nx: 8, nz: 5 }];
 export const BIG = { trailer: [4, 2], miet: [4, 2] };
 export const size = (t, r) => { const [w, h] = BIG[t] || [1, 1]; return r % 2 ? [h, w] : [w, h]; };
 export const centre = p => { const [w, h] = size(p.t, p.r), A = AREAS[p.a || 0]; return [A.x + (p.i + w / 2) * C, A.z + (p.j + h / 2) * C]; };

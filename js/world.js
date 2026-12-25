@@ -18,7 +18,7 @@ export const CHUNK = 64;
 export const ROAD = 9;
 const VIEW = 3;
 // Baufeld auf dem eigenen Grundstück (Kachel 0/-1)
-export const PLOT = { x: 14, z: -50, cell: 2.5, n: 18 };
+export const PLOT = { x: 142, z: -116, cell: 2.5, n: 18 };
 const mod = (a, n) => ((a % n) + n) % n;
 
 export { chunkKind };
@@ -333,7 +333,14 @@ export class Chunk {
     }
     this.cyl(x0 + 2, z0 + len + 1.5, 0.15, 1.1, '#666666', true);
     this.b.add('box', x0 + 2, 1.3, z0 + len + 1.5, 0.8, 0.45, 0.5, '#d8342c').add('box', x0 + 2.45, 1.5, z0 + len + 1.5, 0.05, 0.4, 0.2, '#ffd21f');
-    for (let i = 0; i < 5; i++) this.tree(X + 11.5, Z + 14 + i * 11, 1);
+    // Wald rundherum, nur die Zufahrt bleibt offen
+    const r = this.r;
+    for (let i = 0; i < 70; i++) {
+      const x = X + r.range(1, 63), z = Z + r.range(1, 63);
+      const onLot = x > x0 - 2 && x < x0 + len + 2 && z > z0 - 2 && z < z0 + len + 2;
+      if (!onLot && !(z > z0 + len && Math.abs(x - x0 - len / 2) < 5)) this.tree(x, z, r.range(0.9, 1.4), r() < 0.75);
+    }
+    this.rect(x0 + len / 2 - X - 1.8, z0 + len - Z, 3.6, Z + CHUNK - z0 - len, 0.02, '#b59a68');
   }
   police() {
     const x = this.X + 36, z = this.Z + 28, b = this.b;

@@ -132,6 +132,8 @@ function load(d) {
       S = { ...fresh(), ...d, stats: { ...fresh().stats, ...d.stats }, res: { ...fresh().res, ...d.res } };
       // alte Spielstände: wer schon gebaut hat, behält das Grundstück
       if (d.lot === undefined) { S.lot = (d.build?.length || 0) > 1; if (!S.lot) S.build = []; S.x = 22; S.z = 30; }
+      // der Vorgarten ist schmaler geworden: was nicht mehr passt, gibt's Geld zurück
+      S.build = S.build.filter(p => { if (inside(p)) return true; for (const [k, v] of Object.entries(PIECES[p.t].cost)) if (k === 'geld') S.money += v; else S.res[k] += v; return false; });
     }
   } catch { /* ohne Spielstand starten */ }
 }
@@ -315,6 +317,8 @@ function updateNPC(n, dt) {
         n.consume = startConsume(kind, (m, f) => { if (m.distanceTo(player.position) < 30) for (let i = 0; i < 3; i++) puff(m.x + f.x * (0.2 + i * 0.12), m.y, m.z + f.z * (0.2 + i * 0.12), '#dddddd', 0.14, 0.5, 1.4); });
       }
     }
+  } else if (n.role === 'crew' && biz.deal(n, dt)) {
+    // verkauft gerade
   } else if (Math.hypot(p.x - n.spot.x, p.z - n.spot.z) > 1.5) {
     // zurück an den Stammplatz
     if (p.distanceTo(player.position) > 60) p.set(n.spot.x, 0, n.spot.z);
@@ -782,7 +786,7 @@ let lotAsk = 0;
 function buyLot() {
   if (S.money < LOT_PRICE) { sfx.bad(); return toast(`Das Grundstück kostet ${LOT_PRICE} €. Dir fehlen noch ${LOT_PRICE - S.money} €.`); }
   if (performance.now() - lotAsk > 5000) { lotAsk = performance.now(); return toast(`Grundstück für ${LOT_PRICE} € kaufen? Nochmal drücken.`); }
-  S.money -= LOT_PRICE; S.lot = estate.lot = true; sfx.coin(); story.xp(60); world.refresh(0, -1); save();
+  S.money -= LOT_PRICE; S.lot = estate.lot = true; sfx.coin(); story.xp(60); world.refresh(2, -2); save();
   toast('🏗️ Gehört dir! Hier kannst du jetzt dein Imperium bauen.');
 }
 function paintTrailer() {
@@ -855,7 +859,7 @@ function closeMenu() { menuOpen = false; grill = null; $('menu').hidden = true; 
 const row = (id, label, btn, attr, off) => `<div class="row"><span class="ico">${ITEMS[id].i}</span><span class="grow"><b>${label}</b><small>${ITEMS[id].d}</small></span><button ${attr}="${id}" ${off ? 'disabled' : ''}>${btn}</button></div>`;
 function openInv() {
   const ids = Object.keys(ITEMS).filter(i => S.inv[i] > 0);
-  openMenu('🎒 Plastiktüte', (ids.map(i => row(i, `${ITEMS[i].n} × ${S.inv[i]}`, 'Nehmen', 'data-use')).join('') || '<p>Gähnende Leere. Ab zum Kiosk.</p>') + `<p>Leergut: ${S.inv.leer || 0} (am Kiosk abgeben)</p><button class="big" data-biz="crew">👥 Deine Leute</button><button class="big" data-biz="shell">🎲 Hütchenspiel aufbauen</button>`);
+  openMenu('🎒 Plastiktüte', (ids.map(i => row(i, `${ITEMS[i].n} × ${S.inv[i]}`, 'Nehmen', 'data-use')).join('') || '<p>Gähnende Leere. Ab zum Kiosk.</p>') + `<p>Leergut: ${S.inv.leer || 0} (am Kiosk abgeben)</p><button class="big" data-biz="crew">👥 Deine Leute</button>`);
 }
 function openShop() {
   let html = `<p>Dein Geld: <b>${S.money} €</b></p>`;

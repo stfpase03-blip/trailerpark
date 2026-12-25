@@ -1,4 +1,4 @@
-// Geschäfte und Privatleben: eigene Gang, Freundin, Puff, Schutzgeld, Hütchenspiel
+// Geschäfte und Privatleben: eigene Gang, Freundin, Puff, Schutzgeld
 import * as THREE from 'three';
 import { DRUGS } from './drugs.js';
 import { PLOT } from './world.js';
@@ -12,6 +12,8 @@ export const CREW_NAMES = ['Dosenbande', 'Trailer-Kings', 'Die Unrasierten', 'Fe
 export const CREW_COLORS = ['#2f6fd0', '#d8438a', '#e8e4da', '#e8762a'];
 const uniform = color => ({ tank: false, stain: false, stripes: true, shorts: false, shades: true, beard: false, shirt: color, pants: '#1d1f26', shoe: '#f2f2f2', style: 'cap', capColor: color, uniform: true });
 const MAX_CREW = 4, MAX_WORKERS = 5;
+// wo deine Leute verkaufen
+const BEATS = [{ n: 'Redneck Park', x: 36, z: 100 }, { n: 'Stadt (Osten)', x: 324.5, z: 30 }, { n: 'Obdachlosenviertel (Westen)', x: -251.5, z: -12 }];
 
 const emoji = {};
 function badge(sign) {
@@ -39,12 +41,16 @@ export function makeBiz(ctx) {
 
   // ---------- eigene Gang ----------
   const stock = m => Object.values(m.ware).reduce((a, b) => a + b, 0);
+  const beat = m => BEATS[m.beat ?? (m.beat = S().crew.indexOf(m) % BEATS.length)];
+  const homeSpot = () => S().lot ? { x: PLOT.x + PLOT.n * PLOT.cell / 2, z: PLOT.z + PLOT.n * PLOT.cell - 1.5 } : { x: 24, z: 36 };
+  const memberOf = n => S().crew.find(m => 'crew:' + m.id === n.spot.key);
+  const sell = (m, k) => { m.ware[k]--; const sum = Math.round(PRICE[k] * rnd(1.1, 1.5) * 0.7); m.cash += sum; ctx.story.xp(2); if (!stock(m)) toast(`📦 ${m.name} ist ausverkauft. ${m.cash} € warten auf dich.`); return sum; };
   function crewMenu() {
     const s = S(), crew = s.crew, wares = Object.keys(PRICE).reduce((a, k) => a + (s.inv[k] || 0), 0), cash = crew.reduce((a, m) => a + m.cash, 0);
     let html = money();
     if (!crew.length) html += `<p>Du hast noch keine Leute. ${unlocked() ? 'Sprich Nachbarn mit 💼 über dem Kopf an.' : 'Brenn oder ernte erst mal selbst was, dann melden sich welche.'}</p>`;
     else {
-      html += `<p><b>${s.crewName}</b></p>` + crew.map((m, i) => row('🧢', m.name, `${stock(m)} Ware dabei · ${m.cash} € kassiert · behält 30 %`, 'fire:' + i, 'Rauswerfen')).join('');
+      html += `<p><b>${s.crewName}</b></p>` + crew.map((m, i) => row('🧢', m.name, `${stock(m)} Ware dabei · ${m.cash} € kassiert · behält 30 %`, 'fire:' + i, 'Rauswerfen') + row('📍', beat(m).n, stock(m) ? 'verkauft dort gerade' : 'wartet auf Ware', 'beat:' + i, 'Revier wechseln')).join('');
       html += big('give', `📦 Deine Ware verteilen (${wares})`, !wares) + big('collect', `💶 Abkassieren (${cash} €)`, !cash);
       html += '<p><b>Name</b></p><p>' + CREW_NAMES.map((n, i) => `<button data-biz="name:${i}">${s.crewName === n ? '✔ ' : ''}${n}</button>`).join(' ') + '</p><p><b>Farbe</b></p><p>' + CREW_COLORS.map((c, i) => `<button data-biz="color:${i}" style="background:${c};width:52px;height:36px;border:${s.crewColor === c ? '4px solid #fff' : 'none'}"></button>`).join(' ') + '</p>';
     }
@@ -55,27 +61,61 @@ export function makeBiz(ctx) {
     who = n; say(n.obj, pick(L.hireask));
     ctx.openMenu(`💼 ${n.name} sucht Arbeit`, money() + '<p>Verkauft deine Ware, während du unterwegs bist. Du bekommst 70 % vom Erlös.</p>' + big('hire', 'Einstellen (20 € Handgeld)', S().money < 20));
   }
-  // Leute hängen in deiner Kluft am Grundstück rum
+  // Mit Ware stehen sie in ihrem Revier und verkaufen, ohne Ware warten sie bei dir
   function hangouts() {
-    const p = player.position, x = S().lot ? PLOT.x + PLOT.n * PLOT.cell / 2 : 24, z = S().lot ? PLOT.z + PLOT.n * PLOT.cell - 1.5 : 38;
-    const near = Math.hypot(p.x - x, p.z - z) < 70;
+    const p = player.position;
     S().crew.forEach((m, i) => {
-      const key = 'crew:' + m.id;
-      if (!near || npcs.some(n => n.spot?.key === key)) return;
-      const spot = { key, x: x - 6 + i * 3.5, z };
+      const key = 'crew:' + m.id, selling = stock(m) > 0, base = selling ? beat(m) : homeSpot();
+      const spot = { key, x: base.x + (selling ? i % 2 * 3 : i * 2.5 - 4), z: base.z + i * 1.5, selling };
+      const old = npcs.find(n => n.spot?.key === key);
+      if (old) { old.spot = spot; return; }
+      if (Math.hypot(p.x - spot.x, p.z - spot.z) > 75) return;
       const n = spawnNPC(spot.x, spot.z, 'crew', spot, { ...m.look, ...uniform(S().crewColor) }, { female: m.female, voice: m.voice });
-      n.name = m.name; n.idle = i % 2 ? 'Idle_FoldArms_Loop' : 'Idle_Talking_Loop'; n.hp = 90;
+      n.name = m.name; n.idle = i % 2 ? 'Idle_FoldArms_Loop' : 'Idle_Talking_Loop'; n.hp = 90; n.wait = 1;
     });
-    for (const n of [...npcs]) if (n.role === 'crew' && !S().crew.some(m => 'crew:' + m.id === n.spot.key)) removeNPC(n);
+    for (const n of [...npcs]) if (n.role === 'crew' && !memberOf(n)) removeNPC(n);
   }
   const dropCrew = () => { for (const n of [...npcs]) if (n.role === 'crew') removeNPC(n); };
+  const face = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
+  // wird für jede Figur deiner Gang in jedem Bild aufgerufen; false = nichts zu verkaufen
+  function deal(n, dt) {
+    const m = memberOf(n), p = n.obj.position, spot = n.spot;
+    if (!m || !spot.selling) { n.cust = null; return false; }
+    if (Math.hypot(p.x - spot.x, p.z - spot.z) > 45) { n.cust = null; return false; } // erst zurück ins Revier
+    n.wait -= dt;
+    let c = n.cust;
+    if (c && (!npcs.includes(c) || c.ko || c.state === 'fight' || (n.custT -= dt) < 0)) { c.served = true; c = n.cust = null; }
+    if (c) {
+      const q = c.obj.position, d = p.distanceTo(q);
+      n.yaw = face(p, q); n.idle = 'Idle_Talking_Loop';
+      c.state = 'idle'; c.t = 2; c.consume = null;
+      if (d > 1.4) n.speed = 1.8;
+      else {
+        c.yaw = face(q, p); c.served = true; n.cust = null; n.wait = rnd(5, 9);
+        const k = Object.keys(m.ware).find(k => m.ware[k] > 0), sum = sell(m, k);
+        say(n.obj, pick(L.dealer), m.name); say(c.obj, pick(L.buy)); n.punch = 0; play('paper');
+        if (p.distanceTo(player.position) < 30) toast(`🤝 ${m.name} vertickt ${DRUGS[k]?.n || 'Schnaps'}: +${sum} €`);
+      }
+    } else if (n.wait <= 0) {
+      const free = npcs.filter(q => q.role === 'bewohner' && !q.served && !q.ko && q.state !== 'fight' && !q.offer && !q.client && Math.hypot(q.obj.position.x - spot.x, q.obj.position.z - spot.z) < 18);
+      free.sort((a, b) => a.obj.position.distanceTo(p) - b.obj.position.distanceTo(p));
+      if (free[0]) n.cust = free[0];
+      else { const a = rnd(0, 6.28); n.cust = spawnNPC(spot.x + Math.sin(a) * 11, spot.z + Math.cos(a) * 11); }
+      n.custT = 16;
+    } else {
+      // ein bisschen auf und ab gehen
+      if (!n.stroll || (n.strollT -= dt) < 0) { n.stroll = { x: spot.x + rnd(-6, 6), z: spot.z + rnd(-6, 6) }; n.strollT = rnd(3, 6); }
+      if (Math.hypot(n.stroll.x - p.x, n.stroll.z - p.z) > 0.8) { n.yaw = face(p, n.stroll); n.speed = 1.3; }
+    }
+    return true;
+  }
+  // außer Sicht läuft der Verkauf im Hintergrund weiter
   function sales() {
     for (const m of S().crew) {
       const k = Object.keys(m.ware).find(k => m.ware[k] > 0);
       if (!k || Math.random() > 0.5) continue;
       if (Math.random() < 0.04) { m.ware = {}; toast(`🚓 ${m.name} wurde gefilzt. Die Ware ist weg.`); continue; }
-      m.ware[k]--; m.cash += Math.round(PRICE[k] * rnd(1.1, 1.5) * 0.7); ctx.story.xp(2);
-      if (!stock(m)) toast(`📦 ${m.name} ist ausverkauft. ${m.cash} € warten auf dich.`);
+      if (!npcs.some(n => n.spot?.key === 'crew:' + m.id && n.obj.position.distanceTo(player.position) < 60)) sell(m, k);
     }
   }
 
@@ -121,7 +161,7 @@ export function makeBiz(ctx) {
   }
   function breakup() { toast(`💔 ${S().love.name} ist weg.`); S().love = null; for (const n of [...npcs]) if (n.role === 'gf') removeNPC(n); }
   function girlfriend() {
-    const love = S().love, p = player.position, x = S().lot ? PLOT.x + PLOT.n * PLOT.cell / 2 + 6 : 27, z = S().lot ? PLOT.z + PLOT.n * PLOT.cell - 3 : 27;
+    const love = S().love, p = player.position, x = S().lot ? PLOT.x + PLOT.n * PLOT.cell / 2 + 6 : 27, z = S().lot ? PLOT.z + PLOT.n * PLOT.cell - 3 : 31;
     if (!love?.together || Math.hypot(p.x - x, p.z - z) > 70 || npcs.some(n => n.role === 'gf')) return;
     const n = spawnNPC(x, z, 'gf', { key: 'gf', x, z }, love.look, { female: true, voice: love.voice }); n.name = love.name; n.idle = 'Idle_Loop'; n.hp = 200;
   }
@@ -184,22 +224,9 @@ export function makeBiz(ctx) {
     if (Math.random() < 0.25) { ctx.addWanted(4.5); toast('📱 Der Kioskmann ruft die Bullen!'); return ctx.closeMenu(); }
     const sum = 15 + S().crew.length * 8 + (rnd(0, 10) | 0); S().money += sum; play('coin'); ctx.story.xp(8); toast(`🤜 Schutzgeld kassiert: +${sum} €`);
   }
-  let shellWait = 0;
-  function shellGame() {
-    ctx.closeMenu();
-    if (performance.now() < shellWait) return toast('Die Leute sind noch misstrauisch.');
-    const marks = npcs.filter(n => n.role === 'bewohner' && !n.ko && n.state !== 'fight' && dist(n) < 9);
-    if (!marks.length) return toast('🎲 Hier ist keiner zum Abzocken.');
-    shellWait = performance.now() + 25000;
-    const n = pick(marks); n.yaw = Math.atan2(player.position.x - n.obj.position.x, player.position.z - n.obj.position.z); n.state = 'idle'; n.t = 4; P.action = 'PickUp_Table'; P.use = 1.2; play('wood');
-    if (Math.random() < 0.25) { n.state = 'fight'; n.target = P; n.brave = true; say(n.obj, L.cheat[0]); return toast('Aufgeflogen!'); }
-    const sum = 4 + (rnd(0, 14) | 0); S().money += sum; say(n.obj, L.lost[0]); ctx.story.xp(4); toast(`🎲 Hütchenspiel: +${sum} €`);
-  }
-
   function button(cmd) {
     const [what, arg] = cmd.split(':'), s = S();
     if (what === 'crew') return crewMenu();
-    if (what === 'shell') return shellGame();
     if (what === 'racket') return racket(arg.replace(/_/g, ':'));
     if (what === 'flirt') return flirt(arg);
     if (what === 'gf') return gf(arg);
@@ -215,6 +242,7 @@ export function makeBiz(ctx) {
     }
     if (what === 'collect') { const cash = s.crew.reduce((a, m) => a + m.cash, 0); s.money += cash; for (const m of s.crew) m.cash = 0; play('coin'); }
     if (what === 'fire') { s.crew.splice(+arg, 1); }
+    if (what === 'beat') { const m = s.crew[+arg]; m.beat = (m.beat + 1) % BEATS.length; }
     if (what === 'name') s.crewName = CREW_NAMES[+arg];
     if (what === 'color') { s.crewColor = CREW_COLORS[+arg]; dropCrew(); }
     crewMenu();
@@ -233,5 +261,5 @@ export function makeBiz(ctx) {
     if (unlocked() && S().crew.length < MAX_CREW && count('seek') < 2) { const n = pick(free.filter(n => !n.single)); if (n) { n.seek = true; n.tag = badge('💼'); n.obj.add(n.tag); } }
     if (!S().love?.together && count('single') < 2) { const n = pick(free.filter(n => n.female && !n.tag)); if (n) { n.single = true; n.tag = badge('💘'); n.obj.add(n.tag); } }
   }
-  return { update, button, workerMenu, actionFor, hireMenu, flirtMenu, gfMenu, puffMenu, crewMenu, protect };
+  return { update, deal, button, workerMenu, actionFor, hireMenu, flirtMenu, gfMenu, puffMenu, crewMenu, protect };
 }
