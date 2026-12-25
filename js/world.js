@@ -164,10 +164,10 @@ export class Chunk {
     const clean = hilly || ['plot', 'suburb', 'mode', 'cabin'].includes(this.kind);
     for (let i = 0; i < (clean ? 0 : 26); i++) {
       const s = r.range(1, 4.5);
-      this.rect(r.range(1, CHUNK - 6), r.range(1, CHUNK - 6), s, s * r.range(0.4, 1.2), 0.012 + i * 0.0004, r.pick(['#8d7048', '#7a6240', '#9c8456', '#6f8f40']));
+      this.rect(r.range(left ? ROAD + 0.5 : 1, CHUNK - 6), r.range(top ? ROAD + 0.5 : 1, CHUNK - 6), s, s * r.range(0.4, 1.2), 0.012 + i * 0.0004, r.pick(['#8d7048', '#7a6240', '#9c8456', '#6f8f40']));
     }
     for (let i = 0; i < (clean ? 0 : 90); i++) {
-      const x = X + r.range(1, CHUNK - 1), z = Z + r.range(1, CHUNK - 1);
+      const x = X + r.range(left ? ROAD + 0.5 : 1, CHUNK - 1), z = Z + r.range(top ? ROAD + 0.5 : 1, CHUNK - 1);
       if (!(this.kind === 'home' && x < 33 && z > 22 && z < 43) && !(['home', 'camp'].includes(this.kind) && i % 2)) this.litter(x, z);
     }
 
@@ -183,9 +183,8 @@ export class Chunk {
     else if (this.kind === 'forest') yield* this.forest();
     else if (this.kind === 'wild') this.wild();
     else if (this.kind === 'field') yield* this.field();
-    if (isRiver(cz)) this.river();
     else if (this.kind === 'cabin') this.cabin();
-    else {
+    else if (!isRiver(cz)) {
       const plan = [
         [[22, 22], [50, 25], [24, 49], [48, 51]], [[22.7, 22.7], [50, 19], [42, 50]], [[22.7, 22.7], [51, 40], [27, 51]],
         [[22.7, 22.7], [49, 47]], [[22.7, 22.7], [50, 23], [23, 46], [51, 51]],
@@ -201,6 +200,7 @@ export class Chunk {
         q++;
       }
     }
+    if (isRiver(cz)) this.river();
     // Findlinge zum Steine klopfen
     if (!['plot', 'lake', 'home', 'camp', 'wild', 'forest', 'field'].includes(this.kind)) for (let i = r() * 3 | 0; i >= 0; i--) this.rock(X + r.range(11, 15), Z + r.range(12, 60));
     // Laterne am Straßenrand
@@ -291,7 +291,12 @@ export class Chunk {
     this.thing('trash', x, z, 1.7);
   }
   // in der Natur bleiben Straße und Waldweg frei
-  blocked(x, z) { return this.hilly && (near(x, z).d < 6.5 || near(x, z, false).d < 2.8 || river(x, z)?.d < 9.5); }
+  // Nichts auf Straßen: weder auf den geraden an der Kachelkante noch auf Landstraßen und Wegen
+  blocked(x, z) {
+    const { cx, cz } = this;
+    if (cx !== undefined && ((z - this.Z < ROAD + 1.2 && hasRoad(cx, cz, 'top')) || (x - this.X < ROAD + 1.2 && hasRoad(cx, cz, 'left')))) return true;
+    return this.hilly && (near(x, z).d < 6.5 || near(x, z, false).d < 2.8 || river(x, z)?.d < 9.5);
+  }
   grow(model, x, z, s, sink = 0.05) {
     const a = this.r() * 6.28;
     if (!this.blocked(x, z)) this.nat.push([model, x, (this.hilly ? height(x, z) : 0) - sink, z, s, a]);
@@ -421,7 +426,7 @@ export class Chunk {
     if (r() < 0.25) this.toilet(x - 10, z - face * 9);
     for (let i = 0; i < 4; i++) if (r() < 0.55) this.bottle(x + r.range(-11, 11), z + face * r.range(-1, 10));
     if (r() < 0.5) for (let i = 0; i < 3; i++) this.tire(x + 10, z + face * 5, 0.14 + i * 0.28);
-    for (const [dx, dz] of [[-10, 1], [9, 3], [-6, 8], [8, 9], [2, 10], [-10.5, -6], [10, -8], [-1, 6]]) if (r() < 0.72) DECO[r.pick(YARD)](this, x + dx + r.range(-1, 1), z + face * dz);
+    for (const [dx, dz] of [[-10, 1], [9, 3], [-6, 8], [8, 9], [2, 10], [-10.5, -6], [10, -8], [-1, 6]]) if (r() < 0.72) { const px = x + dx + r.range(-1, 1), pz = z + face * dz; if (!this.blocked(px, pz - 1.5)) DECO[r.pick(YARD)](this, px, pz); }
     // Lichterkette zwischen zwei Pfosten
     if (r() < 0.4) {
       for (const s of [-5, 5]) this.cyl(x + s, z + face * 4.5, 0.12, 2.9, '#555555', true);

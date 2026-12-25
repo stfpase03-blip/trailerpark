@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { seeded } from './util.js';
 import { DECO, YARD } from './deco.js';
-import { GANGS, regionOf } from './zones.js';
+import { GANGS, regionOf, hasRoad } from './zones.js';
 
 const WALL = ['#ece8dc', '#ece8dc', '#d9d3c0', '#b9c8cc', '#c9b592', '#a8785a', '#c8d3b8', '#d8b0a0', '#8f9aa4'];
 const ROOF = ['#cfd3d6', '#b8bcc0', '#8b8f95', '#a9775a', '#6e6a66', '#e4e4e0'];
@@ -89,9 +89,10 @@ function clutter(c, x, z) {
 
 function drive(c) {
   const X = c.X, Z = c.Z, r = c.r;
-  c.rect(32.4, 0, 7.2, 64, 0.03, '#b6a582');
-  for (const x of [34, 37.2]) c.rect(x, 0, 0.8, 64, 0.036, '#96835f');
-  for (let i = 0; i < 30; i++) c.rect(r.range(32.5, 38.8), r.range(0, 63), r.range(0.3, 1), r.range(0.3, 1.4), 0.038 + i * 0.0001, r.pick(['#a8956f', '#c4b494', '#8a7a5a']));
+  const from = hasRoad(c.cx, c.cz, 'top') ? 9 : 0;
+  c.rect(32.4, from, 7.2, 64 - from, 0.03, '#b6a582');
+  for (const x of [34, 37.2]) c.rect(x, from, 0.8, 64 - from, 0.036, '#96835f');
+  for (let i = 0; i < 30; i++) c.rect(r.range(32.5, 38.8), r.range(from, 62.5), r.range(0.3, 1), r.range(0.3, 1.4), 0.038 + i * 0.0001, r.pick(['#a8956f', '#c4b494', '#8a7a5a']));
   for (const k of [13, 34, 55]) {
     c.cyl(X + 31.4, Z + k, 0.24, 7, '#6e543a', true);
     c.b.add('box', X + 31.4, 6.7, Z + k, 1.7, 0.14, 0.14, '#6e543a');
