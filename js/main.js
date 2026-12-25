@@ -30,7 +30,8 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 const touch = matchMedia('(pointer: coarse)').matches;
 renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.6 : 2));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.autoUpdate = false; // nur jedes zweite Bild, siehe frame()
 const scene = new THREE.Scene();
 const DAYSKY = new THREE.Color('#a9d8f0'), DUSK = new THREE.Color('#f0a06a'), NIGHT = new THREE.Color('#1b2650');
 scene.background = DAYSKY.clone();
@@ -40,7 +41,7 @@ const hemi = new THREE.HemisphereLight('#d4e8ff', '#8c8a45', 1.55); scene.add(he
 const sun = new THREE.DirectionalLight('#ffe3ad', 2.4); scene.add(sun, sun.target);
 sun.castShadow = true;
 sun.shadow.mapSize.set(touch ? 1024 : 2048, touch ? 1024 : 2048);
-Object.assign(sun.shadow.camera, { left: -35, right: 35, top: 35, bottom: -35, near: 1, far: 120 });
+Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 28, bottom: -28, near: 1, far: 120 });
 sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
 
 const clouds = new THREE.Group(); scene.add(clouds);
@@ -337,9 +338,16 @@ function updateNPC(n, dt) {
     if (n.state === 'walk' && Math.hypot(p.x - bx, p.z - bz) > 0.01) n.yaw += 1.6;
   }
   n.obj.rotation.y = n.yaw;
-  n.obj.visible = p.distanceTo(player.position) < 85;
+  const far = p.distanceTo(player.position), u = n.obj.userData;
+  n.obj.visible = far < Math.min(70, level.far);
+  for (const e of u.eyes) e.visible = far < 18;
+  u.mesh.castShadow = far < 18;
   if (n.state === 'fight') { n.consume = null; n.idle = 'Idle_Loop'; n.hook = n.role === 'bulle'; }
-  animate(n.obj, n, dt);
+  // ferne Figuren nur jedes dritte Bild neu stellen, unsichtbare fast nie
+  n.lag = (n.lag || 0) + dt;
+  const every = !n.obj.visible ? 12 : far > 26 ? 3 : 1;
+  if ((n.seq = (n.seq ?? (Math.random() * 12 | 0)) + 1) % every) return;
+  animate(n.obj, n, n.lag); n.lag = 0;
 }
 
 // ---------- Springen ----------
@@ -931,19 +939,41 @@ $('menu').addEventListener('click', e => {
   const price = deal ? priceOf(dealing, id) : ITEMS[id].p;
   if (S.money >= price) { S.money -= price; S.inv[id] = (S.inv[id] || 0) + 1; sfx.coin(); if (deal) openDealer(dealing); else openShop(); }
 });
-function applyOpt() {
-  const g = opt.gfx ?? 2;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, [1, 1.3, touch ? 1.6 : 2][g]));
-  sun.castShadow = g > 0;
-  scene.fog.near = [50, 65, 80][g]; scene.fog.far = [130, 165, 195][g];
-  world.lod = [42, 56, 68][g];
+// Grafikstufen: Schärfe, Schatten, Sichtweiten
+const LEVELS = [
+  { pr: 0.9, shadow: false, lod: 28, small: 45, near: 40, far: 90 },
+  { pr: 1.1, shadow: false, lod: 34, small: 55, near: 50, far: 115 },
+  { pr: 1.25, shadow: true, lod: 42, small: 68, near: 60, far: 140 },
+  { pr: 1.6, shadow: true, lod: 54, small: 90, near: 70, far: 175 },
+];
+let autoLevel = touch ? 2 : 3, ceiling = 3, fpsFrames = 0, fpsTime = 0, fpsGood = 0, level = LEVELS[2];
+function applyLevel(i) {
+  level = LEVELS[i];
+  renderer.setPixelRatio(Math.min(devicePixelRatio, level.pr));
+  sun.castShadow = level.shadow;
+  scene.fog.near = level.near; scene.fog.far = level.far;
+  world.lod = level.lod; world.small = level.small; world.far = level.far;
   resize();
+}
+function applyOpt() {
+  const q = opt.q ?? -1;
+  applyLevel(q < 0 ? autoLevel : [0, 2, 3][q]);
+}
+// Automatik: ruckelt es, wird sofort gespart; läuft es lange glatt, gibt's wieder mehr
+function autoQuality(seconds) {
+  if ((opt.q ?? -1) >= 0 || !running || document.hidden || seconds > 0.5) return;
+  fpsFrames++; fpsTime += seconds;
+  if (fpsTime < 2.5) return;
+  const fps = fpsFrames / fpsTime; fpsFrames = 0; fpsTime = 0;
+  if (fps < 48 && autoLevel > 0) { ceiling = autoLevel - 1; fpsGood = 0; applyLevel(--autoLevel); }
+  else if (fps > 57 && autoLevel < ceiling) { if (++fpsGood >= 8) { fpsGood = 0; applyLevel(++autoLevel); } }
+  else fpsGood = 0;
 }
 function openHelp() {
   const slider = (k, label, min = 0, max = 100, val = opt[k]) => `<label class="set"><span>${label}</span><input type="range" min="${min}" max="${max}" value="${val}" data-slide="${k}"></label>`;
   const choice = (k, label, names, val) => `<div class="set"><span>${label}</span><span>${names.map(([v, n]) => `<button data-opt="${k}:${v}" class="${val === v ? 'on' : ''}">${n}</button>`).join('')}</span></div>`;
   openMenu('⚙️ Einstellungen', `<h4>Spiel</h4><p><button data-reset="1">🗑️ Neues Spiel</button></p><h4>Ton</h4>${slider('master', 'Gesamt')}${slider('sfx', 'Geräusche')}${slider('voice', 'Stimmen')}${slider('amb', 'Umgebung & Motoren')}
-  <h4>Bild</h4>${choice('gfx', 'Grafik', [[0, 'Sparsam'], [1, 'Mittel'], [2, 'Schön']], opt.gfx ?? 2)}${choice('subs', 'Untertitel', [[1, 'An'], [0, 'Aus']], opt.subs ?? 1)}
+  <h4>Bild</h4>${choice('q', 'Grafik', [[-1, 'Automatik'], [0, 'Sparsam'], [1, 'Mittel'], [2, 'Schön']], opt.q ?? -1)}${choice('subs', 'Untertitel', [[1, 'An'], [0, 'Aus']], opt.subs ?? 1)}
   <h4>Steuerung</h4>${slider('sens', 'Kamera-Tempo', 40, 200, opt.sens ?? 100)}${choice('follow', 'Kamera dreht mit', [[1, 'An'], [0, 'Aus']], opt.follow ?? 1)}
   <h4>So geht's</h4><p><b>Handy:</b> links wischen zum Laufen (ganz außen = rennen), rechts wischen zum Umschauen.</p>
   <p><b>PC:</b> WASD, Shift rennen, E benutzen, F schlagen, Leertaste springen, I Tasche, M Karte, B Bauen (R drehen).</p>
@@ -1242,8 +1272,10 @@ function hud(dt) {
   drawMap();
 }
 
+let frames = 0;
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const dt = Math.min(0.05, (now - last) / 1000); autoQuality((now - last) / 1000); last = now;
+  renderer.shadowMap.needsUpdate = (frames++ & 1) === 0;
   if (running) update(dt); else { camYaw += dt * 0.08; world.update(player.position.x, player.position.z); animate(player, P, dt); for (const n of npcs) updateNPC(n, dt); populate(dt); }
   environment(dt); hud(dt);
   renderer.render(scene, camera);

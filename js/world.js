@@ -190,7 +190,7 @@ export class Chunk {
     if (!['field', 'gunshop', 'plot', 'lake', 'police', 'baumarkt', 'tanke', 'bolz', 'suburb', 'mode', 'hq', 'schrott', 'puff', 'friend', 'wild', 'forest', 'camp', 'cabin'].includes(this.kind)) scatter(this);
     // Grasbüschel und Blumen
     if (this.kind !== 'lake' && !['gunshop', 'baumarkt', 'police', 'tanke', 'playground', 'bolz', 'farm', 'mode', 'hq', 'schrott', 'slum', 'puff', 'friend'].includes(this.kind)) {
-      const thick = hilly ? 190 : this.kind === 'park' ? 90 : this.kind === 'plot' ? 0 : 40;
+      const thick = hilly ? 110 : this.kind === 'park' ? 90 : this.kind === 'plot' ? 0 : 40;
       for (let i = 0; i < thick; i++) {
         const x = X + r.range(left ? ROAD + 0.6 : 1, CHUNK - 0.5), z = Z + r.range(top ? ROAD + 0.6 : 1, CHUNK - 0.5);
         if (this.kind === 'home' && x < 33 && z > 22 && z < 43) continue;
@@ -473,7 +473,7 @@ export class Chunk {
           if (i === -0.5) this.b.add('box', x, 0.35, z, 4, 0.7, 0.5, '#6f9a38');
         } else {
           this.b.add('box', x, 0.24, z, 4.05, 0.48, 0.55, r.pick(['#d6b44a', '#cfa93f', '#dcbc55']));
-          for (let i = -1.5; i < 2; i += 1) this.d.add('cone', x + i + r.range(-0.3, 0.3), 0.66, z + r.range(-0.2, 0.2), 0.5, 0.5, 0.4, '#ecd06a');
+          for (let i = -1.5; i < 2; i += 1) this.d.add('box', x + i + r.range(-0.3, 0.3), 0.5 + r() * 0.12, z + r.range(-0.15, 0.15), r.range(0.6, 1), 0.2, r.range(0.35, 0.6), r.pick(['#e6c862', '#dbb950', '#efd67c']), 0, r.range(-0.5, 0.5), r.range(-0.12, 0.12));
         }
       }
     }
@@ -618,15 +618,19 @@ export class World {
     for (const c of this.near(x, z)) for (const m of c.rooms || []) if (x > m.box[0] && x < m.box[2] && z > m.box[1] && z < m.box[3]) return m;
     return null;
   }
-  // Kleinkram in der Ferne ausblenden
+  // Nur zeichnen, was man sieht: Schatten und Kleinkram nur nah, weit Entferntes gar nicht
   detail(x, z) {
     for (const c of this.chunks.values()) {
-      const d = Math.hypot(c.X + 32 - x, c.Z + 32 - z), n = c.nature;
-      c.small.visible = d < 105;
-      if (n) { n.near.visible = d < this.lod; for (const m of n.near.children) m.castShadow = d < 48; n.far.visible = !n.near.visible; n.grass.visible = d < this.lod * 0.95; n.rocks.visible = d < 130; }
+      const d = Math.hypot(Math.max(c.X - x, 0, x - c.X - CHUNK), Math.max(c.Z - z, 0, z - c.Z - CHUNK)), mid = Math.hypot(c.X + 32 - x, c.Z + 32 - z), n = c.nature;
+      c.group.visible = d < this.far;
+      if (!c.group.visible) continue;
+      if (!c.casters) c.casters = c.group.children.filter(m => m.isMesh && m.castShadow);
+      for (const m of c.casters) m.castShadow = d < 22;
+      c.small.visible = mid < this.small;
+      if (n) { n.near.visible = mid < this.lod; for (const m of n.near.children) m.castShadow = mid < 34; n.far.visible = !n.near.visible; n.grass.visible = mid < this.lod * 0.9; n.rocks.visible = mid < this.small; }
     }
   }
-  lod = 58;
+  lod = 44; small = 70; far = 140;
   inWater(x, z) {
     if (river(x, z)?.d < 6.5 && near(x, z).d > 4.8) return true;
     for (const c of this.near(x, z)) if (c.water) {
