@@ -1169,10 +1169,10 @@ function update(dt) {
   for (const k in fx) if (fx[k] > 0) { fx[k] -= dt; if (fx[k] <= 0) wearOff(k); }
 
   const full = S.food;
-  S.food = clamp(S.food - dt * 0.1 * (fx.koks > 0 ? 0 : fx.tuete > 0 ? 2.2 : 1), 0, 100);
+  S.food = clamp(S.food - dt * 0.033 * (fx.koks > 0 ? 0 : fx.tuete > 0 ? 2.2 : 1), 0, 100);
   if (full >= 20 && S.food < 20) { toast('🍗 Du hast Hunger! Iss was, sonst verlierst du Leben.'); sfx.bad(); }
   const before = S.drink;
-  S.drink = clamp(S.drink - dt * 0.09 * (fx.pille > 0 ? 1.7 : 1), 0, 100);
+  S.drink = clamp(S.drink - dt * 0.03 * (fx.pille > 0 ? 1.7 : 1), 0, 100);
   if (before >= 25 && S.drink < 25) { toast('🍺 Dein Pegel sinkt! Du brauchst bald ein Bier.'); sfx.bad(); }
   if (before > 0 && S.drink <= 0) { toast('🍺 Pegel leer! Du verlierst Leben.'); sfx.bad(); }
   if (fx.tuete > 0) add('hp', dt * 2.5);
