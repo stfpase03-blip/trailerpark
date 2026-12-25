@@ -43,6 +43,9 @@ body.playing .ui{display:block}
 #bPunch small{display:block;font-size:12px;font-weight:900;line-height:1;color:#2a1208}
 #bJump{right:calc(112px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom));background:#4db8ff}
 #bHelp{right:calc(136px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top));width:42px;height:42px;font-size:19px;background:#fffc}
+#bCrew{right:calc(184px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top));width:42px;height:42px;font-size:19px;background:#fffc}
+body.building #bCrew{display:none}
+.card{background:#ffffff10;border-radius:12px;padding:8px 10px;margin:8px 0}.card .row{border:0;padding:4px 0}.card .tabs{padding:4px 0}.tabs button:disabled{opacity:.4}
 #bAct{right:calc(113px + env(safe-area-inset-right));bottom:calc(102px + env(safe-area-inset-bottom));width:62px;height:62px;border-radius:50%;padding:0;box-shadow:0 4px 0 #0005;line-height:1}
 #bAct b{display:block;font-size:25px}#bAct small{display:block;font-size:9px;font-weight:800;margin-top:2px}
 #bBuild{right:calc(18px + env(safe-area-inset-right));bottom:calc(196px + env(safe-area-inset-bottom));background:#7ddc5a}
@@ -145,6 +148,7 @@ h1{font-size:clamp(40px,12vw,78px);line-height:.95;color:#ffd21f;-webkit-text-st
 <button id="bWeapon" class="ui round" aria-label="Waffe wechseln" hidden>🔁</button>
 <button id="bJump" class="ui round" aria-label="Springen">⬆️</button>
 <button id="bHelp" class="ui round" aria-label="Hilfe">⚙️</button>
+<button id="bCrew" class="ui round" aria-label="Meine Leute">👥</button>
 <button id="bAct" class="ui" hidden></button>
 <button id="bBuild" class="ui round" aria-label="Bauen" hidden>🔨</button>
 <button id="bGas" class="ui pedal" aria-label="Gas">GAS</button>

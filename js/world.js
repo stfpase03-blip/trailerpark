@@ -12,7 +12,8 @@ import { makeCar, freeCar } from './vehicles.js';
 import { plant } from './nature.js';
 import { height, ground as soil } from './terrain.js';
 export const stolen = new Set();
-export const estate = { lot: false }; // gehört dir das Grundstück nebenan schon?
+export const estate = { lot: false, van: false }; // Grundstück nebenan und eigener Wohnwagen schon gekauft?
+export const VAN = { x: 66, z: 46 }; // Stellplatz für deinen zweiten Wohnwagen
 
 export const CHUNK = 64;
 export const ROAD = 9;
@@ -201,6 +202,11 @@ export class Chunk {
       }
     }
     if (isRiver(cz)) this.river();
+    if (estate.van && cx === Math.floor(VAN.x / CHUNK) && cz === Math.floor(VAN.z / CHUNK)) {
+      this.trailer(VAN.x, VAN.z, '#c86a86', 1, 8);
+      sign(this, VAN.x + 5.2, 1.9, VAN.z + 2.4, 'BEI DIR', '💋');
+      this.thing('van', VAN.x - 1.2, VAN.z + 3.4, 2.4);
+    }
     // Findlinge zum Steine klopfen
     if (!['plot', 'lake', 'home', 'camp', 'wild', 'forest', 'field'].includes(this.kind)) for (let i = r() * 3 | 0; i >= 0; i--) this.rock(X + r.range(11, 15), Z + r.range(12, 60));
     // Laterne am Straßenrand

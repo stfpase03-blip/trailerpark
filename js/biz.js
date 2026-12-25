@@ -1,7 +1,7 @@
 // Geschäfte und Privatleben: eigene Gang, Freundin, Puff, Schutzgeld
 import * as THREE from 'three';
 import { DRUGS } from './drugs.js';
-import { PLOT } from './world.js';
+import { PLOT, VAN } from './world.js';
 import { L } from './lines.js';
 import { play } from './audio.js';
 import { femaleLook, randomLook } from './chars.js';
@@ -11,9 +11,11 @@ const PRICE = { ...Object.fromEntries(Object.entries(DRUGS).map(([k, d]) => [k, 
 export const CREW_NAMES = ['Dosenbande', 'Trailer-Kings', 'Die Unrasierten', 'Feinripp-Mafia'];
 export const CREW_COLORS = ['#2f6fd0', '#d8438a', '#e8e4da', '#e8762a'];
 const uniform = color => ({ tank: false, stain: false, stripes: true, shorts: false, shades: true, beard: false, shirt: color, pants: '#1d1f26', shoe: '#f2f2f2', style: 'cap', capColor: color, uniform: true });
-const MAX_CREW = 4, MAX_WORKERS = 5;
+const MAX_CREW = 4, VAN_PRICE = 400, HIRE_GIRL = 60;
+// wer für deinen Wohnwagen zu haben ist: alle erwachsen, freiwillig dabei, behalten ihren Anteil
+export const VAN_GIRLS = [{ name: 'Jessy', age: 24, voice: 'f1' }, { name: 'Sabrina', age: 31, voice: 'f2' }, { name: 'Nicole', age: 36, voice: 'f3' }, { name: 'Bianca', age: 28, voice: 'f2' }, { name: 'Tanja', age: 43, voice: 'f1' }];
 // wo deine Leute verkaufen
-const BEATS = [{ n: 'Redneck Park', x: 36, z: 100 }, { n: 'Stadt (Osten)', x: 324.5, z: 30 }, { n: 'Obdachlosenviertel (Westen)', x: -251.5, z: -12 }];
+const BEATS = [{ n: 'Redneck Park', x: 36, z: 100 }, { n: 'Stadt (Osten)', x: 324.5, z: 30 }, { n: 'Obdachlosenviertel (Westen)', x: -251.5, z: -12 }, { n: 'Vor dem Puff', x: 100, z: 116 }];
 
 const emoji = {};
 function badge(sign) {
@@ -44,18 +46,50 @@ export function makeBiz(ctx) {
   const beat = m => BEATS[m.beat ?? (m.beat = S().crew.indexOf(m) % BEATS.length)];
   const homeSpot = () => S().lot ? { x: PLOT.x + PLOT.n * PLOT.cell / 2 - 4, z: PLOT.z + PLOT.n * PLOT.cell + 4 } : { x: 44, z: 46 };
   const memberOf = n => S().crew.find(m => 'crew:' + m.id === n.spot.key);
-  const sell = (m, k) => { m.ware[k]--; const sum = Math.round(PRICE[k] * rnd(1.1, 1.5) * 0.7); m.cash += sum; ctx.story.xp(2); if (!stock(m)) toast(`📦 ${m.name} ist ausverkauft. ${m.cash} € warten auf dich.`); return sum; };
+  const sell = (m, k) => { m.ware[k]--; const sum = Math.round(PRICE[k] * rnd(1.1, 1.5) * 0.7); m.cash += sum; m.sold = (m.sold || 0) + 1; ctx.story.xp(2); if (!stock(m)) toast(`📦 ${m.name} ist ausverkauft. ${m.cash} € warten auf dich.`); return sum; };
+  const job = m => m.job || 'sell';
+  const WARE = k => DRUGS[k] ? `${DRUGS[k].i} ${DRUGS[k].n}` : '🍶 Schnaps';
+  const chip = (cmd, label, on, off) => `<button data-biz="${cmd}" class="${on ? 'on' : ''}" ${off ? 'disabled' : ''}>${label}</button>`;
+  const chips = list => `<div class="tabs">${list.join('')}</div>`;
+  function memberCard(m, i) {
+    const j = job(m), have = Object.keys(PRICE).filter(k => S().inv[k] > 0), bag = Object.entries(m.ware).filter(([, n]) => n > 0);
+    const state = j === 'follow' ? 'läuft mit dir und prügelt sich für dich' : j === 'home' ? (S().lot ? 'wartet auf deinem Grundstück' : 'wartet bei dir am Trailer') : bag.length ? `verkauft: ${beat(m).n}` : 'wartet bei dir auf Ware';
+    return `<div class="card">${row('🧢', m.name, state, 'fire:' + i, 'Rauswerfen')}` +
+      chips([chip(`job:${i}:sell`, '📦 Verkaufen', j === 'sell'), chip(`job:${i}:follow`, '🛡️ Begleiten', j === 'follow'), chip(`job:${i}:home`, '🏠 Pause', j === 'home')]) +
+      (j === 'sell' ? '<small>Revier:</small>' + chips(BEATS.map((b, k) => chip(`beat:${i}:${k}`, b.n, beat(m) === b))) : '') +
+      `<small>Hat dabei: ${bag.map(([k, n]) => `${n}× ${WARE(k)}`).join(', ') || 'nichts'}</small>` +
+      chips([...have.map(k => chip(`ware:${i}:${k}`, `+ ${WARE(k)} (${S().inv[k]})`)), ...(bag.length ? [chip(`back:${i}`, '↩️ Ware zurück')] : [])]) +
+      row('💶', `${m.cash} € kassiert`, `schon ${m.sold || 0} verkauft · behält 30 %`, 'cash:' + i, 'Abholen', !m.cash) + '</div>';
+  }
+  function vanCard() {
+    const van = S().van;
+    if (!van) return `<div class="card">${row('🚐', 'Eigenes Business', `Zweiter Wohnwagen am Redneck Park. Erwachsene Frauen arbeiten dort freiwillig, du bekommst deinen Anteil.`, 'vbuy', VAN_PRICE + ' €', S().money < VAN_PRICE)}</div>`;
+    const next = VAN_GIRLS.find(g => !van.girls.some(x => x.name === g.name));
+    return `<div class="card">${row('🚐', `Dein Wohnwagen · ${van.girls.length} von ${VAN_GIRLS.length}`, `Kasse ${van.cash} € · volle Kassen locken die Sitte an`, 'vcash', 'Leeren', !van.cash)}` +
+      van.girls.map((g, i) => row('💃', `${g.name} (${g.age})`, g.off ? 'hat frei' : 'arbeitet, behält die Hälfte', 'voff:' + i, g.off ? 'Arbeiten' : 'Frei geben') + `<div class="tabs">${chip('vfire:' + i, '👋 Verabschieden')}</div>`).join('') +
+      (next ? row('📋', `${next.name} (${next.age}) hat Interesse`, 'Handgeld für den Einstieg', 'vhire', HIRE_GIRL + ' €', S().money < HIRE_GIRL) : '') +
+      row('📍', 'Zum Wagen', 'Navi einschalten', 'vnav', 'Hinführen') + '</div>';
+  }
+  function van(what, i) {
+    const s = S(), v = s.van;
+    if (what === 'vnav') return ctx.toVan();
+    if (what === 'vbuy' && !v && s.money >= VAN_PRICE) { s.money -= VAN_PRICE; s.van = { girls: [{ ...VAN_GIRLS[0] }], cash: 0 }; play('coin'); ctx.buyVan(); toast(`🚐 Dein Wohnwagen steht. ${VAN_GIRLS[0].name} ist schon eingezogen.`); ctx.story.xp(60); }
+    if (what === 'vhire' && v && s.money >= HIRE_GIRL) { const g = VAN_GIRLS.find(g => !v.girls.some(x => x.name === g.name)); if (g) { s.money -= HIRE_GIRL; v.girls.push({ ...g }); play('paper'); toast(`📋 ${g.name} ist dabei.`); } }
+    if (what === 'voff' && v?.girls[i]) { v.girls[i].off = !v.girls[i].off; }
+    if (what === 'vfire' && v?.girls[i]) v.girls.splice(i, 1);
+    if (what === 'vcash' && v?.cash) { s.money += v.cash; toast(`💶 +${v.cash} €`); v.cash = 0; play('coin'); ctx.story.xp(10); }
+    tick = 0; crewMenu();
+  }
   function crewMenu() {
     const s = S(), crew = s.crew, wares = Object.keys(PRICE).reduce((a, k) => a + (s.inv[k] || 0), 0), cash = crew.reduce((a, m) => a + m.cash, 0);
     let html = money();
-    if (!crew.length) html += `<p>Du hast noch keine Leute. ${unlocked() ? 'Sprich Nachbarn mit 💼 über dem Kopf an.' : 'Brenn oder ernte erst mal selbst was, dann melden sich welche.'}</p>`;
-    else {
-      html += `<p><b>${s.crewName}</b></p>` + crew.map((m, i) => row('🧢', m.name, `${stock(m)} Ware dabei · ${m.cash} € kassiert · behält 30 %`, 'fire:' + i, 'Rauswerfen') + row('📍', beat(m).n, stock(m) ? 'verkauft dort gerade' : 'wartet auf Ware', 'beat:' + i, 'Revier wechseln')).join('');
-      html += big('give', `📦 Deine Ware verteilen (${wares})`, !wares) + big('collect', `💶 Abkassieren (${cash} €)`, !cash);
-      html += '<p><b>Name</b></p><p>' + CREW_NAMES.map((n, i) => `<button data-biz="name:${i}">${s.crewName === n ? '✔ ' : ''}${n}</button>`).join(' ') + '</p><p><b>Farbe</b></p><p>' + CREW_COLORS.map((c, i) => `<button data-biz="color:${i}" style="background:${c};width:52px;height:36px;border:${s.crewColor === c ? '4px solid #fff' : 'none'}"></button>`).join(' ') + '</p>';
-    }
+    if (!crew.length) html += `<p>Du hast noch keine Leute. ${unlocked() ? 'Sprich Nachbarn mit 💼 über dem Kopf an.' : 'Brenn oder ernte erst mal selbst was, dann melden sich Nachbarn mit 💼 über dem Kopf.'}</p>`;
+    else html += big('give', `📦 Ware gerecht verteilen (${wares})`, !wares) + big('collect', `💶 Alles abkassieren (${cash} €)`, !cash) + `<p><b>${s.crewName}</b> (${crew.length} von ${MAX_CREW})</p>` + crew.map(memberCard).join('');
+    html += vanCard();
+    if (crew.length) html += '<p><b>Name deiner Truppe</b></p>' + chips(CREW_NAMES.map((n, i) => chip(`name:${i}`, n, s.crewName === n))) +
+      '<p><b>Farbe</b></p><p>' + CREW_COLORS.map((c, i) => `<button data-biz="color:${i}" style="background:${c};width:52px;height:36px;border:${s.crewColor === c ? '4px solid #fff' : 'none'}"></button>`).join(' ') + '</p>';
     if (s.love) html += `<p>${s.love.together ? '❤️' : '💘'} <b>${s.love.name}</b> · Zuneigung ${Math.round(s.love.pts)} %</p>`;
-    ctx.openMenu('👥 Deine Leute', html);
+    ctx.openMenu('👥 Meine Leute', html);
   }
   function hireMenu(n) {
     who = n; say(n.obj, pick(L.hireask));
@@ -65,13 +99,13 @@ export function makeBiz(ctx) {
   function hangouts() {
     const p = player.position;
     S().crew.forEach((m, i) => {
-      const key = 'crew:' + m.id, selling = stock(m) > 0, base = selling ? beat(m) : homeSpot();
-      const spot = { key, x: base.x + (selling ? i % 2 * 3 : i * 2.5 - 4), z: base.z + i * 1.5, selling };
+      const key = 'crew:' + m.id, follow = job(m) === 'follow', selling = job(m) === 'sell' && stock(m) > 0, base = follow ? p : selling ? beat(m) : homeSpot();
+      const spot = { key, x: base.x + (selling ? i % 2 * 3 : i * 2.5 - 4), z: base.z + (follow ? 2.5 : i * 1.5), selling, follow };
       const old = npcs.find(n => n.spot?.key === key);
-      if (old) { old.spot = spot; return; }
+      if (old) { old.spot = spot; old.follow = follow; if (!follow && old.state === 'fight' && old.target !== P) old.state = 'idle'; return; }
       if (Math.hypot(p.x - spot.x, p.z - spot.z) > 75) return;
       const n = spawnNPC(spot.x, spot.z, 'crew', spot, { ...m.look, ...uniform(S().crewColor) }, { female: m.female, voice: m.voice });
-      n.name = m.name; n.idle = i % 2 ? 'Idle_FoldArms_Loop' : 'Idle_Talking_Loop'; n.hp = 90; n.wait = 1;
+      n.follow = follow; n.name = m.name; n.idle = i % 2 ? 'Idle_FoldArms_Loop' : 'Idle_Talking_Loop'; n.hp = 90; n.wait = 1;
     });
     for (const n of [...npcs]) if (n.role === 'crew' && !memberOf(n)) removeNPC(n);
   }
@@ -80,6 +114,7 @@ export function makeBiz(ctx) {
   // wird für jede Figur deiner Gang in jedem Bild aufgerufen; false = nichts zu verkaufen
   function deal(n, dt) {
     const m = memberOf(n), p = n.obj.position, spot = n.spot;
+    if (m && job(m) === 'follow') return escort(n, S().crew.indexOf(m));
     if (!m || !spot.selling) { n.cust = null; return false; }
     if (Math.hypot(p.x - spot.x, p.z - spot.z) > 45) { n.cust = null; return false; } // erst zurück ins Revier
     n.wait -= dt;
@@ -109,11 +144,22 @@ export function makeBiz(ctx) {
     }
     return true;
   }
+  // Begleiter: bleibt an deiner Seite und geht auf jeden los, der dich angreift
+  function escort(n, i) {
+    const p = n.obj.position, q = player.position, a = P.yaw + (i % 2 ? 2.3 : -2.3), r = 2 + (i >> 1) * 1.2;
+    const gx = q.x + Math.sin(a) * r, gz = q.z + Math.cos(a) * r, d = Math.hypot(gx - p.x, gz - p.z);
+    const foe = npcs.find(o => o.state === 'fight' && o.target === P && !o.ko && o.obj.position.distanceTo(q) < 18);
+    if (foe) { n.state = 'fight'; n.target = foe; return true; }
+    if (Math.hypot(q.x - p.x, q.z - p.z) > 30 && !P.ride && !P.car) { p.set(gx, 0, gz); return true; }
+    if (d > 1.2) { n.yaw = face(p, { x: gx, z: gz }); n.speed = d > 7 ? 7.5 : d > 3 ? 4.2 : 2; } else n.yaw = P.yaw;
+    n.idle = 'Idle_Loop';
+    return true;
+  }
   // außer Sicht läuft der Verkauf im Hintergrund weiter
   function sales() {
     for (const m of S().crew) {
       const k = Object.keys(m.ware).find(k => m.ware[k] > 0);
-      if (!k || Math.random() > 0.5) continue;
+      if (job(m) !== 'sell' || !k || Math.random() > 0.5) continue;
       if (Math.random() < 0.04) { m.ware = {}; toast(`🚓 ${m.name} wurde gefilzt. Die Ware ist weg.`); continue; }
       if (!npcs.some(n => n.spot?.key === 'crew:' + m.id && n.obj.position.distanceTo(player.position) < 60)) sell(m, k);
     }
@@ -169,50 +215,41 @@ export function makeBiz(ctx) {
   // ---------- Puff ----------
   // Frauen vor dem Haus: alle erwachsen, in normalen Klamotten
   const LADIES = [['Chantal', 27, 'f1'], ['Mandy', 34, 'f2'], ['Jacqueline', 41, 'f3'], ['Peggy', 29, 'f2'], ['Doreen', 38, 'f1']];
+  function lady(key, age, x, z, name, voice, i) {
+    if (npcs.some(n => n.spot?.key === key)) return;
+    const look = femaleLook({ ...randomLook(), build: i % 2 ? 'normal' : 'slim' });
+    const w = spawnNPC(x, z, 'worker', { key, age, x, z }, { ...look, tank: false, shorts: false }, { female: true, voice });
+    w.name = name; w.idle = i % 2 ? 'Idle_Talking_Loop' : 'Idle_FoldArms_Loop'; w.hp = 200;
+  }
   function ladies() {
     let door = null;
     for (const c of world.near(player.position.x, player.position.z)) for (const t of c.things) if (t.type === 'puff') door = t;
-    if (!door) return;
-    const count = Math.max(3, S().puff?.staff || 0);
-    LADIES.slice(0, count).forEach(([name, age, voice], i) => {
-      const key = `lady:${door.id}:${i}`;
-      if (npcs.some(n => n.spot?.key === key)) return;
-      const spot = { key, age, x: door.x + [-5, 5, -2.6, 2.6, 7.4][i], z: door.z + [1.5, 1.5, 3, 3, 0.5][i] };
-      const look = femaleLook({ ...randomLook(), build: i % 2 ? 'normal' : 'slim' });
-      const w = spawnNPC(spot.x, spot.z, 'worker', spot, { ...look, tank: false, shorts: false }, { female: true, voice });
-      w.name = name; w.idle = i % 2 ? 'Idle_Talking_Loop' : 'Idle_FoldArms_Loop'; w.hp = 200;
-    });
+    if (door) LADIES.slice(0, 3).forEach(([name, age, voice], i) => lady(`lady:${door.id}:${i}`, age, door.x + [-5, 5, -2.6][i], door.z + [1.5, 1.5, 3][i], name, voice, i));
+    // vor deinem Wagen steht, wer gerade arbeitet
+    const on = (S().van?.girls || []).filter(g => !g.off);
+    for (const n of [...npcs]) if (n.role === 'worker' && n.spot.key.startsWith('van:') && !on.some(g => 'van:' + g.name === n.spot.key)) removeNPC(n);
+    if (Math.hypot(player.position.x - VAN.x, player.position.z - VAN.z) < 75) on.forEach((g, i) => lady('van:' + g.name, g.age, VAN.x + [-3.4, 1.4, 3.2, -5.4, 5][i], VAN.z + [3.6, 3.6, 5, 5.2, 6.6][i], g.name, g.voice, i));
   }
   function workerMenu(n) {
     who = n; say(n.obj, pick(L.lady));
-    ctx.openMenu(`💋 ${n.name} (${n.spot.age})`, money() + big('puff:visit', 'Als Freier mitgehen (40 €)', S().money < 40));
+    const mine = n.spot.key.startsWith('van:');
+    ctx.openMenu(`💋 ${n.name} (${n.spot.age})`, money() + (mine ? '<p>Arbeitet freiwillig in deinem Wagen.</p>' + big('crew', '📋 Personal und Kasse') : big('puff:visit', 'Als Freier mitgehen (40 €)', S().money < 40)));
   }
   function puffMenu() {
-    const s = S(), puff = s.puff;
-    let html = money() + '<p>Die Damen stehen vor der Tür. Sprich eine an.</p>' + big('puff:visit', '💋 Besuchen (40 €)', s.money < 40);
-    if (!puff) html += '<p>Der Besitzer will aussteigen. Übernimmst du den Laden, arbeiten die Leute hier freiwillig weiter und du bekommst deinen Anteil.</p>' + big('puff:buy', '🗝️ Laden übernehmen (400 €)', s.money < 400);
-    else html += `<p><b>Dein Laden</b> · ${puff.staff} von ${MAX_WORKERS} Mitarbeiterinnen · Kasse: <b>${puff.cash} €</b></p>` +
-      big('puff:collect', `💶 Kasse leeren (${puff.cash} €)`, !puff.cash) +
-      big('puff:hire', '📋 Bewerberin einstellen (60 €)', s.money < 60 || puff.staff >= MAX_WORKERS) + '<p>Volle Kassen locken die Sitte an.</p>';
-    ctx.openMenu(puff ? '💋 Dein Puff' : '💋 Puff „Rote Laterne“', html);
+    ctx.openMenu('💋 Puff „Rote Laterne“', money() + '<p>Die Damen stehen vor der Tür.</p>' + big('puff:visit', '💋 Besuchen (40 €)', S().money < 40) + (S().van ? '' : '<p>Dein eigenes Business findest du unter 👥 oben rechts.</p>'));
   }
   function puff(what) {
     const s = S();
     if (what === 'visit' && s.money >= 40) {
-      const lady = who?.role === 'worker' ? who.name : null; who = null;
-      s.money -= 40; ctx.add('fun', 40); ctx.fade(`${lady ? `Eine nette halbe Stunde mit ${lady}.` : 'Eine nette halbe Stunde.'} Dein Portemonnaie ist jetzt auch entspannt.`);
+      const girl = who?.role === 'worker' ? who.name : null; who = null;
+      s.money -= 40; ctx.add('fun', 40); ctx.fade(`${girl ? `Eine nette halbe Stunde mit ${girl}.` : 'Eine nette halbe Stunde.'} Dein Portemonnaie ist jetzt auch entspannt.`);
       if (s.love?.together && Math.random() < 0.35) { s.love.pts -= 45; toast(`😠 ${s.love.name} hat davon Wind bekommen.`); if (s.love.pts <= 0) breakup(); }
-      return;
     }
-    if (what === 'buy' && !s.puff && s.money >= 400) { s.money -= 400; s.puff = { staff: 2, cash: 0 }; play('coin'); toast('🗝️ Der Laden gehört dir.'); ctx.story.xp(60); }
-    if (what === 'hire' && s.puff && s.money >= 60 && s.puff.staff < MAX_WORKERS) { s.money -= 60; s.puff.staff++; play('paper'); toast('📋 Neue Kollegin eingestellt. Volljährig, freiwillig, mit Pausenraum.'); }
-    if (what === 'collect' && s.puff?.cash) { s.money += s.puff.cash; toast(`💶 +${s.puff.cash} €`); s.puff.cash = 0; play('coin'); ctx.story.xp(10); }
-    puffMenu();
   }
   function income() {
-    const puff = S().puff; if (!puff) return;
-    puff.cash = Math.min(400, puff.cash + puff.staff * 5);
-    if (puff.cash > 150 && Math.random() < 0.05) { const lost = Math.ceil(puff.cash / 2); puff.cash -= lost; toast(`🚨 Razzia im Puff! ${lost} € beschlagnahmt.`); }
+    const v = S().van; if (!v) return;
+    v.cash = Math.min(400, v.cash + v.girls.filter(g => !g.off).length * 5);
+    if (v.cash > 150 && Math.random() < 0.05) { const lost = Math.ceil(v.cash / 2); v.cash -= lost; toast(`🚨 Sitte am Wohnwagen! ${lost} € beschlagnahmt.`); }
   }
 
   // ---------- kleine Gaunereien ----------
@@ -225,7 +262,7 @@ export function makeBiz(ctx) {
     const sum = 15 + S().crew.length * 8 + (rnd(0, 10) | 0); S().money += sum; play('coin'); ctx.story.xp(8); toast(`🤜 Schutzgeld kassiert: +${sum} €`);
   }
   function button(cmd) {
-    const [what, arg] = cmd.split(':'), s = S();
+    const [what, arg, more] = cmd.split(':'), s = S(), m = s.crew[+arg];
     if (what === 'crew') return crewMenu();
     if (what === 'racket') return racket(arg.replace(/_/g, ':'));
     if (what === 'flirt') return flirt(arg);
@@ -236,13 +273,19 @@ export function makeBiz(ctx) {
       untag(n); say(n.obj, L.hired[0]); removeNPC(n); play('coin'); toast(`👥 ${n.name} gehört jetzt zu den ${s.crewName}.`); ctx.story.xp(15); return crewMenu();
     }
     if (what === 'give') {
+      const sellers = s.crew.filter(m => job(m) === 'sell'), list = sellers.length ? sellers : s.crew;
       let i = 0;
-      for (const k of Object.keys(PRICE)) while (s.inv[k] > 0) { const m = s.crew[i++ % s.crew.length]; m.ware[k] = (m.ware[k] || 0) + 1; s.inv[k]--; }
+      if (list.length) for (const k of Object.keys(PRICE)) while (s.inv[k] > 0) { const m = list[i++ % list.length]; m.ware[k] = (m.ware[k] || 0) + 1; s.inv[k]--; }
       play('plastic');
     }
+    if (what === 'ware' && m && s.inv[more] > 0) { const n = Math.min(5, s.inv[more]); m.ware[more] = (m.ware[more] || 0) + n; s.inv[more] -= n; play('plastic'); }
+    if (what === 'back' && m) { for (const [k, n] of Object.entries(m.ware)) s.inv[k] = (s.inv[k] || 0) + n; m.ware = {}; play('plastic'); }
+    if (what === 'job' && m) { m.job = more; tick = 0; }
+    if (what === 'cash' && m?.cash) { s.money += m.cash; toast(`💶 +${m.cash} € von ${m.name}`); m.cash = 0; play('coin'); }
     if (what === 'collect') { const cash = s.crew.reduce((a, m) => a + m.cash, 0); s.money += cash; for (const m of s.crew) m.cash = 0; play('coin'); }
-    if (what === 'fire') { s.crew.splice(+arg, 1); }
-    if (what === 'beat') { const m = s.crew[+arg]; m.beat = (m.beat + 1) % BEATS.length; }
+    if (what === 'fire' && m) { for (const [k, n] of Object.entries(m.ware)) s.inv[k] = (s.inv[k] || 0) + n; s.money += m.cash; s.crew.splice(+arg, 1); hangouts(); }
+    if (what === 'beat' && m) m.beat = +more;
+    if (what[0] === 'v') return van(what, +arg);
     if (what === 'name') s.crewName = CREW_NAMES[+arg];
     if (what === 'color') { s.crewColor = CREW_COLORS[+arg]; dropCrew(); }
     crewMenu();
