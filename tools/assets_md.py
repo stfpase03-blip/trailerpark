@@ -20,12 +20,13 @@ A = {
 }
 rows = []
 for n, c in N.items():
-    files = f'`{n}.mp3`' if c == 0 else f'`{n}_1.mp3` … `{n}_{c}.mp3`' if c > 1 else f'`{n}_1.mp3`'
+    ext = 'wav' if n.startswith(('car_idle', 'car_drive', 'moped_idle', 'moped_drive')) else 'mp3'
+    files = f'`{n}.{ext}`' if c == 0 else f'`{n}_1.mp3` … `{n}_{c}.mp3`' if c > 1 else f'`{n}_1.mp3`'
     words = n.replace('_', ' ')
     what, px, fs = A.get(n, ('Aktion/Treffer: ' + words, words + ' sound', words + ' single'))
     rows.append((n not in A, what, files, px, fs))
 rows.sort(key=lambda r: (r[0], list(A.values()).index(next((v for v in A.values() if v[0] == r[1]), list(A.values())[0]))))
-missing = [f for n, c in N.items() for f in ([f'{n}.mp3'] if c == 0 else [f'{n}_{i+1}.mp3' for i in range(c)]) if not os.path.exists(os.path.join(ROOT, 'sounds/sfx', f))]
+missing = [f for n, c in N.items() for f in ([f'{n}.' + ('wav' if n in ('car_idle', 'car_drive', 'moped_idle', 'moped_drive') else 'mp3')] if c == 0 else [f'{n}_{i+1}.mp3' for i in range(c)]) if not os.path.exists(os.path.join(ROOT, 'sounds/sfx', f))]
 assert not missing, missing
 md = ['# Sound-Dateien', '', 'Alle Dateien liegen in `sounds/sfx/`. Eigene Aufnahme mit **gleichem Namen** hineinlegen, fertig. MP3, mono, kurz; Schleifen 2–10 Sekunden (die Nahtstelle blendet das Spiel selbst).', '', '| Wofür | Dateien | Pixabay Audio | Freesound.org |', '|---|---|---|---|']
 md += [f'| {w} | {f} | {p} | {s} |' for _, w, f, p, s in rows]

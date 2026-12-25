@@ -1,6 +1,6 @@
 Geräusche (sfx/): CC0 1.0, aus dem Paket "game-sound-effects" (Kenney.nl, OpenGameArt, Freesound).
 
-car_*.mp3, moped_*.mp3 (Motoren): Ausschnitte aus "Rover-v8-rr79.ogg", Wikimedia Commons, gemeinfrei
+car_*, moped_* (Motoren): Ausschnitte aus "Rover-v8-rr79.ogg", Wikimedia Commons, gemeinfrei
   https://commons.wikimedia.org/wiki/File:Rover-v8-rr79.ogg
 
 Abgeleitete Dateien (aus den oben genannten Aufnahmen geschnitten/gemischt, gleiche Lizenzen):
