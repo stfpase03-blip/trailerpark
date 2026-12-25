@@ -21,7 +21,7 @@ import { makeSaga } from './saga.js';
 import { makeBiz, CREW_NAMES, CREW_COLORS } from './biz.js';
 import { L } from './lines.js';
 import { GANGS, UNIFORM, hasRoad } from './zones.js';
-import { rollCar, freeCar } from './vehicles.js';
+import { rollCar, freeCar, makeTruck } from './vehicles.js';
 import { makeUnderworld, GOODS, GEAR, OUTFITS } from './underworld.js';
 
 const $ = id => document.getElementById(id);
@@ -158,6 +158,7 @@ function holdProp(kind, dur) {
   prop.add(b.mesh()); propTimer = dur;
 }
 const moped = makeMoped(); scene.add(moped);
+const truck = makeTruck();
 
 // ---------- Partikel ----------
 const puffs = [];
@@ -376,10 +377,10 @@ function jump() {
 
 const crime = makeCrime({ npcs, player, world, say, toast, spawnNPC, P });
 const biz = makeBiz({ world, npcs, player, say, toast, spawnNPC, removeNPC, P, state: () => S, add: (k, v) => add(k, v), openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), addWanted: v => { wanted += v; }, story: { xp: v => story.xp(v) }, fade: t => fade(t) });
-const saga = makeSaga({ npcs, player, say, toast, spawnNPC, removeNPC, P, state: () => S, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), story: { xp: v => story.xp(v) }, save: () => save(), takeCar: () => { exitCar(); sellNearest(); } });
+const saga = makeSaga({ npcs, player, say, toast, spawnNPC, removeNPC, P, state: () => S, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), story: { xp: v => story.xp(v) }, save: () => save(), takeCar: () => { exitCar(); sellNearest(); }, ownCar: () => P.car === truck });
 const story = makeStory({ saga: () => saga.marker(), npcs, player, scene, world, say, toast, sfx, spawnNPC, removeNPC, state: () => S, add: (k, v) => add(k, v), openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu() });
-const under = makeUnderworld({ npcs, player, scene, world, say, toast, spawnNPC, removeNPC, animate, P, story, state: () => S, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), addWanted: v => { wanted += v; }, dress: () => wear(S.outfit), gunRows: () => arms.shopRows('guns'), nearCar: () => !!(P.car || nearParked()), sellCar: () => { const t = nearParked(); if (P.car) { exitCar(); return sellNearest(); } if (t) { world.takeCar(t); freeCar(t.car.mesh); return true; } return false; } });
-const nearParked = () => world.loose.things.find(t => Math.hypot(t.x - player.position.x, t.z - player.position.z) < 14);
+const under = makeUnderworld({ npcs, player, scene, world, say, toast, spawnNPC, removeNPC, animate, P, story, state: () => S, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), addWanted: v => { wanted += v; }, dress: () => wear(S.outfit), gunRows: () => arms.shopRows('guns'), nearCar: () => !!((P.car && P.car !== truck) || nearParked()), sellCar: () => { const t = nearParked(); if (P.car === truck) exitCar(); else if (P.car) { exitCar(); return sellNearest(); } if (t) { world.takeCar(t); freeCar(t.car.mesh); return true; } return false; } });
+const nearParked = () => world.loose.things.find(t => !t.car.mesh.userData.own && Math.hypot(t.x - player.position.x, t.z - player.position.z) < 14);
 function sellNearest() { const t = nearParked(); if (!t) return false; world.takeCar(t); freeCar(t.car.mesh); return true; }
 
 // ---------- Autos ----------
@@ -411,7 +412,7 @@ function exitCar() {
   P.car = null; P.vel = 0; player.visible = true; rollCar(mesh, 0, 0, 1);
   mesh.position.set(player.position.x, height(player.position.x, player.position.z), player.position.z);
   player.position.x += Math.cos(P.yaw) * 2.2; player.position.z -= Math.sin(P.yaw) * 2.2;
-  world.parkCar(mesh, P.yaw); world.collide(player.position, 0.45); play('thud', { vol: 0.6 }); camDist = touch ? 8.5 : 8;
+  world.parkCar(mesh, P.yaw); world.collide(player.position, 0.45); if (mesh === truck) persist(); play('thud', { vol: 0.6 }); camDist = touch ? 8.5 : 8;
 }
 
 // ---------- Kampf und Schaden ----------
@@ -642,9 +643,9 @@ function act() {
     case 'dealer': say(t.n.obj, pick(L.dealer)); openDealer(t.n.spot); break;
     case 'toilet': used.set(t.id, clock + 40); add('fun', 5); add('high', -8); play('toilet'); toast(pick(['Du willst nicht wissen, wie es da drin aussah.', 'Erleichtert. Kein Klopapier.'])); break;
     case 'fire': add('fun', 8); used.set(t.id, clock + 20); toast('Schön warm. Riecht nach verbranntem Reifen.'); break;
-    case 'bed': S.hp = 100; add('high', -100); add('food', -12); add('drink', -10); for (const k in fx) fx[k] = 0; day = 0.3; wanted = 0; grow(120); moped.position.set(31, 0, 30); flash('#000000'); flashT = 1.2; toast('Ausgeschlafen. Spielstand gespeichert.'); save(); break;
+    case 'bed': S.hp = 100; add('high', -100); add('food', -12); add('drink', -10); for (const k in fx) fx[k] = 0; day = 0.3; wanted = 0; grow(120); flash('#000000'); flashT = 1.2; toast('Ausgeschlafen. Spielstand gespeichert.'); save(); break;
     case 'moped': P.ride = true; play('moped_start', { vol: 0.6 }); break;
-    case 'off': P.ride = false; P.sit = false; moped.position.set(player.position.x, 0, player.position.z); player.position.x += Math.cos(P.yaw) * 1.1; player.position.z -= Math.sin(P.yaw) * 1.1; world.collide(player.position, 0.45); break;
+    case 'off': P.ride = false; P.sit = false; later(0, persist); moped.position.set(player.position.x, 0, player.position.z); player.position.x += Math.cos(P.yaw) * 1.1; player.position.z -= Math.sin(P.yaw) * 1.1; world.collide(player.position, 0.45); break;
     case 'npc': {
       if (story.deliver(t.n) || story.talk(t.n)) break;
       t.n.yaw = Math.atan2(player.position.x - t.n.obj.position.x, player.position.z - t.n.obj.position.z); t.n.state = 'idle'; t.n.t = 4;
@@ -856,7 +857,7 @@ function openMode() {
 }
 
 // ---------- Große Karte ----------
-const bigMap = new BigMap($('bigmap'), $('bigcanvas'), () => ({ player: player.position, yaw: P.yaw, moped: moped.position, mark: story.marker(), route: route?.pts, shapes: (cx, cz) => world.chunks.get(cx + ',' + cz)?.map || [] }));
+const bigMap = new BigMap($('bigmap'), $('bigcanvas'), () => ({ player: player.position, yaw: P.yaw, moped: moped.position, truck: truck.position, mark: story.marker(), route: route?.pts, shapes: (cx, cz) => world.chunks.get(cx + ',' + cz)?.map || [] }));
 $('legend').innerHTML = '<button data-goal="">✖ Route aus</button>' + Object.entries(GOALS).map(([k, g]) => `<button data-goal="${k}">${g[0]} ${g[1]}</button>`).join('');
 
 // ---------- Wegweiser ----------
@@ -864,7 +865,7 @@ let route = null; // { id, to, pts }
 const flag = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 30, 10, 1, true), new THREE.MeshBasicMaterial({ color: '#ff3fa4', transparent: true, opacity: 0.35, depthWrite: false, fog: false, side: THREE.DoubleSide }));
 flag.visible = false; scene.add(flag);
 function setRoute(id) {
-  const to = id && (id === 'story' ? saga.marker() : nearest(id, player.position, moped.position));
+  const to = id && (id === 'story' ? saga.marker() : nearest(id, player.position, moped.position, truck.position));
   route = to ? { id, to, pts: path(player.position, to) } : null;
   flag.visible = !!to; if (to) flag.position.set(to.x, height(to.x, to.z) + 15, to.z);
   for (const b of $('legend').children) b.classList.toggle('on', b.dataset.goal === route?.id);
@@ -876,6 +877,7 @@ $('legend').addEventListener('click', e => { const b = e.target.closest('button'
 function updateRoute() {
   if (!route) return;
   if (route.id === 'moped') { if (P.ride) return setRoute(''); route.to = { x: moped.position.x, z: moped.position.z }; }
+  if (route.id === 'truck') { if (P.car === truck) return setRoute(''); route.to = { x: truck.position.x, z: truck.position.z }; }
   const p = player.position;
   if (Math.hypot(route.to.x - p.x, route.to.z - p.z) < 6) { toast(`${GOALS[route.id][0]} Ziel erreicht`); return setRoute(''); }
   route.pts = path(p, route.to);
@@ -1284,7 +1286,7 @@ function hud(dt) {
   updateRoute();
   $('quest').textContent = route ? `${GOALS[route.id][0]} ${GOALS[route.id][1]} · ${Math.round(length(route.pts))} m` : story.line() || saga.line();
   const t = running && !menuOpen && !P.ko && !building ? target() : null;
-  $('bAct').hidden = !t; if (t) $('bAct').innerHTML = `<b>${LABEL[t.type][0]}</b><small>${LABEL[t.type][1]}${touch ? '' : ' [E]'}</small>`;
+  $('bAct').hidden = !t; const lab = t && (t.type === 'car' && t.car.mesh.userData.own ? ['🛻', 'Fahren'] : LABEL[t.type]); if (t) $('bAct').innerHTML = `<b>${lab[0]}</b><small>${lab[1]}${touch ? '' : ' [E]'}</small>`;
   drawMap();
 }
 
@@ -1303,7 +1305,10 @@ function boot(data) {
   player.userData.voice = 'm1'; player.userData.pitch = 0.92; if (S.outfit || S.gang) wear(S.outfit); applyOpt();
   estate.lot = S.lot;
   player.position.set(S.x, 0, S.z);
-  moped.position.set(31, 0, 30);
+  // Motorrad und Truck stehen dort, wo du sie zuletzt gelassen hast
+  const bike = S.moped || { x: 31, z: 31.5, yaw: 0 }, pick2 = S.truck || { x: 30.3, z: 24.6, yaw: 0 };
+  moped.position.set(bike.x, height(bike.x, bike.z), bike.z); moped.rotation.y = bike.yaw;
+  truck.position.set(pick2.x, height(pick2.x, pick2.z), pick2.z); world.parkCar(truck, pick2.yaw);
   plot.rebuild(S.build, PAINTS[S.paint]);
   world.update(S.x, S.z, true);
   requestAnimationFrame(frame);
@@ -1320,9 +1325,15 @@ function askReset(b) {
 $('reset').addEventListener('click', e => askReset(e.currentTarget));
 function begin() { running = true; initAudio(); $('title').hidden = true; document.body.classList.add('playing'); }
 $('start').addEventListener('click', () => { begin(); toast('Dein Grundstück! Nebenan wohnt Onkel Ralle. Folg der gelben Säule ⭐.'); });
-function persist() { if (running && !P.ko) { S.x = player.position.x; S.z = player.position.z; save(); } }
+function persist() {
+  if (!running) return;
+  const spot = m => ({ x: m.position.x, z: m.position.z, yaw: m.rotation.y });
+  S.moped = spot(moped); S.truck = spot(truck);
+  if (!P.ko) { S.x = player.position.x; S.z = player.position.z; }
+  save();
+}
 setInterval(persist, 5000);
 addEventListener('pagehide', persist);
 window.claude?.hot?.snapshot(() => ({ running, S: { ...S, x: player.position.x, z: player.position.z } }));
-if (location.hostname === 'localhost') window.__game = { arms, ambience, under, stolen, story, crime, moped, openDealer, dealerAt, getWanted: () => wanted, setDay: v => { day = v; }, life, setCam: (y, pi, d) => { if (y === null) { camPitch = 0.42; camDist = 8.5; } else { camYaw = y; camPitch = pi; camDist = d; } }, jump, plot, bigMap, openMap, startBuild, place, stopBuild, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, P, fx, player, npcs, world, act, punch, consume, openInv, openShop, openGrill, closeMenu, chunkKind };
+if (location.hostname === 'localhost') window.__game = { truck, arms, ambience, under, stolen, story, crime, moped, openDealer, dealerAt, getWanted: () => wanted, setDay: v => { day = v; }, life, setCam: (y, pi, d) => { if (y === null) { camPitch = 0.42; camDist = 8.5; } else { camYaw = y; camPitch = pi; camDist = d; } }, jump, plot, bigMap, openMap, startBuild, place, stopBuild, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, P, fx, player, npcs, world, act, punch, consume, openInv, openShop, openGrill, closeMenu, chunkKind };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});

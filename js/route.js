@@ -20,7 +20,8 @@ export const GOALS = {
   mode: ['👕', 'Klamotten', { mode: [36, 31.2] }],
   hq: ['🏴', 'Gang', { hq: [36, 28] }],
   puff: ['💋', 'Puff', { puff: [36, 34] }],
-  moped: ['🛵', 'Moped'],
+  moped: ['🛵', 'Motorrad'],
+  truck: ['🛻', 'Mein Truck'],
   junk: ['🔩', 'Schrott', at('junk')],
   lake: ['🎣', 'Tümpel', at('lake')],
   party: ['🎉', 'Party', at('party')],
@@ -31,7 +32,8 @@ export const GOALS = {
   bolz: ['⚽', 'Bolzplatz', at('bolz')],
 };
 
-export function nearest(id, p, moped) {
+export function nearest(id, p, moped, truck) {
+  if (id === 'truck') return { x: truck.x, z: truck.z };
   if (id === 'moped') return { x: moped.x, z: moped.z };
   if (id === 'trailer') return { x: 22, z: 30 };
   if (id === 'friends') return Object.keys(FRIENDS).map(k => home(k)).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];

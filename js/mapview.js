@@ -159,6 +159,7 @@ export class BigMap {
     for (const id of Object.keys(FRIENDS)) { const h = home(id); icons.push(['🤝', h.x, h.z - 8, 22, z > 0.9 ? FRIENDS[id].n : '']); }
     if (info.mark) icons.push(['⭐', info.mark.x, info.mark.z, 30]);
     icons.push(['🛵', info.moped.x, info.moped.z, 22]);
+    icons.push(['🛻', info.truck.x, info.truck.z, 24]);
     icons.push(['🔑', 22, 18, 28, 'Mein Trailer']); // zuletzt, damit nichts darüber liegt
     g.textAlign = 'center'; g.textBaseline = 'middle';
     for (const [i, x, v, size, tag] of icons) {

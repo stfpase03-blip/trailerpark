@@ -110,7 +110,7 @@ export function makeSaga(ctx) {
       for (const n of foes) if (!n.ko && !n.beaten && n.state !== 'fight' && dist(n.obj.position) < 14) { n.state = 'fight'; n.target = mate && Math.random() < 0.4 ? mate : P; }
       if (S().saga.down >= c.foes) finish();
     }
-    if (a && c.kind === 'auto' && P.car && dist(home(c.by)) < 14) { ctx.takeCar(); finish(); }
+    if (a && c.kind === 'auto' && P.car && !ctx.ownCar() && dist(home(c.by)) < 14) { ctx.takeCar(); finish(); }
   }
   // Begleiter: bleibt bei dir und haut mit zu
   function follow(n) {

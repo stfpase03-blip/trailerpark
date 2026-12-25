@@ -594,11 +594,12 @@ export class World {
   }
   parkCar(mesh, yaw) {
     const x = mesh.position.x, z = mesh.position.z, w = Math.abs(Math.sin(yaw)) * 1.1 + 1, h = Math.abs(Math.cos(yaw)) * 1.1 + 1;
-    const car = { id: 'park' + performance.now(), x, z, yaw, color: mesh.userData.color, mesh, box: [x - w, z - h, x + w, z + h] };
+    const car = { id: mesh.userData.own ? 'mytruck' : 'park' + performance.now(), x, z, yaw, color: mesh.userData.color, mesh, box: [x - w, z - h, x + w, z + h] };
     mesh.rotation.y = yaw; this.scene.add(mesh);
     this.loose.boxes.push(car.box); this.loose.cars.push(car);
     this.loose.things.push({ type: 'car', id: car.id, x, z, r: 3.2, car, chunk: this.loose });
-    if (this.loose.cars.length > 4) { const t = this.loose.things[0]; this.takeCar(t); freeCar(t.car.mesh); }
+    const others = this.loose.things.filter(t => !t.car.mesh.userData.own);
+    if (others.length > 4) { const t = others[0]; this.takeCar(t); freeCar(t.car.mesh); }
   }
   // Schiebt einen Kreis aus allen Hindernissen heraus
   collide(p, rad) {
