@@ -3,7 +3,7 @@ import { CHUNK, ROAD, chunkKind, PLOT } from './world.js';
 import { dealerAt } from './drugs.js';
 import { seeded } from './util.js';
 import { GANGS, zoneOf, regionOf, hasRoad } from './zones.js';
-import { edgesAround } from './layout.js';
+import { edgesAround, isRiver, riverZ } from './layout.js';
 import { FRIENDS, home } from './saga.js';
 
 export const KINDS = {
@@ -15,7 +15,8 @@ export const KINDS = {
   gunshop: { c: '#8a7a5a', i: '🔫', n: 'Waffenladen' },
   baumarkt: { c: '#f0a455', i: '🧱', n: 'Baumarkt' },
   junk: { c: '#b09468', i: '🔩', n: 'Schrottplatz' },
-  forest: { c: '#4f8a3a', i: '🌲', n: 'Wald (Holz)' },
+  forest: { c: '#4f8a3a', n: 'Wald (Holz)' },
+  field: { c: '#d3b95a', n: 'Feld' },
   lake: { c: '#8fc25a', i: '🎣', n: 'Tümpel' },
   party: { c: '#a9a35e', i: '🎉', n: 'Party-Ecke' },
   park: { c: '#8fbf55' },
@@ -44,7 +45,7 @@ function corner(i, j) {
   const r = seeded(i * 7 + 501, j * 3 - 77);
   return [i * CHUNK + r.range(-24, 24), j * CHUNK + r.range(-24, 24)];
 }
-const LOOSE = new Set(['camp', 'junk', 'wild', 'forest', 'farm', 'slum', 'suburb', 'tanke', 'bolz', 'playground']);
+const LOOSE = new Set(['field', 'camp', 'junk', 'wild', 'forest', 'farm', 'slum', 'suburb', 'tanke', 'bolz', 'playground']);
 
 export class BigMap {
   constructor(root, canvas, info) {
@@ -85,12 +86,19 @@ export class BigMap {
       const kind = chunkKind(cx, cz), k = KINDS[kind], X = sx(cx * CHUNK), Y = sy(cz * CHUNK), s = CHUNK * z;
       const fill = () => g.fillRect(X - 0.5, Y - 0.5, s + 1, s + 1);
       g.fillStyle = k.c; fill();
+      if (kind === 'field') { g.fillStyle = '#b39a42'; for (let n = 1; n < 6; n++) g.fillRect(X, Y + n * s / 6, s, Math.max(1, s / 24)); }
       const gang = GANGS[zoneOf(cx, cz)];
       if (gang && kind !== 'police' && kind !== 'baumarkt') { g.globalAlpha = 0.5; g.fillStyle = gang.color; fill(); g.globalAlpha = 1; }
       g.fillStyle = '#6d6a68'; if (hasRoad(cx, cz, 'top')) g.fillRect(X, Y, s + 1, ROAD * z); if (hasRoad(cx, cz, 'left')) g.fillRect(X, Y, ROAD * z, s + 1);
       if (kind === 'lake') { g.fillStyle = '#2f9fd0'; g.beginPath(); g.ellipse(X + 36 * z, Y + 36 * z, 19 * z, 17 * z, 0, 0, 7); g.fill(); }
       if (kind === 'plot') { g.strokeStyle = '#ffd21f'; g.lineWidth = 3; g.strokeRect(sx(PLOT.x), sy(PLOT.z), PLOT.n * PLOT.cell * z, PLOT.n * PLOT.cell * z); }
-      for (const [x, v, bw, bh, col] of info.shapes(cx, cz)) { g.fillStyle = col; g.fillRect(sx(x), sy(v), bw * z, bh * z); g.strokeStyle = '#0005'; g.lineWidth = 1; g.strokeRect(sx(x), sy(v), bw * z, bh * z); }
+      if (kind === 'forest') {
+        const rr = seeded(cx * 31 + 7, cz * 17 + 3), t = 8 * z;
+        g.fillStyle = '#2f6a2a'; g.beginPath();
+        for (let n = 0; n < 16; n++) { const x = X + (n % 4 + 0.15 + rr() * 0.7) * s / 4, y = Y + ((n / 4 | 0) + 0.15 + rr() * 0.7) * s / 4; g.moveTo(x, y - t * 0.7); g.lineTo(x + t * 0.55, y + t * 0.4); g.lineTo(x - t * 0.55, y + t * 0.4); }
+        g.fill();
+      }
+      if (kind !== 'forest') for (const [x, v, bw, bh, col] of info.shapes(cx, cz)) { g.fillStyle = col; g.fillRect(sx(x), sy(v), bw * z, bh * z); g.strokeStyle = '#0005'; g.lineWidth = 1; g.strokeRect(sx(x), sy(v), bw * z, bh * z); }
       if (z > 1.3 && hasRoad(cx, cz, 'top')) { g.fillStyle = '#ffffffcc'; g.font = `700 ${Math.min(13, 6 * z)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(street(cx, cz), X + s / 2, Y + ROAD * z / 2); }
       // weit herausgezoomt nur noch die wichtigen Orte
       if (k.i && (z > 0.55 || ['plot', 'police', 'baumarkt', 'gunshop', 'home', 'market'].includes(kind))) {
@@ -101,6 +109,11 @@ export class BigMap {
     }
     // Landstraßen und Waldwege
     g.lineCap = g.lineJoin = 'round';
+    for (let cz = z0 - 1; cz <= z1 + 1; cz++) if (isRiver(cz)) {
+      g.strokeStyle = '#3f8fb8'; g.lineWidth = Math.max(3, 15 * z); g.beginPath();
+      for (let x = x0 * CHUNK, i = 0; x <= (x1 + 1) * CHUNK; x += 12, i++) i ? g.lineTo(sx(x), sy(riverZ(x, cz))) : g.moveTo(sx(x), sy(riverZ(x, cz)));
+      g.stroke();
+    }
     for (const e of edgesAround(x0, z0, x1, z1)) {
       g.strokeStyle = e.road ? '#5f5c5a' : '#b59a68'; g.lineWidth = Math.max(1.5, (e.road ? 9 : 4) * z);
       g.beginPath(); e.pts.forEach((q, i) => i ? g.lineTo(sx(q.x), sy(q.z)) : g.moveTo(sx(q.x), sy(q.z))); g.stroke();
@@ -111,7 +124,7 @@ export class BigMap {
     for (let cx = x0 - 2; cx <= x1 + 2; cx++) for (let cz = z0 - 2; cz <= z1 + 2; cz++) {
       const R = regionOf(cx, cz), gang = GANGS[R.gang];
       if ((!gang && R.type !== 'home') || seen.has(R.key) || z < 0.3) continue; seen.add(R.key);
-      const name = gang ? `${gang.i} ${gang.n}` : '🏡 Redneck Park';
+      const name = gang ? `${gang.i} ${gang.n}` : '🤠 Redneck Park';
       if (R.type === 'town' || R.type === 'slum') continue;
       const X = sx((R.centre[0] + 0.5) * CHUNK), Y = sy((R.centre[1] + 0.15) * CHUNK);
       g.font = '800 13px sans-serif'; g.textAlign = 'center'; g.lineWidth = 4; g.strokeStyle = '#000'; g.strokeText(name, X, Y); g.fillStyle = '#fff'; g.fillText(name, X, Y);
@@ -121,14 +134,15 @@ export class BigMap {
       for (const [col, lw] of [['#fff', 9], ['#ff3fa4', 5]]) { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); info.route.forEach((q, i) => i ? g.lineTo(sx(q.x), sy(q.z)) : g.moveTo(sx(q.x), sy(q.z))); g.stroke(); }
       const end = info.route[info.route.length - 1]; icons.push(['📍', end.x, end.z, 30]);
     }
-    for (const id of Object.keys(FRIENDS)) { const h = home(id); icons.push(['🏡', h.x, h.z - 8, 22]); }
+    for (const id of Object.keys(FRIENDS)) { const h = home(id); icons.push([{ ralle: '🧔', tina: '👩‍🔧', kalle: '👴' }[id], h.x, h.z - 8, 22, z > 0.9 ? FRIENDS[id].n : '']); }
     if (info.mark) icons.push(['⭐', info.mark.x, info.mark.z, 30]);
     icons.push(['🛵', info.moped.x, info.moped.z, 22]);
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    for (const [i, x, v, size] of icons) {
+    for (const [i, x, v, size, tag] of icons) {
       const X = sx(x), Y = sy(v);
       g.fillStyle = '#ffffffdd'; g.beginPath(); g.arc(X, Y, size * 0.72, 0, 7); g.fill();
       g.font = `${size}px sans-serif`; g.fillStyle = '#000'; g.fillText(i, X, Y + 1);
+      if (tag) { g.font = '800 12px sans-serif'; g.lineWidth = 3; g.strokeStyle = '#000'; g.strokeText(tag, X, Y + size); g.fillStyle = '#fff'; g.fillText(tag, X, Y + size); }
     }
     g.save(); g.translate(sx(info.player.x), sy(info.player.z)); g.rotate(Math.PI - info.yaw);
     g.fillStyle = '#ff2f55'; g.strokeStyle = '#fff'; g.lineWidth = 3;

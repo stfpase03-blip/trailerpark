@@ -25,6 +25,17 @@ const rise = (x, z) => 0.35 + 0.65 * smooth((Math.hypot(x - 32, z - 32) - 90) / 
 const low = (x, z) => (Math.max(0, noise(x / 230, z / 230) - 0.25) * 40 + noise(x / 95 + 9, z / 95) * 9) * rise(x, z);
 const natural = (x, z) => low(x, z) + noise(x / 31, z / 31 + 5) * 2.6;
 
+// ---------- Flüsse ----------
+// Alle 15 Kacheln fließt einer von West nach Ost, in Reihen, in denen nie ein Ort liegt
+export const isRiver = cz => (((cz + 7) % 15) + 15) % 15 === 0;
+export const riverZ = (x, row) => (row + 0.5) * 64 + Math.sin(x / 70 + row) * 11 + Math.sin(x / 31) * 4;
+export const waterLevel = (x, row) => 0.6 + noise(x / 420, row * 3.3) * 8;
+export function river(x, z) {
+  const row = Math.round((Math.floor(z / 64) + 7) / 15) * 15 - 7;
+  const d = Math.abs(z - riverZ(x, row));
+  return d < 90 ? { d, row, w: waterLevel(x, row) } : null;
+}
+
 // ---------- Orte ----------
 const cells = new Map();
 const mod = (a, n) => ((a % n) + n) % n;
@@ -134,13 +145,16 @@ function edges(c) {
     // Höhenprofil: von Ort zu Ort, über die Hügel, aber sanft
     const la = low(a.x, a.z), lb = low(b.x, b.z), n = pts.length - 1;
     pts.forEach((p, q) => { const t = q / n, fade = Math.min(1, Math.min(t, 1 - t) * 6); p.h = Math.max(0, a.h + (b.h - a.h) * t + (low(p.x, p.z) - (la + (lb - la) * t)) * 0.75 * fade); });
+    const banks = () => pts.forEach(p => { const v = river(p.x, p.z); if (v && v.d < 40) p.h += (v.w + 1.6 - p.h) * (1 - smooth((v.d - 13) / 27)); });
+    banks();
     for (let pass = 0; pass < 3; pass++) for (let q = 1; q < n; q++) pts[q].h = (pts[q - 1].h + pts[q].h * 2 + pts[q + 1].h) / 4;
+    banks();
     c.edges.push({ pts, road: true });
     // Waldweg, der in die Büsche führt
-    if (trail < 0.6) {
+    if (trail < 0.85) {
       const s = pts[Math.floor(n * (0.3 + trail * 0.6))], end = { x: s.x + dz * side * reach + dx * 20, z: s.z + dx * side * reach + dz * 20 }, way = [];
       curve(s, { x: s.x + dz * side * reach * 0.4 - dx * 25, z: s.z + dx * side * reach * 0.4 - dz * 25 }, { x: end.x - dz * side * 20 + dx * 30, z: end.z - dx * side * 20 + dz * 30 }, end, way);
-      c.edges.push({ pts: way, road: false });
+      if (!way.some(q => { const v = river(q.x, q.z); return v && v.d < 12; })) c.edges.push({ pts: way, road: false });
     }
   }
   // versteckte Zufahrt zu deinem Grundstück
@@ -197,7 +211,11 @@ const kinds = new Map();
 export function chunkKind(cx, cz) {
   const k = cx + ',' + cz;
   let v = kinds.get(k);
-  if (!v) kinds.set(k, v = siteAt(cx, cz)?.kinds[k] || (Math.abs(cx - 2) <= 1 && Math.abs(cz + 2) <= 1) && 'forest' || (noise(cx / 2.3 + 40, cz / 2.3) > 0.52 ? 'forest' : 'wild'));
+  if (!v) {
+    // fast alles ist Wald, dazwischen Felder und ein paar Wiesen
+    const hidden = Math.abs(cx - 2) <= 1 && Math.abs(cz + 2) <= 1, field = noise(cx / 1.8 + 13, cz / 1.8 + 7);
+    kinds.set(k, v = siteAt(cx, cz)?.kinds[k] || (hidden || isRiver(cz) ? 'forest' : field > 0.66 || field < 0.2 ? 'field' : 'forest'));
+  }
   return v;
 }
 const LAND = { type: 'nature', gang: null, key: 'land', centre: [1e9, 1e9] };
@@ -219,13 +237,19 @@ export function hasRoad(cx, cz, side) {
 // ---------- Höhe ----------
 const rect = (x, z, s) => Math.hypot(Math.max(s.x0 * CHUNK - 10 - x, 0, x - (s.x1 + 1) * CHUNK - 10), Math.max(s.z0 * CHUNK - 10 - z, 0, z - (s.z1 + 1) * CHUNK - 10));
 function raw(x, z) {
-  let h = natural(x, z);
+  let h = natural(x, z), edge = 99;
   const road = near(x, z);
   if (road.d < 28) h += (road.h - h) * (1 - smooth((road.d - 6) / 22));
   for (const s of sitesNear(Math.floor(x / CHUNK), Math.floor(z / CHUNK))) {
     const d = rect(x, z, s);
     if (d === 0) return s.E;
+    edge = Math.min(edge, d);
     if (d < 60) h += (s.E - h) * (1 - smooth(d / 60));
+  }
+  const v = river(x, z);
+  if (v && v.d < 60) {
+    if (road.d >= 8 || v.d < 12) h += (v.w + 0.5 - h) * (1 - smooth((v.d - 9) / 45)) * smooth(edge / 20);
+    if (v.d < 10) h = Math.min(h, v.w + 0.5 - 2.6 * (1 - smooth((v.d - 5) / 5)));
   }
   return h;
 }
@@ -236,7 +260,13 @@ function at(i, j) {
   if (v === undefined) { if (heights.size > 250000) heights.clear(); heights.set(k, v = raw(i * G, j * G)); }
   return v;
 }
-export function height(x, z) {
+export function ground(x, z) {
   const a = x / G, b = z / G, i = Math.floor(a), j = Math.floor(b), u = a - i, v = b - j;
   return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
+}
+// worauf man steht: auf Brücken die Fahrbahn, sonst der Boden
+export function height(x, z) {
+  const v = river(x, z);
+  if (v && v.d < 14) { const road = near(x, z); if (road.d < 5.6) return road.h; }
+  return ground(x, z);
 }

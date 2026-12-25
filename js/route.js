@@ -19,7 +19,6 @@ export const GOALS = {
   puff: ['💋', 'Puff', { puff: [36, 34] }],
   moped: ['🛵', 'Moped'],
   junk: ['🔩', 'Schrott', at('junk')],
-  forest: ['🌲', 'Wald', at('forest')],
   lake: ['🎣', 'Tümpel', at('lake')],
   party: ['🎉', 'Party', at('party')],
   slum: ['⛺', 'Zeltlager', at('slum')],

@@ -1,2 +1,2 @@
 // Geländehöhe (siehe layout.js)
-export { height } from './layout.js';
+export { height, ground } from './layout.js';
