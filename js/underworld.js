@@ -142,6 +142,7 @@ export function makeUnderworld(ctx) {
     for (const [k, g] of Object.entries(GOODS)) if (S().goods[k] > 0) html += row(g.i, `${g.n} × ${S().goods[k]}`, `${g.p} € pro Stück`, 'sell:' + k, `+${g.p} €`);
     for (const [k, r] of Object.entries(RES)) if (S().res[k] >= 10) html += row(r.i, `10 × ${r.n}`, `du hast ${S().res[k]}`, 'res:' + k, `+${r.p * 2} €`);
     html += '<p><b>Zu verkaufen</b></p>' + Object.entries(GEAR).map(([k, g]) => row(g.i, g.n, g.d, 'buy:' + k, S().gear[k] ? 'Hast du' : `${g.p} €`, S().gear[k] || S().money < g.p)).join('');
+    html += '<p><b>Hinterzimmer</b></p>' + ctx.gunRows();
     ctx.openMenu('♻️ Schrott-Ede (Hehler)', html);
   }
   function fenceButton(cmd) {
@@ -216,5 +217,5 @@ export function makeUnderworld(ctx) {
     return bikeDist;
   }
 
-  return { ambient, rob, knocked, hitBy, consumed, canSell, sell, bossMenu, gangButton, fenceMenu, fenceButton, update };
+  return { fenceMenu, ambient, rob, knocked, hitBy, consumed, canSell, sell, bossMenu, gangButton, fenceMenu, fenceButton, update };
 }

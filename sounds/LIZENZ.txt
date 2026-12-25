@@ -17,3 +17,5 @@ Stimmen (voice/): englisch, mit Piper (rhasspy/piper) erzeugt und nachbearbeitet
   bryce: gemeinfrei
   kathleen: rhasspy/dataset-voice-kathleen, CC0
   amy: MycroftAI mimic3-voices, https://github.com/MycroftAI/mimic3-voices
+
+Waffen und Kasse (shot_*, reload, dryfire, knife_*, draw, cash): CC0 1.0, aus "game-sound-effects" (Kenney.nl, OpenGameArt).

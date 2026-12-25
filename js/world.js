@@ -134,7 +134,7 @@ export class Chunk {
     if (top || !hilly) this.rect(0, 0, CHUNK, ROAD, 0, top ? '#6d6a68' : ground);
     if (left || !hilly) this.rect(0, ROAD, ROAD, CHUNK - ROAD, 0, left ? '#6d6a68' : ground);
     if (!top && !left && (hasRoad(cx - 1, cz, 'top') || hasRoad(cx, cz - 1, 'left'))) this.rect(0, 0, ROAD, ROAD, 0.01, '#6d6a68');
-    if (turf && !['police', 'baumarkt'].includes(this.kind)) for (const [x, z] of [[10.5, 10.5], [62, 10.5]]) { this.cyl(X + x, Z + z, 0.16, 4.2, '#555a60', true); b.add('box', X + x + 0.75, 3.6, Z + z, 1.4, 0.9, 0.06, turf.color).add('box', X + x + 0.75, 3.6, Z + z + 0.05, 0.7, 0.22, 0.02, turf.accent); }
+    if (turf && !['police', 'baumarkt', 'gunshop'].includes(this.kind)) for (const [x, z] of [[10.5, 10.5], [62, 10.5]]) { this.cyl(X + x, Z + z, 0.16, 4.2, '#555a60', true); b.add('box', X + x + 0.75, 3.6, Z + z, 1.4, 0.9, 0.06, turf.color).add('box', X + x + 0.75, 3.6, Z + z + 0.05, 0.7, 0.22, 0.02, turf.accent); }
     for (let i = 14; i < CHUNK; i += 8) { if (top) this.rect(i, 4.3, 3.5, 0.3, 0.02, '#e8d96a'); if (left) this.rect(4.3, i, 0.3, 3.5, 0.02, '#e8d96a'); }
     const ribbon = road(cx, cz);
     if (ribbon) { ribbon.position.y = -this.base; this.group.add(ribbon); }
@@ -156,6 +156,7 @@ export class Chunk {
     else if (this.kind === 'plot') this.plot();
     else if (this.kind === 'police') this.police();
     else if (this.kind === 'baumarkt') this.baumarkt();
+    else if (this.kind === 'gunshop') this.gunshop();
     else if (this.kind === 'lake') this.lake();
     else if (this.kind === 'forest') this.forest();
     else if (this.kind === 'wild') this.wild();
@@ -182,9 +183,9 @@ export class Chunk {
     if (!hilly && (top || left)) this.cyl(X + ROAD + 0.6, Z + ROAD + 0.6, 0.22, 5, '#565b60', true);
     if (!hilly && (top || left)) this.glow.add('ball', X + ROAD + 0.6, 5.1, Z + ROAD + 0.6, 0.6, 0.4, 0.6, '#fff0a0');
     if (!hilly && (top || left)) this.streets();
-    if (!['plot', 'lake', 'police', 'baumarkt', 'tanke', 'bolz', 'suburb', 'mode', 'hq', 'schrott', 'puff', 'friend', 'wild', 'forest', 'camp', 'cabin'].includes(this.kind)) scatter(this);
+    if (!['gunshop', 'plot', 'lake', 'police', 'baumarkt', 'tanke', 'bolz', 'suburb', 'mode', 'hq', 'schrott', 'puff', 'friend', 'wild', 'forest', 'camp', 'cabin'].includes(this.kind)) scatter(this);
     // Grasbüschel und Blumen
-    if (this.kind !== 'lake' && !['baumarkt', 'police', 'tanke', 'playground', 'bolz', 'farm', 'mode', 'hq', 'schrott', 'slum', 'puff', 'friend'].includes(this.kind)) {
+    if (this.kind !== 'lake' && !['gunshop', 'baumarkt', 'police', 'tanke', 'playground', 'bolz', 'farm', 'mode', 'hq', 'schrott', 'slum', 'puff', 'friend'].includes(this.kind)) {
       const thick = hilly ? 190 : this.kind === 'park' ? 90 : this.kind === 'plot' ? 0 : 40;
       for (let i = 0; i < thick; i++) {
         const x = X + r.range(left ? ROAD + 0.6 : 1, CHUNK - 0.5), z = Z + r.range(top ? ROAD + 0.6 : 1, CHUNK - 0.5);
@@ -354,6 +355,17 @@ export class Chunk {
     for (const dx of [-9, 7]) { this.car(x + dx, z + 12, '#f4f4f4'); b.add('box', x + dx, 1.3, z + 13.02, 4.2, 0.3, 0.04, '#2c4a8f').add('box', x + dx - 0.3, 2.0, z + 12, 0.9, 0.22, 0.5, '#1f6bff'); }
     this.thing('police', x, z + 5.2, 2.4);
     this.map.push([x - 8, z - 4, 16, 8, '#2c4a8f']);
+  }
+  gunshop() {
+    const x = this.X + 36, z = this.Z + 26, b = this.b;
+    this.rect(16, 30, 40, 18, 0.02, '#8d8880');
+    this.solid(x, z, 14, 4, 8, '#6d5a43');
+    b.add('box', x, 4.25, z, 15, 0.5, 9, '#3a3f35').add('box', x, 1.3, z + 4.05, 2, 2.6, 0.08, '#222428');
+    for (const dx of [-4.6, 4.6]) { b.add('box', x + dx, 2, z + 4.05, 3.4, 1.6, 0.08, '#35505c'); for (let i = -1.4; i <= 1.4; i += 0.45) b.add('box', x + dx + i, 2, z + 4.12, 0.07, 1.7, 0.05, '#17181b'); }
+    b.add('box', x + 9, 0.6, z + 6, 1.2, 1.2, 1.2, '#4a5a3a').add('box', x + 9.2, 1.6, z + 6, 0.9, 0.8, 0.9, '#5a6a44');
+    sign(this, x, 5.5, z + 4.2, 'BIG BUCK GUNS', 'Ammo · Knives · No questions', 7);
+    this.thing('gunshop', x, z + 5.4, 2.4);
+    this.map.push([x - 7, z - 4, 14, 8, '#6d5a43']);
   }
   baumarkt() {
     const x = this.X + 36, z = this.Z + 24, b = this.b, r = this.r;

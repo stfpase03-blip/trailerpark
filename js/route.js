@@ -12,6 +12,7 @@ export const GOALS = {
   dealer: ['🕶️', 'Dealer'],
   police: ['🚓', 'Polizei', { police: [36, 33.2] }],
   baumarkt: ['🧱', 'Baumarkt', { baumarkt: [36, 30.4] }],
+  gunshop: ['🔫', 'Waffen', { gunshop: [36, 31.4] }],
   fence: ['♻️', 'Hehler', { schrott: [50, 24.6] }],
   mode: ['👕', 'Klamotten', { mode: [36, 31.2] }],
   hq: ['🏴', 'Gang', { hq: [36, 28] }],

@@ -41,7 +41,7 @@ function park(gang, x0, z0, x1, z1, r) {
 }
 function town(x0, z0, x1, z1, r, fixed = {}) {
   const big = x1 - x0 > 1, s = site('town', x0, z0, x1, z1, {});
-  const shops = big ? ['mode', 'market', 'police', 'baumarkt', 'tanke', 'playground', 'bolz'] : ['market', r() < 0.5 ? 'mode' : 'tanke'];
+  const shops = big ? ['gunshop', 'mode', 'market', 'police', 'baumarkt', 'tanke', 'playground', 'bolz'] : ['market', r() < 0.5 ? 'mode' : 'tanke'];
   const free = [];
   for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { s.kinds[x + ',' + z] = 'suburb'; if (!fixed[x + ',' + z]) free.push(x + ',' + z); }
   for (const kind of shops) if (free.length && !Object.values(fixed).includes(kind)) s.kinds[free.splice(r() * free.length | 0, 1)[0]] = kind;
@@ -62,7 +62,7 @@ function cell(i, j) {
   const r = seeded(i + 1700, j - 1300), bx = i * CELL, bz = j * CELL;
   const sites = [];
   if (i === 0 && j === 0) {
-    sites.push(site('home', -1, -1, 1, 1, { '0,0': 'home', '0,-1': 'camp', '1,0': 'camp', '0,1': 'camp', '-1,1': 'camp', '-1,0': 'baumarkt', '1,1': 'puff', '-1,-1': 'cabin', '1,-1': 'friend' }, { centre: [0, 0], fixedE: 0 }));
+    sites.push(site('home', -1, -1, 1, 1, { '0,0': 'home', '0,-1': 'camp', '1,0': 'camp', '0,1': 'camp', '-1,1': 'gunshop', '-1,0': 'baumarkt', '1,1': 'puff', '-1,-1': 'cabin', '1,-1': 'friend' }, { centre: [0, 0], fixedE: 0 }));
     for (const [kind, x, z] of [['plot', 2, -2], ['schrott', -2, 0], ['friend', -2, 1], ['friend', -2, -2], ['junk', 2, 1]]) sites.push(one(kind, x, z, { ring: false, fixedE: 0 }));
   } else if (i === 0 && j === -1) sites.push(park('kartell', -1, -5, 1, -4, r));
   else if (i === 0 && j === 1) sites.push(park('geier', -1, 3, 1, 4, r));

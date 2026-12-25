@@ -38,6 +38,8 @@ body.playing .ui{display:block}
 .round{width:64px;height:64px;border-radius:50%;font-size:28px;padding:0;box-shadow:0 4px 0 #0005}
 #bPunch{right:calc(18px + env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom));width:82px;height:82px;font-size:38px;background:#ff6a4d}
 #bInv{right:calc(15px + env(safe-area-inset-right));bottom:calc(124px + env(safe-area-inset-bottom))}
+#bWeapon{right:calc(86px + env(safe-area-inset-right));bottom:calc(170px + env(safe-area-inset-bottom));width:52px;height:52px;font-size:23px;background:#fffd}
+#bPunch small{display:block;font-size:12px;font-weight:900;line-height:1;color:#2a1208}
 #bJump{right:calc(112px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom));background:#4db8ff}
 #bHelp{right:calc(136px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top));width:42px;height:42px;font-size:19px;background:#fffc}
 #bAct{right:calc(113px + env(safe-area-inset-right));bottom:calc(102px + env(safe-area-inset-bottom));width:62px;height:62px;border-radius:50%;padding:0;box-shadow:0 4px 0 #0005;line-height:1}
@@ -45,7 +47,7 @@ body.playing .ui{display:block}
 #bBuild{right:calc(18px + env(safe-area-inset-right));bottom:calc(196px + env(safe-area-inset-bottom));background:#7ddc5a}
 #buildbar{display:none;position:fixed;left:0;right:0;bottom:0;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:#1c2230e6;border-radius:18px 18px 0 0}
 body.building #buildbar{display:block}
-body.building #bPunch,body.building #bJump,body.building #bInv,body.building #quest{display:none}
+body.building #bWeapon,body.building #bPunch,body.building #bJump,body.building #bInv,body.building #quest{display:none}
 #cats{display:flex;gap:5px;overflow-x:auto;touch-action:pan-x;padding-bottom:5px}#cats button{flex:0 0 auto;font-size:12px;font-weight:700;padding:5px 9px;background:#e9e6da;border:2px solid transparent}#cats button.on{background:#ffd21f;border-color:#fff}
 #palette{display:flex;gap:6px;overflow-x:auto;touch-action:pan-x;padding-bottom:6px}
 #palette button{flex:0 0 72px;display:flex;flex-direction:column;align-items:center;font-size:11px;padding:5px 2px;background:#e9e6da;border:3px solid transparent}
@@ -94,7 +96,7 @@ body.building #bPunch,body.building #bJump,body.building #bInv,body.building #qu
 #bHorn{display:none;right:calc(24px + env(safe-area-inset-right));bottom:calc(148px + env(safe-area-inset-bottom));width:52px;height:52px;font-size:22px}
 body.playing .pedal{display:none}
 body.playing.driving .pedal,body.playing.driving #bHorn{display:block}
-body.driving #bPunch,body.driving #bJump,body.driving #bInv{display:none}
+body.driving #bWeapon,body.driving #bPunch,body.driving #bJump,body.driving #bInv{display:none}
 body.driving #bAct{right:calc(108px + env(safe-area-inset-right));bottom:calc(112px + env(safe-area-inset-bottom))}
 #stick{position:fixed;display:none;width:110px;height:110px;margin:-55px;border-radius:50%;background:#ffffff33;border:2px solid #ffffffaa;pointer-events:none}
 #knob{position:absolute;left:30px;top:30px;width:46px;height:46px;border-radius:50%;background:#fffd}
@@ -138,6 +140,7 @@ h1{font-size:clamp(40px,12vw,78px);line-height:.95;color:#ffd21f;-webkit-text-st
 <div id="quest" class="ui"></div>
 <button id="bPunch" class="ui round" aria-label="Schlagen">👊</button>
 <button id="bInv" class="ui round" aria-label="Tasche">🎒</button>
+<button id="bWeapon" class="ui round" aria-label="Waffe wechseln" hidden>🔁</button>
 <button id="bJump" class="ui round" aria-label="Springen">⬆️</button>
 <button id="bHelp" class="ui round" aria-label="Hilfe">⚙️</button>
 <button id="bAct" class="ui" hidden></button>

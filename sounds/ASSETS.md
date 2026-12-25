@@ -33,6 +33,14 @@ Alle Dateien liegen in `sounds/sfx/`. Eigene Aufnahme mit **gleichem Namen** hin
 | Donner | `thunder.mp3` | thunder | thunder rumble |
 | Lagerfeuer/Tonnenfeuer (Schleife) | `campfire.mp3` | campfire crackling | fire barrel loop |
 | Polizeisirene | `police_siren.mp3` | police siren usa | police siren short |
+| Aktion/Treffer: shot pistol | `shot_pistol.mp3` | shot pistol sound | shot pistol single |
+| Aktion/Treffer: shot shotgun | `shot_shotgun.mp3` | shot shotgun sound | shot shotgun single |
+| Aktion/Treffer: shot rifle | `shot_rifle.mp3` | shot rifle sound | shot rifle single |
+| Aktion/Treffer: reload | `reload.mp3` | reload sound | reload single |
+| Aktion/Treffer: dryfire | `dryfire.mp3` | dryfire sound | dryfire single |
+| Aktion/Treffer: knife | `knife_1.mp3` … `knife_2.mp3` | knife sound | knife single |
+| Aktion/Treffer: draw | `draw.mp3` | draw sound | draw single |
+| Aktion/Treffer: cash | `cash.mp3` | cash sound | cash single |
 | Aktion/Treffer: body | `body_1.mp3` … `body_3.mp3` | body sound | body single |
 | Aktion/Treffer: breath | `breath_1.mp3` … `breath_3.mp3` | breath sound | breath single |
 | Aktion/Treffer: chain | `chain_1.mp3` … `chain_2.mp3` | chain sound | chain single |

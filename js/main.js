@@ -8,6 +8,7 @@ import { uTime } from './water.js';
 import { height } from './terrain.js';
 import { uHero } from './nature.js';
 import { makeCrime } from './crime.js';
+import { makeWeapons } from './weapons.js';
 import { makeStory, levelOf, RANKS } from './story.js';
 import { Plot, CATS, PIECES, PAINTS, RES, AREAS, BIG, size as pieceSize, centre as pieceCentre, keys as cellKeys, inside, GROW, stage } from './build.js';
 import { BigMap, KINDS } from './mapview.js';
@@ -284,11 +285,12 @@ function updateNPC(n, dt) {
   n.cool -= dt; n.t -= dt; n.speed = 0;
   if (n.state === 'ko') {
     if (n.t <= 0) { n.ko = false; n.state = 'idle'; n.hp = 35; n.t = 2; say(n.obj, L.wake[0]); }
-  } else if (n.state === 'fight') {
+  } else if (n.state === 'arrest') arms.chase(n, dt);
+  else if (n.state === 'fight') {
     const isP = n.target === P, tp = isP ? player.position : n.target?.obj.position;
     const d = tp ? p.distanceTo(tp) : 99;
     if (!tp || d > 25 || (isP ? P.ko : n.target.ko || !npcs.includes(n.target))) { n.state = 'idle'; n.t = 1; }
-    else {
+    else if (!(isP && n.armed && arms.gunfight(n, d, dt))) {
       const way = crime.route(p, tp);
       n.yaw = Math.atan2(way.x - p.x, way.z - p.z);
       if (d > 1.3 || way !== tp) n.speed = n.role === 'bulle' ? 5.2 : 3.6;
@@ -352,7 +354,7 @@ const crime = makeCrime({ npcs, player, world, say, toast, spawnNPC, P });
 const biz = makeBiz({ world, npcs, player, say, toast, spawnNPC, removeNPC, P, state: () => S, add: (k, v) => add(k, v), openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), addWanted: v => { wanted += v; }, story: { xp: v => story.xp(v) }, fade: t => fade(t) });
 const saga = makeSaga({ npcs, player, say, toast, spawnNPC, removeNPC, P, state: () => S, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), story: { xp: v => story.xp(v) }, save: () => save(), takeCar: () => { exitCar(); sellNearest(); } });
 const story = makeStory({ saga: () => saga.marker(), npcs, player, scene, world, say, toast, sfx, spawnNPC, removeNPC, state: () => S, add: (k, v) => add(k, v), openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu() });
-const under = makeUnderworld({ npcs, player, scene, world, say, toast, spawnNPC, removeNPC, animate, P, story, state: () => S, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), addWanted: v => { wanted += v; }, dress: () => wear(S.outfit), nearCar: () => !!(P.car || nearParked()), sellCar: () => { const t = nearParked(); if (P.car) { exitCar(); return sellNearest(); } if (t) { world.takeCar(t); freeCar(t.car.mesh); return true; } return false; } });
+const under = makeUnderworld({ npcs, player, scene, world, say, toast, spawnNPC, removeNPC, animate, P, story, state: () => S, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), addWanted: v => { wanted += v; }, dress: () => wear(S.outfit), gunRows: () => arms.shopRows('guns'), nearCar: () => !!(P.car || nearParked()), sellCar: () => { const t = nearParked(); if (P.car) { exitCar(); return sellNearest(); } if (t) { world.takeCar(t); freeCar(t.car.mesh); return true; } return false; } });
 const nearParked = () => world.loose.things.find(t => Math.hypot(t.x - player.position.x, t.z - player.position.z) < 14);
 function sellNearest() { const t = nearParked(); if (!t) return false; world.takeCar(t); freeCar(t.car.mesh); return true; }
 
@@ -393,6 +395,7 @@ function punch() {
   if (!running || menuOpen || P.ko || P.cool > 0) return;
   if (P.ride || P.car) { P.cool = 0.5; play('car_horn', { vol: 0.9, rate: P.car ? 1 : 1.6 }); return; }
   standUp();
+  if (arms.attack()) return;
   P.cool = fx.brause > 0 ? 0.2 : 0.38; P.punch = 0.3; P.hand = !P.hand; sfx.whoosh();
   const p = player.position;
   let best = null, bd = 2.4;
@@ -415,6 +418,8 @@ function punch() {
   else if (best.brave) { if (best.state !== 'fight') say(best.obj, pick(L.angry)); best.state = 'fight'; best.target = P; }
   else { best.state = 'flee'; best.t = 5; say(best.obj, pick(L.scared)); }
 }
+const arms = makeWeapons({ scene, camera, world, npcs, player, P, say, toast, spawnNPC, removeNPC, state: () => S, knockOut: (n, me) => knockOut(n, me), hurt: (d, n) => hurt(d, n), shake: v => { shake = v; }, route: (a, b) => crime.route(a, b), under: { hitBy: n => under.hitBy(n) },
+  busted: text => { const q = nearest('police', player.position, moped.position); blackout(text, false, q ? { x: q.x, z: q.z + 6 } : { x: 22, z: 30 }); } });
 function hurt(dmg, from) {
   if (P.ko) return;
   S.hp -= dmg * (fx.schmerz > 0 ? 0.35 : 1); shake = 0.35; standUp(); P.hit = 0.4;
@@ -432,18 +437,19 @@ function fade(text) {
 }
 let flashT = 0;
 function flash(c) { $('flash').style.background = c; flashT = 0.35; }
-function blackout(msg, home) {
+function blackout(msg, home, spot) {
   if (P.ko) return;
   exitCar(); P.ko = true; P.ride = false; standUp(); closeMenu();
   $('black').textContent = msg; $('black').classList.add('on');
   setTimeout(() => {
-    if (home) player.position.set(22, 0, 30);
+    if (spot) { player.position.set(spot.x, 0, spot.z); world.update(spot.x, spot.z, true); world.collide(player.position, 0.5); }
+    else if (home) player.position.set(22, 0, 30);
     else {
       player.position.x += rnd(-90, 90); player.position.z += rnd(-90, 90);
       world.update(player.position.x, player.position.z, true);
       world.collide(player.position, 0.5);
     }
-    S.money = Math.floor(S.money * 0.9); S.hp = 60; S.high = 0; S.food = Math.max(S.food, 35); S.drink = Math.max(S.drink, 35);
+    if (!spot) S.money = Math.floor(S.money * 0.9); S.hp = 60; S.high = 0; S.food = Math.max(S.food, 35); S.drink = Math.max(S.drink, 35);
     for (const k in fx) fx[k] = 0;
     wanted = 0; for (const n of npcs) if (n.target === P) { n.state = 'idle'; n.target = null; }
     P.ko = false; $('black').classList.remove('on'); world.update(player.position.x, player.position.z, true);
@@ -504,7 +510,7 @@ const LABEL = {
   bottle: ['🍾', 'Flasche'], grill: ['🔥', 'Grillen'], kiosk: ['🏪', 'Kiosk'], sofa: ['🛋️', 'Sitzen'], trash: ['🗑️', 'Wühlen'],
   toilet: ['🚽', 'Dixi'], bed: ['🛏️', 'Pennen'], fire: ['♨️', 'Wärmen'], dealer: ['🕶️', 'Dealer'],
   moped: ['🛵', 'Fahren'], off: ['🛵', 'Absteigen'], stand: ['🧍', 'Aufstehen'], npc: ['💬', 'Quatschen'],
-  tree: ['🪓', 'Hacken'], rock: ['⛏️', 'Klopfen'], scrap: ['🔧', 'Schrott'], store: ['🧱', 'Baumarkt'], police: ['🚓', 'Wache'],
+  tree: ['🪓', 'Hacken'], rock: ['⛏️', 'Klopfen'], scrap: ['🔧', 'Schrott'], store: ['🧱', 'Baumarkt'], gunshop: ['🔫', 'Waffen'], police: ['🚓', 'Wache'],
 };
 function target() {
   const p = player.position;
@@ -591,6 +597,7 @@ function act() {
     case 'scrap': gather(t, 'schrott', 'Interact'); break;
     case 'store': openStore(); break;
     case 'police': openPolice(); break;
+    case 'gunshop': openGuns(); break;
     case 'bottle': play('glass'); story.xp(1); P.action = 'PickUp_Table'; P.use = 0.9; used.set(t.id, clock + 180); t.mesh.visible = false; S.inv.leer = (S.inv.leer || 0) + 1; S.stats.bottles++; toast(`Pfandflasche! (${S.inv.leer} im Beutel)`); break;
     case 'trash': {
       used.set(t.id, clock + 90); P.action = 'PickUp_Table'; P.use = 1.1;
@@ -795,8 +802,10 @@ function paintTrailer() {
 }
 
 // ---------- Baumarkt und Wache ----------
+function openGuns() { openMenu('🔫 Waffenladen „Big Buck Guns“', `<p>Dein Geld: <b>${S.money} €</b></p>` + arms.shopRows('all')); }
+
 function openStore() {
-  openMenu('🧱 Baumarkt „Hammer-Horst“', `<p>Dein Geld: <b>${S.money} €</b></p>` + Object.entries(RES).map(([k, r]) =>
+  openMenu('🧱 Baumarkt „Hammer-Horst“', `<p>Dein Geld: <b>${S.money} €</b></p><p><b>Nahkampf</b></p>${arms.shopRows('hardware')}<p><b>Material</b></p>` + Object.entries(RES).map(([k, r]) =>
     `<div class="row"><span class="ico">${r.i}</span><span class="grow"><b>10 × ${r.n}</b><small>Du hast ${S.res[k]}</small></span><button data-res="${k}" ${S.money < r.p * 5 ? 'disabled' : ''}>${r.p * 5} €</button></div>`).join('') + '<p><b>Gartenecke</b></p>' + Object.entries(SUPPLY).map(([k, r]) =>
     `<div class="row"><span class="ico">${r.i}</span><span class="grow"><b>${r.n}</b><small>Du hast ${S.supply[k] || 0}</small></span><button data-supply="${k}" ${S.money < r.p ? 'disabled' : ''}>${r.p} €</button></div>`).join(''));
 }
@@ -859,7 +868,7 @@ function closeMenu() { menuOpen = false; grill = null; $('menu').hidden = true; 
 const row = (id, label, btn, attr, off) => `<div class="row"><span class="ico">${ITEMS[id].i}</span><span class="grow"><b>${label}</b><small>${ITEMS[id].d}</small></span><button ${attr}="${id}" ${off ? 'disabled' : ''}>${btn}</button></div>`;
 function openInv() {
   const ids = Object.keys(ITEMS).filter(i => S.inv[i] > 0);
-  openMenu('🎒 Plastiktüte', (ids.map(i => row(i, `${ITEMS[i].n} × ${S.inv[i]}`, 'Nehmen', 'data-use')).join('') || '<p>Gähnende Leere. Ab zum Kiosk.</p>') + `<p>Leergut: ${S.inv.leer || 0} (am Kiosk abgeben)</p><button class="big" data-biz="crew">👥 Deine Leute</button>`);
+  openMenu('🎒 Plastiktüte', arms.bagRows() + (ids.map(i => row(i, `${ITEMS[i].n} × ${S.inv[i]}`, 'Nehmen', 'data-use')).join('') || '<p>Gähnende Leere. Ab zum Kiosk.</p>') + `<p>Leergut: ${S.inv.leer || 0} (am Kiosk abgeben)</p><button class="big" data-biz="crew">👥 Deine Leute</button>`);
 }
 function openShop() {
   let html = `<p>Dein Geld: <b>${S.money} €</b></p>`;
@@ -898,6 +907,14 @@ $('menu').addEventListener('click', e => {
   if (b.dataset.reset) return askReset(b);
   if (b.dataset.biz) return biz.button(b.dataset.biz);
   if (b.dataset.gang) return under.gangButton(b.dataset.gang);
+  if (b.dataset.weap) {
+    const what = b.dataset.weap.split(':')[0], title = $('menuTitle').textContent;
+    arms.button(b.dataset.weap);
+    if (what === 'equip') return closeMenu();
+    if (title.startsWith('🧱')) return openStore();
+    if (title.startsWith('♻')) return under.fenceMenu();
+    return openGuns();
+  }
   if (b.dataset.supply) { const k = b.dataset.supply; if (S.money >= SUPPLY[k].p) { S.money -= SUPPLY[k].p; S.supply[k] = (S.supply[k] || 0) + 1; sfx.coin(); openStore(); } return; }
   if (b.dataset.fence) return under.fenceButton(b.dataset.fence);
   if (b.dataset.wear) { const i = +b.dataset.wear; S.owned = S.owned || {}; if (!S.owned[i] && i) { S.money -= OUTFITS[i].p; S.owned[i] = 1; sfx.coin(); } play('zipper'); wear(i); if (S.gang) toast('Solange du in der Gang bist, trägst du deren Kluft.'); return openMode(); }
@@ -946,6 +963,7 @@ addEventListener('keydown', e => {
     if (e.code === 'KeyR') { building.r = (building.r + 1) % 4; return; }
     if (e.code === 'KeyE' || e.code === 'Enter') { if (!e.repeat) place(); return; }
   } else if (e.code === 'KeyB') return startBuild();
+  if (e.code === 'KeyQ') return arms.cycle();
   if (e.code === 'KeyI' || e.code === 'Tab') { e.preventDefault(); return menuOpen ? closeMenu() : openInv(); }
   if (menuOpen) { if (grill && (e.code === 'Space' || e.code === 'KeyE') && !e.repeat) { e.preventDefault(); flip(); } return; }
   keys[e.code] = true;
@@ -979,7 +997,7 @@ const lift = e => {
 canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
 canvas.addEventListener('wheel', e => { e.preventDefault(); camDist = clamp(camDist + e.deltaY * 0.01, 4, 18); }, { passive: false });
 const tap = (id, fn) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); if (running) fn(); });
-tap('bPunch', punch); tap('bJump', jump); tap('bHorn', punch);
+tap('bPunch', () => { arms.trigger(true); punch(); }); for (const e of ['pointerup', 'pointercancel', 'pointerleave']) $('bPunch').addEventListener(e, () => arms.trigger(false)); tap('bWeapon', () => arms.cycle()); tap('bJump', jump); tap('bHorn', punch);
 tap('bBuild', startBuild); tap('bPlace', place); tap('bDone', stopBuild); tap('bPaint', paintTrailer);
 tap('bRot', () => { if (building) building.r = (building.r + 1) % 4; });
 tap('bDel', () => { if (building) { building.del = !building.del; markPiece(); } });
@@ -1105,6 +1123,7 @@ function update(dt) {
   else if (S.food > 40 && S.drink > 40) add('hp', dt * 0.4);
   if (S.food <= 0 || S.drink <= 0) { S.hp -= dt * 0.8; if (S.hp <= 0) blackout('Umgekippt. Iss was und halt deinen Pegel!', true); }
   wanted = Math.max(0, wanted - dt * 0.08);
+  arms.update(dt); arms.pose();
 
   updateBuild();
   grow(dt);
@@ -1207,6 +1226,8 @@ function hud(dt) {
   hudT -= dt; if (hudT > 0) return; hudT = 0.1;
   for (const k of ['hp', 'food', 'drink', 'fun', 'high']) $('m_' + k).style.width = S[k] + '%';
   document.body.classList.toggle('driving', !!(P.car || P.ride));
+  const icon = arms.label(); if ($('bPunch').dataset.icon !== icon) { $('bPunch').dataset.icon = icon; $('bPunch').innerHTML = icon; }
+  $('bWeapon').hidden = !(running && arms.has() && !building && !menuOpen && !P.ride && !P.car);
   if (!P.car && !P.ride) pedal.gas = pedal.brake = false;
   $('money').textContent = S.money + ' €' + (S.gang ? ` · ${GANGS[S.gang.id].i}` : '');
   $('fx').textContent = Object.keys(fx).filter(k => fx[k] > 0).map(k => `${DRUGS[k].i}${Math.ceil(fx[k])}s`).join(' ');
@@ -1255,5 +1276,5 @@ function persist() { if (running && !P.ko) { S.x = player.position.x; S.z = play
 setInterval(persist, 5000);
 addEventListener('pagehide', persist);
 window.claude?.hot?.snapshot(() => ({ running, S: { ...S, x: player.position.x, z: player.position.z } }));
-if (location.hostname === 'localhost') window.__game = { ambience, under, stolen, story, crime, moped, openDealer, dealerAt, getWanted: () => wanted, setDay: v => { day = v; }, life, setCam: (y, pi, d) => { if (y === null) { camPitch = 0.42; camDist = 8.5; } else { camYaw = y; camPitch = pi; camDist = d; } }, jump, plot, bigMap, openMap, startBuild, place, stopBuild, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, P, fx, player, npcs, world, act, punch, consume, openInv, openShop, openGrill, closeMenu, chunkKind };
+if (location.hostname === 'localhost') window.__game = { arms, ambience, under, stolen, story, crime, moped, openDealer, dealerAt, getWanted: () => wanted, setDay: v => { day = v; }, life, setCam: (y, pi, d) => { if (y === null) { camPitch = 0.42; camDist = 8.5; } else { camYaw = y; camPitch = pi; camDist = d; } }, jump, plot, bigMap, openMap, startBuild, place, stopBuild, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, P, fx, player, npcs, world, act, punch, consume, openInv, openShop, openGrill, closeMenu, chunkKind };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});

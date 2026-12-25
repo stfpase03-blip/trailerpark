@@ -12,6 +12,7 @@ export const KINDS = {
   camp: { c: '#b9b478', i: '🚐', n: 'Trailerpark' },
   market: { c: '#a7a9a0', i: '🏪', n: 'Kiosk' },
   police: { c: '#8fb0e8', i: '🚓', n: 'Polizei' },
+  gunshop: { c: '#8a7a5a', i: '🔫', n: 'Waffenladen' },
   baumarkt: { c: '#f0a455', i: '🧱', n: 'Baumarkt' },
   junk: { c: '#b09468', i: '🔩', n: 'Schrottplatz' },
   forest: { c: '#4f8a3a', i: '🌲', n: 'Wald (Holz)' },
@@ -92,7 +93,7 @@ export class BigMap {
       for (const [x, v, bw, bh, col] of info.shapes(cx, cz)) { g.fillStyle = col; g.fillRect(sx(x), sy(v), bw * z, bh * z); g.strokeStyle = '#0005'; g.lineWidth = 1; g.strokeRect(sx(x), sy(v), bw * z, bh * z); }
       if (z > 1.3 && hasRoad(cx, cz, 'top')) { g.fillStyle = '#ffffffcc'; g.font = `700 ${Math.min(13, 6 * z)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(street(cx, cz), X + s / 2, Y + ROAD * z / 2); }
       // weit herausgezoomt nur noch die wichtigen Orte
-      if (k.i && (z > 0.55 || ['plot', 'police', 'baumarkt', 'home', 'market'].includes(kind))) {
+      if (k.i && (z > 0.55 || ['plot', 'police', 'baumarkt', 'gunshop', 'home', 'market'].includes(kind))) {
         // Flecken nur einmal beschriften, Symbole nicht in Reih und Glied
         const rr = seeded(cx * 11 + 2, cz * 19 + 4), j = kind === 'plot' ? 0 : 15;
         if (!LOOSE.has(kind) || (chunkKind(cx - 1, cz) !== kind && chunkKind(cx, cz - 1) !== kind)) icons.push([k.i, cx * CHUNK + 36 + rr.range(-j, j), cz * CHUNK + 36 + rr.range(-j, j), kind === 'plot' ? 30 : 22]);

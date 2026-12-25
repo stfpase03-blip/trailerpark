@@ -13,6 +13,7 @@ export const L = {
   kippe: [d('A smoke? Hell yeah! Here\'s two bucks.', 'Ne Kippe? Geil! Hier, zwei Mäuse.')],
   gift: [d('Here\'s a beer. Don\'t ask.', 'Hier, ein Bier. Frag nich.')],
   dealer: [d('All organic, man. Kinda.', 'Alles bio, Alter. So halb.'), d('You ain\'t never seen me.', 'Du hast mich nie gesehen.'), d('Best stuff in the whole park!', 'Bestes Zeug im ganzen Park!')],
+  freeze: [d('Freeze! Police! Drop the weapon!', 'Stehen bleiben, Polizei! Waffe fallen lassen!')],
   cop: [d('Hold it right there! Disturbin\' the peace!', 'Keine Bewegung! Ruhestörung!'), d('Freeze! Police!', 'Stehenbleiben! Polizei!')],
   search: [d('I\'ll be takin\' that.', 'Das nehm ich mal mit.'), d('You\'re clean. Lucky you.', 'Sauber. Schwein gehabt.')],
   job: [d('I\'m dyin\' of thirst, man! Bring me two beers.', 'Ich verdurste, Mann! Bring mir zwei Bier.'), d('My grill\'s busted. Get me a hot dog.', 'Mein Grill is im Arsch. Besorg mir ne Grillwurst.'), d('Take this package to my buddy. No peekin\'.', 'Bring das Päckchen zu meinem Kumpel. Nich reinglotzen.'), d('Some fool owes me money. Knock him out.', 'So\'n Vogel schuldet mir Kohle. Hau ihn um.'), d('Somebody swiped my golden gnome! Go get him.', 'Einer hat meinen goldenen Zwerg geklaut! Hol ihn zurück.'), d('Get me five empty bottles. My back\'s shot.', 'Hol mir fünf Pfandflaschen. Ich hab Rücken.')],
