@@ -61,9 +61,42 @@ export const PIECES = {
   bude: { n: 'Bierbude (8 €/min)', i: '🍻', slot: 'obj', cost: { holz: 12, geld: 150 }, income: 8 },
   miet: { n: 'Mietwagen (15 €/min)', i: '🏘️', slot: 'obj', cost: { holz: 20, schrott: 15, geld: 300 }, income: 15 },
 };
+// Wände in mehreren Materialien, je als Wand, Fenster und Tür
+const MATS = {
+  putz: { n: 'Putz', c: '#e9e4d4', cost: { stein: 2 } },
+  ziegel: { n: 'Ziegel', c: '#b4573f', l: '#d8c8b8', t: 'brick', cost: { stein: 3 } },
+  block: { n: 'Blockhaus', c: '#8a5a34', l: '#55361f', t: 'logs', cost: { holz: 4 } },
+  blech: { n: 'Wellblech', c: '#9aa4ac', l: '#74808a', t: 'ribs', cost: { schrott: 2 } },
+};
+for (const [m, v] of Object.entries(MATS)) {
+  PIECES[m + '_wand'] = { n: v.n + 'wand', i: '🧱', slot: 'wall', cost: v.cost };
+  PIECES[m + '_fenster'] = { n: v.n + '-Fenster', i: '🪟', slot: 'wall', cost: { ...v.cost, geld: 5 } };
+  PIECES[m + '_tuer'] = { n: v.n + '-Tür', i: '🚪', slot: 'wall', cost: { ...v.cost, holz: (v.cost.holz || 0) + 2 } };
+}
+Object.assign(PIECES, {
+  glas: { n: 'Glasfront', i: '🪟', slot: 'wall', cost: { schrott: 2, geld: 25 }, lv: 3 },
+  betonwand: { n: 'Betonmauer', i: '⬛', slot: 'wall', cost: { stein: 5 } },
+  palisade: { n: 'Palisade', i: '🪵', slot: 'wall', cost: { holz: 4 } },
+  rolltor: { n: 'Garagentor', i: '🚧', slot: 'wall', cost: { schrott: 5 } },
+  parkett: { n: 'Parkett', i: '🟧', slot: 'floor', cost: { holz: 3 } },
+  fliesen: { n: 'Fliesen', i: '🏁', slot: 'floor', cost: { stein: 2 } },
+  auslegware: { n: 'Teppichboden', i: '🟥', slot: 'floor', cost: { geld: 8 } },
+  beton: { n: 'Betonboden', i: '⬛', slot: 'floor', cost: { stein: 1 } },
+  ziegeldach: { n: 'Ziegeldach', i: '🟥', slot: 'roof', cost: { stein: 3, holz: 1 } },
+  holzdach: { n: 'Schindeldach', i: '🟫', slot: 'roof', cost: { holz: 3 } },
+  flachdach: { n: 'Flachdach', i: '⬜', slot: 'roof', cost: { stein: 2, holz: 1 } },
+  schraege: { n: 'Schrägdach rot', i: '🔺', slot: 'roof', cost: { stein: 3, holz: 2 } },
+  schraegholz: { n: 'Schrägdach Holz', i: '🔺', slot: 'roof', cost: { holz: 4 } },
+  pfeiler: { n: 'Pfeiler', i: '🏛️', slot: 'obj', cost: { stein: 2 } },
+  tresen: { n: 'Theke', i: '🍺', slot: 'obj', cost: { holz: 6, geld: 30 } },
+});
+
 // Reiter im Baumenü
 export const CATS = {
-  '🏠 Haus': 'boden wand fenster tuer mauer dach veranda schuppen trailer',
+  '🧱 Wände': 'wand putz_wand ziegel_wand block_wand blech_wand mauer betonwand glas palisade rolltor',
+  '🚪 Fenster & Tür': 'fenster tuer putz_fenster putz_tuer ziegel_fenster ziegel_tuer block_fenster block_tuer blech_fenster blech_tuer',
+  '🏠 Dach & Boden': 'dach ziegeldach holzdach flachdach schraege schraegholz boden parkett fliesen auslegware beton veranda',
+  '🏚️ Gebäude': 'pfeiler tresen schuppen trailer',
   '🚧 Zaun & Weg': 'zaun lattenzaun draht hecke gelaender tor rasen kies platten',
   '🌼 Garten': 'baum tanne busch blumen tomaten felsen reifen zwerg flamingo brunnen briefkasten laterne lichterkette fahne',
   '🛋️ Chillen': 'sofa stuhl picknick grill tonne schirm pool whirlpool trampolin huette schuessel bierkiste wrack dixi',
@@ -122,7 +155,7 @@ function piece(p, paint, out, roofs) {
     case 'huette': DECO.doghouse(o, 0, 0); break;
     case 'hanf': case 'pilzkiste': case 'brenner': grower(o, p); break;
     case 'trailer': o.trailer(0, 0, paint, 1, 9.6, true); break;
-    default: more(o, p, h, wall);
+    default: if (!walls(o, p, h)) more(o, p, h, wall);
   }
   // Drehen (in 90°-Schritten) und verschieben
   const [cx, cz] = centre(p), a = p.r * Math.PI / 2, c = Math.round(Math.cos(a)), s = Math.round(Math.sin(a));
@@ -156,6 +189,52 @@ function piece(p, paint, out, roofs) {
     const [ax, az] = turn(t.x, t.z);
     out.things.push({ ...t, x: ax + cx, z: az + cz, rot: a, yaw: t.yaw === undefined ? undefined : t.yaw + a, id: `bau:${t.type}:${p.a || 0}:${p.i}:${p.j}` });
   }
+}
+
+// Wände, Dächer und Böden aus Material
+function walls(o, p, h) {
+  const b = o.b, [m, kind] = p.t.split('_'), mat = MATS[m];
+  const block = () => o.boxes.push([-h, -h - 0.12, h, -h + 0.12]);
+  const seg = (x, y, w, hh, solid = true) => {
+    b.add('box', x, y + hh / 2, -h, w, hh, 0.18, mat.c);
+    if (solid) o.boxes.push([x - w / 2, -h - 0.12, x + w / 2, -h + 0.12]);
+    const line = (lx, ly, lw, lh) => b.add('box', lx, ly, -h, lw, lh, 0.2, mat.l);
+    if (mat.t === 'logs') for (let v = y + 0.3; v < y + hh; v += 0.32) line(x, v, w, 0.05);
+    if (mat.t === 'ribs') for (let u = -w / 2 + 0.15; u < w / 2; u += 0.26) line(x + u, y + hh / 2, 0.07, hh);
+    if (mat.t === 'brick') for (let v = y + 0.25, row = 0; v <= y + hh + 0.01; v += 0.25, row++) { line(x, Math.min(v, y + hh) - 0.015, w, 0.03); for (let u = -w / 2 + 0.25 + (row % 2) * 0.25; u < w / 2; u += 0.5) line(x + u, v - 0.14, 0.03, 0.22); }
+  };
+  if (mat && kind) {
+    if (kind === 'wand') seg(0, 0, C, 2.6);
+    else if (kind === 'fenster') { seg(0, 0, C, 1.0); seg(0, 2.0, C, 0.6, false); seg(-0.95, 1.0, 0.6, 1.0, false); seg(0.95, 1.0, 0.6, 1.0, false); b.add('box', 0, 1.5, -h, 0.06, 1.0, 0.2, '#f4f1e6').add('box', 0, 1.5, -h, 1.3, 0.06, 0.2, '#f4f1e6'); }
+    else { seg(-0.95, 0, 0.6, 2.6); seg(0.95, 0, 0.6, 2.6); seg(0, 2.2, 1.3, 0.4, false); for (const x of [-0.68, 0.68]) b.add('box', x, 1.1, -h, 0.08, 2.2, 0.22, '#f4f1e6'); }
+    return true;
+  }
+  const slope = Math.atan2(1.2, C), len = Math.hypot(C, 1.2);
+  const roof = (c1, c2) => { b.add('box', 0, 2.68, 0, C, 0.12, C, c1); for (let k = 0; k < 6; k++) b.add('box', 0, 2.76, -h + 0.22 + k * 0.42, C, 0.06, 0.3, k % 2 ? c2 : c1); };
+  const pitched = (c1, c2) => {
+    b.add('box', 0, 3.22, 0, C, 0.12, len, c1, slope);
+    for (let k = 0; k < 6; k++) { const z = -h + 0.22 + k * 0.42; b.add('box', 0, 3.31 - z * 1.2 / C, z, C, 0.05, 0.2, c2, slope); }
+  };
+  const tiles = (c1, c2, n) => { const s = C / n; b.add('box', 0, 0.04, 0, C, 0.08, C, c1); for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) if ((i + k) % 2) b.add('box', -h + s / 2 + i * s, 0.082, -h + s / 2 + k * s, s - 0.02, 0.01, s - 0.02, c2); };
+  switch (p.t) {
+    case 'glas': b.add('box', 0, 1.3, -h, C, 2.5, 0.06, '#9fd4e8'); for (const x of [-h + 0.04, 0, h - 0.04]) b.add('box', x, 1.3, -h, 0.08, 2.6, 0.14, '#33363c'); for (const y of [0.05, 2.57]) b.add('box', 0, y, -h, C, 0.1, 0.14, '#33363c'); block(); break;
+    case 'betonwand': b.add('box', 0, 1.4, -h, C, 2.8, 0.3, '#8f9094').add('box', 0, 2.85, -h, C, 0.1, 0.38, '#70737a'); block(); break;
+    case 'palisade': for (let k = 0; k < 8; k++) { const x = -h + 0.16 + k * 0.31; b.add('cyl', x, 1.1, -h, 0.29, 2.2, 0.29, k % 2 ? '#7a5030' : '#8a5a34').add('cone', x, 2.34, -h, 0.29, 0.3, 0.29, '#a8804f'); } block(); break;
+    case 'rolltor': b.add('box', 0, 1.2, -h, C - 0.3, 2.4, 0.12, '#c6cbd0'); for (let y = 0.2; y < 2.4; y += 0.24) b.add('box', 0, y, -h, C - 0.3, 0.04, 0.16, '#8d9499'); for (const x of [-h + 0.08, h - 0.08]) b.add('box', x, 1.3, -h, 0.16, 2.6, 0.24, '#4a5058'); b.add('box', 0, 2.52, -h, C, 0.24, 0.26, '#4a5058'); block(); break;
+    case 'parkett': for (let k = 0; k < 8; k++) b.add('box', -h + C / 16 + k * C / 8, 0.04, 0, C / 8 - 0.015, 0.08, C - 0.02, ['#c4965a', '#a87c44', '#b98a4e'][k % 3]); break;
+    case 'fliesen': tiles('#e6e4de', '#8f969c', 4); break;
+    case 'auslegware': b.add('box', 0, 0.04, 0, C, 0.08, C, '#9a3a40'); break;
+    case 'beton': b.add('box', 0, 0.035, 0, C, 0.07, C, '#9b9ca0'); break;
+    case 'ziegeldach': roof('#a8442f', '#c4593f'); break;
+    case 'holzdach': roof('#6e4d33', '#86623c'); break;
+    case 'flachdach': b.add('box', 0, 2.7, 0, C, 0.18, C, '#b4b2ac'); break;
+    case 'schraege': pitched('#a8442f', '#8a3525'); break;
+    case 'schraegholz': pitched('#6e4d33', '#543a26'); break;
+    case 'pfeiler': b.add('box', 0, 0.1, 0, 0.6, 0.2, 0.6, '#8f9094').add('cyl', 0, 1.4, 0, 0.36, 2.4, 0.36, '#d8d4c8').add('box', 0, 2.62, 0, 0.6, 0.12, 0.6, '#8f9094'); o.circles.push([0, 0, 0.22]); break;
+    case 'tresen': b.add('box', 0, 0.55, 0, 2.2, 1.1, 0.6, '#5a3a24').add('box', 0, 1.14, 0, 2.35, 0.08, 0.75, '#2a2c30'); for (let i = 0; i < 5; i++) b.add('cyl', -0.8 + i * 0.4, 1.34, -0.1, 0.11, 0.32, 0.11, i % 2 ? '#2f8f4a' : '#c98a2e'); o.boxes.push([-1.1, -0.32, 1.1, 0.32]); break;
+    default: return false;
+  }
+  return true;
 }
 
 // Deko für Vorgarten und Grundstück
@@ -246,7 +325,7 @@ export class Plot {
     this.group.add(out.b.mesh(), out.glow.mesh(GLOW, false, false), this.roof);
     Object.assign(this.data, { boxes: out.boxes, circles: out.circles, things: out.things, rooms: out.rooms.map(m => ({ ...m, top: tops[m.top] })) });
     if (out.nat.length) plant(out.nat, this.group);
-    this.roofCells = new Set(list.filter(p => p.t === 'dach').map(p => (p.a || 0) + ':' + p.i + ':' + p.j));
+    this.roofCells = new Set(list.filter(p => PIECES[p.t]?.slot === 'roof').map(p => (p.a || 0) + ':' + p.i + ':' + p.j));
   }
   // Dach ausblenden, wenn man darunter steht
   update(x, z) {

@@ -18,7 +18,7 @@ export const CHUNK = 64;
 export const ROAD = 9;
 const VIEW = 3;
 // Baufeld auf dem eigenen Grundstück (Kachel 0/-1)
-export const PLOT = { x: 142, z: -116, cell: 2.5, n: 18 };
+export const PLOT = { x: 325, z: -316, cell: 2.5, n: 22 };
 const mod = (a, n) => ((a % n) + n) % n;
 
 export { chunkKind };
@@ -258,7 +258,7 @@ export class Chunk {
     else for (let i = 0; i < 3; i++) b.add('cone', x + i * 0.14, 0.25, z + r.range(-0.1, 0.1), 0.12, r.range(0.3, 0.6), 0.12, '#5c8f35');
   }
   tire(x, z, y = 0.14) { this.b.add('torus', x, y, z, 1.1, 1.1, 1.1, '#222428', Math.PI / 2); }
-  trailer(x, z, color, face, len = 10, own = false) { buildTrailer(this, x, z, color, face, len, own); }
+  trailer(x, z, color, face, len = 10, own = false, style) { buildTrailer(this, x, z, color, face, len, own, style); }
   car(x, z, color) {
     const id = `car:${Math.round(x)},${Math.round(z)}`;
     if (stolen.has(id)) return;
@@ -529,6 +529,13 @@ export class Chunk {
   *forest() {
     const r = this.r, spot = () => [this.X + r.range(2, 62), this.Z + r.range(2, 62)];
     for (let i = 0; i < 22; i++) { this.tree(...spot(), r.range(0.85, 1.55), r() < 0.75); if (i % 6 === 5) yield; }
+    // rund um dein Revier steht der Wald dicht
+    const len = PLOT.n * PLOT.cell;
+    for (let dx = 3; dx < 64; dx += 6) for (let dz = 3; dz < 64; dz += 6) {
+      const x = this.X + dx + r.range(-2, 2), z = this.Z + dz + r.range(-2, 2);
+      const away = Math.hypot(Math.max(PLOT.x - x, 0, x - PLOT.x - len), Math.max(PLOT.z - z, 0, z - PLOT.z - len));
+      if (away > 1.5 && away < 34) { this.tree(x, z, r.range(0.9, 1.5), r() < 0.75); if (dz === 33) yield; }
+    }
     for (let i = 0; i < 5; i++) this.grow('Bush_Common', ...spot(), r.range(0.7, 1.3), 0.2);
     for (let i = 0; i < 3; i++) { const [x, z] = spot(); if (!this.blocked(x, z)) this.rock(x, z); }
     for (let i = 0; i < 7; i++) { const [x, z] = spot(); this.b.add('cyl', x, 0.15, z, 0.14, 0.3, 0.14, '#f1ead8').add('ball', x, 0.32, z, 0.42, 0.24, 0.42, '#d8342c'); }
@@ -584,6 +591,7 @@ export class World {
   constructor(scene) {
     this.scene = scene; this.chunks = new Map(); this.queue = []; this.last = '';
     this.extra = { boxes: [], circles: [], things: [] }; // selbst Gebautes
+    this.indoor = { boxes: [], circles: [], things: [] }; // deine Möbel
   }
   update(x, z, all) {
     const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK), key = cx + ',' + cz;
@@ -618,7 +626,7 @@ export class World {
     const c = new Chunk(cx, cz); this.chunks.set(k, c); this.scene.add(c.group);
   }
   *near(x, z) {
-    yield this.extra; yield this.loose;
+    yield this.extra; yield this.loose; yield this.indoor;
     const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
       const c = this.chunks.get((cx + dx) + ',' + (cz + dz)); if (c) yield c;

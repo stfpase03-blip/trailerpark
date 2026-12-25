@@ -1,6 +1,8 @@
 // Trailerparks wie in echt: Reihen schmaler Mobilheime an einer Schotterpiste
 import * as THREE from 'three';
 import { seeded } from './util.js';
+import { OUTSIDE } from './home.js';
+import { estate } from './world.js';
 import { DECO, YARD } from './deco.js';
 import { GANGS, regionOf, hasRoad } from './zones.js';
 
@@ -147,7 +149,8 @@ export function homeCamp(c) {
   const X = c.X, Z = c.Z, r = c.r;
   drive(c);
   arch(c, 'REDNECK PARK', 'Home sweet trailer');
-  c.trailer(X + 22, Z + 26, '#8fc7d9', 1, 11, true);
+  const home = estate.home;
+  c.trailer(X + 22, Z + 26, OUTSIDE[home?.paint || 0], 1, 11, true, home || { wall: 0, floor: 0 });
   c.kiosk(X + 49, Z + 22);
   const cars = { n: 2 };
   // dein Heim steckt mitten in der Reihe: Nachbarn direkt davor und dahinter

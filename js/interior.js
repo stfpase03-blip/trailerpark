@@ -3,7 +3,8 @@ import { Builder } from './util.js';
 
 const JUNK = ['#8a5a3c', '#5d6b73', '#b34a3a', '#3f6f8f', '#c2a33a', '#77804f'];
 
-export function buildTrailer(o, x, z, color, f, len, own) {
+import { shell } from './home.js';
+export function buildTrailer(o, x, z, color, f, len, own, style) { // style: dein eigener Wohnwagen, frei eingerichtet
   const b = o.b, d = o.d, r = o.r, L = len / 2, D = 2.1, top = new Builder(), glow = new Builder();
   const Z = lz => z + f * lz;                       // f = Seite mit der Tür
   const door = x - len * 0.15, gap = 0.75;
@@ -11,7 +12,8 @@ export function buildTrailer(o, x, z, color, f, len, own) {
   const box = (t, lx, y, lz, w, h, dp, c, rx = 0, ry = 0, rz = 0) => t.add('box', x + lx, y, Z(lz), w, h, dp, c, rx * f, ry, rz);
 
   // ---- Hülle ----
-  for (let i = 0; i < 9; i++) box(b, 0, 0.02, -D + 0.23 + i * 0.467, len, 0.06, 0.455, i % 2 ? '#8b6a48' : '#99764f');
+  if (style) shell(b, top, x, z, style);
+  else for (let i = 0; i < 9; i++) box(b, 0, 0.02, -D + 0.23 + i * 0.467, len, 0.06, 0.455, i % 2 ? '#8b6a48' : '#99764f');
   const wall = (t, x1, x2, lz, y, h, c) => t.add('box', (x1 + x2) / 2, y + h / 2, Z(lz), x2 - x1, h, 0.14, c);
   const sides = (t, y, h) => {
     wall(t, x - L, x + L, -D, y, h, color);
@@ -62,6 +64,7 @@ export function buildTrailer(o, x, z, color, f, len, own) {
   d.add('cyl', door + 1.15, 0.2, Z(D + 0.4), 0.4, 0.4, 0.4, '#b9622e').add('rock', door + 1.15, 0.6, Z(D + 0.4), 0.55, 0.6, 0.55, '#4f9a3c');
   box(d, door - x + 1.2, 1.55, D + 0.09, 0.4, 0.28, 0.03, '#2c4a8f');
 
+  if (!style) {
   // ---- Einrichtung ----
   // Bett
   box(b, -L + 0.95, 0.28, -1.05, 1.75, 0.5, 1.9, '#6e4d33'); box(b, -L + 0.95, 0.6, -1.05, 1.65, 0.16, 1.82, '#e8e4d4');
@@ -109,8 +112,9 @@ export function buildTrailer(o, x, z, color, f, len, own) {
   o.thing('fridge', x - 0.5, Z(-0.85), 1.25, { own });
   o.thing('tv', x + tx, Z(0.85), 1.1);
   o.thing('sofa', x + L - 0.65, Z(-0.55), 1.3, { face: 1, yaw: -Math.PI / 2 });
+  }
   o.tops.push({ top, glow });
-  o.rooms.push({ box: [x - L, z - D, x + L, z + D], top: o.tops.length - 1, own, door: { x: door, z: Z(D), dx: 0, dz: f } });
+  o.rooms.push({ home: !!style, box: [x - L, z - D, x + L, z + D], top: o.tops.length - 1, own, door: { x: door, z: Z(D), dx: 0, dz: f } });
   if (!own) { o.thing('stash', x + 1.3, Z(-0.85), 1.0); o.thing('loot', x - L + 2.2, Z(-0.9), 1.0); }
   d.add('box', x, 0.008, z, len + 1.2, 0.015, D * 2 + 1.0, '#4f6a34'); // Schlagschatten
   o.map.push([x - L, z - D, len, D * 2, color]);

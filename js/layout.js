@@ -74,8 +74,9 @@ function cell(i, j) {
   const sites = [];
   if (i === 0 && j === 0) {
     sites.push(site('home', -1, -1, 1, 1, { '0,0': 'home', '0,-1': 'camp', '1,0': 'camp', '0,1': 'camp', '-1,1': 'gunshop', '-1,0': 'baumarkt', '1,1': 'puff', '-1,-1': 'cabin', '1,-1': 'friend' }, { centre: [0, 0], fixedE: 0 }));
-    for (const [kind, x, z] of [['plot', 2, -2], ['schrott', -2, 0], ['friend', -2, 1], ['friend', -2, -2], ['junk', 2, 1]]) sites.push(one(kind, x, z, { ring: false, fixedE: 0 }));
-  } else if (i === 0 && j === -1) sites.push(park('kartell', -1, -5, 1, -4, r));
+    for (const [kind, x, z] of [['schrott', -2, 0], ['friend', -2, 1], ['friend', -2, -2], ['junk', 2, 1]]) sites.push(one(kind, x, z, { ring: false, fixedE: 0 }));
+  } else if (i === 1 && j === -1) sites.push(one('plot', 5, -5, { ring: false, fixedE: 0 })); // dein Revier: ein ganzer Block nur Wald drumherum
+  else if (i === 0 && j === -1) sites.push(park('kartell', -1, -5, 1, -4, r));
   else if (i === 0 && j === 1) sites.push(park('geier', -1, 3, 1, 4, r));
   else if (i === 1 && j === 1) sites.push(park('ratten', 4, 4, 6, 5, r));
   else if (i === -1 && j === -1) sites.push(park('zahn', -6, -6, -4, -5, r));
@@ -96,6 +97,7 @@ function cell(i, j) {
     s.E = s.fixedE ?? Math.round(clamp(low(mx, mz), 0, 30));
   }
   const node = { x: (bx + r() * 1.6 - 0.8) * CHUNK + 32, z: (bz + r() * 1.6 - 0.8) * CHUNK + 32 };
+  if (i === 1 && j === -1) Object.assign(node, { x: 352, z: -150 }); // die Landstraße bleibt südlich von deinem Revier
   cells.set(id, c = { i, j, sites, node, edges: null });
   return c;
 }
@@ -149,16 +151,19 @@ function edges(c) {
     banks();
     for (let pass = 0; pass < 3; pass++) for (let q = 1; q < n; q++) pts[q].h = (pts[q - 1].h + pts[q].h * 2 + pts[q + 1].h) / 4;
     banks();
+    // um dein Revier herum führt keine Straße und kein Weg
+    const onLot = p => p.x > 270 && p.x < 435 && p.z > -370 && p.z < -225;
+    if (pts.some(onLot)) continue;
     c.edges.push({ pts, road: true });
     // Waldweg, der in die Büsche führt
     if (trail < 0.85) {
       const s = pts[Math.floor(n * (0.3 + trail * 0.6))], end = { x: s.x + dz * side * reach + dx * 20, z: s.z + dx * side * reach + dz * 20 }, way = [];
       curve(s, { x: s.x + dz * side * reach * 0.4 - dx * 25, z: s.z + dx * side * reach * 0.4 - dz * 25 }, { x: end.x - dz * side * 20 + dx * 30, z: end.z - dx * side * 20 + dz * 30 }, end, way);
-      if (!way.some(q => { const v = river(q.x, q.z); return v && v.d < 12; })) c.edges.push({ pts: way, road: false });
+      if (!way.some(q => { const v = river(q.x, q.z); return v && v.d < 12 || onLot(q); })) c.edges.push({ pts: way, road: false });
     }
   }
   // versteckte Zufahrt zu deinem Grundstück
-  if (c.i === 0 && c.j === 0) { const way = []; curve({ x: 132.5, z: -59.5 }, { x: 142, z: -46 }, { x: 167, z: -46 }, { x: 164.5, z: -70 }, way); c.edges.push({ pts: way, road: false }); }
+  if (c.i === 1 && c.j === -1) { const way = []; curve({ x: 352, z: -150 }, { x: 322, z: -185 }, { x: 378, z: -220 }, { x: 352.5, z: -256 }, way); c.edges.push({ pts: way, road: false }); }
   c.edges.forEach(index);
   return c.edges;
 }
@@ -213,7 +218,7 @@ export function chunkKind(cx, cz) {
   let v = kinds.get(k);
   if (!v) {
     // fast alles ist Wald, dazwischen Felder und ein paar Wiesen
-    const hidden = Math.abs(cx - 2) <= 1 && Math.abs(cz + 2) <= 1, field = noise(cx / 1.8 + 13, cz / 1.8 + 7);
+    const hidden = cellOf(cx) === 1 && cellOf(cz) === -1, field = noise(cx / 1.8 + 13, cz / 1.8 + 7);
     kinds.set(k, v = siteAt(cx, cz)?.kinds[k] || (hidden || isRiver(cz) ? 'forest' : field > 0.66 || field < 0.2 ? 'field' : 'forest'));
   }
   return v;

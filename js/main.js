@@ -21,6 +21,7 @@ import { makeSaga } from './saga.js';
 import { makeBiz, CREW_NAMES, CREW_COLORS } from './biz.js';
 import { L } from './lines.js';
 import { GANGS, UNIFORM, hasRoad } from './zones.js';
+import { Indoor, FURN, FURN_CATS, WALLS, FLOORS, OUTSIDE, HOME, freshHome, placeAt, whyNot } from './home.js';
 import { rollCar, freeCar, makeTruck } from './vehicles.js';
 import { makeUnderworld, GOODS, GEAR, OUTFITS } from './underworld.js';
 
@@ -120,7 +121,7 @@ const ITEMS = {
 const SHOP = ['bier', 'korn', 'kippe', 'roh', 'chips', 'cola'];
 const SUPPLY = { samen: { n: 'Hanfsamen', i: '🌱', p: 6 }, sporen: { n: 'Pilzsporen', i: '🫙', p: 5 }, zucker: { n: 'Zucker & Hefe', i: '🧂', p: 3 } };
 const fresh = () => ({
-  hp: 100, food: 80, drink: 80, fun: 50, high: 0, money: 20, x: 22, z: 30,
+  hp: 100, food: 80, drink: 80, fun: 50, high: 0, money: 20, home: freshHome(), x: 22, z: 30,
   res: { holz: 12, stein: 4, schrott: 4 }, xp: 0, job: null, build: [], lot: false, paint: 0,
   inv: { kippe: 5, bier: 5, roh: 2 }, goods: {}, supply: {}, gear: {}, gang: null, outfit: 0,
   stats: { bottles: 0, ko: 0, grill: 0, drugs: 0, dist: 0 }, quest: 0, crew: [], crewName: CREW_NAMES[0], crewColor: CREW_COLORS[0], love: null, puff: null, saga: { step: 0, active: false, down: 0, site: null },
@@ -144,6 +145,7 @@ const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(S)); } catc
 // ---------- Spieler ----------
 const world = new World(scene);
 const plot = new Plot(scene, world);
+const indoor3d = new Indoor(scene, world, GLOW);
 const life = new Life(scene, world);
 const player = makeCharacter({ skin: '#e0a57a', shirt: '#f2f0e6', pants: '#3d5a80', hair: '#5a3618', shoe: '#2e8b6d', style: 'mullet', build: 'belly', stain: true, tank: true, shorts: true, beard: true, shades: false });
 scene.add(player);
@@ -251,7 +253,8 @@ function populate(dt) {
   if (npcs.length < (touch ? 14 : 26)) {
     const a = rnd(0, 6.28), d = npcs.length < 9 ? rnd(7, 35) : rnd(35, 80);
     const pos = { x: px + Math.cos(a) * d, z: pz + Math.sin(a) * d };
-    if (!world.inWater(pos.x, pos.z)) { world.collide(pos, 0.5); under.ambient(pos); }
+    const woods = pos.x > 270 && pos.x < 435 && pos.z > -370 && pos.z < -225; // bei deinem Revier streunt keiner herum
+    if (!woods && !world.inWater(pos.x, pos.z)) { world.collide(pos, 0.5); under.ambient(pos); }
   }
   const beat = npcs.find(n => n.role === 'bulle' && n.patrol && !n.ko);
   if (wanted >= 4 && beat && beat.state !== 'fight') { beat.state = 'fight'; beat.target = P; say(beat.obj, pick(L.cop)); }
@@ -293,7 +296,7 @@ function keepOut(n, p) {
   let hit = pushOut(p, 16, 23.4, 28, 28.8);
   if (n.role !== 'mate' && n.state !== 'fight' && n.state !== 'arrest') {
     hit = pushOut(p, 11.5, 22, 32.4, 43) || hit;
-    if (S.lot) hit = pushOut(p, PLOT.x - 1, PLOT.z - 1, PLOT.x + PLOT.n * PLOT.cell + 1, PLOT.z + PLOT.n * PLOT.cell + 1) || hit;
+    hit = pushOut(p, PLOT.x - 1, PLOT.z - 1, PLOT.x + PLOT.n * PLOT.cell + 1, PLOT.z + PLOT.n * PLOT.cell + 1) || hit;
   }
   if (hit && n.state === 'walk') n.yaw += Math.PI;
 }
@@ -729,29 +732,80 @@ const areaAt = () => {
   return AREAS.findIndex((A, g) => (g > 0 || S.lot) && p.x > A.x - 2 && p.x < A.x + A.nx * PLOT.cell + 2 && p.z > A.z - 2 && p.z < A.z + A.nz * PLOT.cell + 2);
 };
 const onPlot = () => areaAt() >= 0;
+// ---------- Einrichten im eigenen Wohnwagen ----------
+const atHome = () => !!world.roomAt(player.position.x, player.position.z)?.home;
+const STYLE = { '🎨 Wände': ['w', WALLS], '🟫 Boden': ['f', FLOORS], '🏠 Außenfarbe': ['o', OUTSIDE] };
+const HOME_CATS = [...Object.keys(FURN_CATS), ...Object.keys(STYLE)];
+function indoorPalette() {
+  $('cats').innerHTML = HOME_CATS.map(c => `<button data-cat="${c}" class="${c === building.cat ? 'on' : ''}">${c}</button>`).join('');
+  const st = STYLE[building.cat], h = S.home;
+  $('palette').innerHTML = st ? st[1].map((v, i) => {
+    const [kind] = st, on = h[kind === 'w' ? 'wall' : kind === 'f' ? 'floor' : 'paint'] === i, price = kind === 'o' ? 20 : v.p, have = h.own.includes(kind + i) || !price || i === 0;
+    return `<button data-style="${kind}:${i}" class="${on ? 'on' : ''}"><span style="color:${kind === 'o' ? v : v.c || '#d9d3c0'}">⬤</span>${kind === 'o' ? 'Farbe ' + (i + 1) : v.n}<small>${on ? 'aktiv' : have ? 'gehört dir' : price + '€'}</small></button>`;
+  }).join('') : FURN_CATS[building.cat].split(' ').map(k => `<button data-piece="${k}"><span>${FURN[k].i}</span>${FURN[k].n}<small>${h.store[k] ? 'im Lager: ' + h.store[k] : FURN[k].p + '€'}</small></button>`).join('');
+}
+function applyStyle(code) {
+  const [kind, n] = code.split(':'), i = +n, h = S.home, price = kind === 'o' ? 20 : (kind === 'w' ? WALLS : FLOORS)[i].p, key = kind === 'w' ? 'wall' : kind === 'f' ? 'floor' : 'paint';
+  if (h[key] === i) return;
+  if (i && price && !h.own.includes(code.replace(':', ''))) {
+    if (S.money < price) { sfx.bad(); return toast(`Kostet ${price} €. So viel hast du nicht.`); }
+    S.money -= price; h.own.push(code.replace(':', '')); sfx.coin();
+  }
+  h[key] = i; play('paper'); world.refresh(0, 0); save(); indoorPalette(); $('bDel').classList.remove('on');
+}
+const newItem = () => placeAt(building.t, player.position, P.yaw, building.r);
+function victimHome() {
+  const x = player.position.x - HOME.x + Math.sin(P.yaw) * 1.0, z = player.position.z - HOME.z + Math.cos(P.yaw) * 1.0;
+  let best = -1, bd = 1.9;
+  S.home.items.forEach((o, n) => { const d = Math.hypot(o.x - x, o.z - z) + (FURN[o.t].flat ? 0.6 : 0); if (d < bd) { bd = d; best = n; } });
+  return best;
+}
+function placeHome() {
+  const h = S.home;
+  if (STYLE[building.cat]) return toast('Einfach oben antippen.');
+  if (building.del) {
+    const n = victimHome(); if (n < 0) return toast('Da steht nichts zum Einpacken.');
+    const [gone] = h.items.splice(n, 1);
+    h.store[gone.t] = (h.store[gone.t] || 0) + 1; toast(`${FURN[gone.t].n} ins Lager gepackt.`); play('wood');
+  } else {
+    const it = newItem(), why = whyNot(it, h.items, player.position), stored = h.store[it.t] > 0;
+    if (why) { sfx.bad(); return toast(why); }
+    if (!stored && S.money < FURN[it.t].p) { sfx.bad(); return toast(`Kostet ${FURN[it.t].p} €. So viel hast du nicht.`); }
+    if (stored) h.store[it.t]--; else { S.money -= FURN[it.t].p; story.xp(3); sfx.coin(); }
+    h.items.push(it); play('plank', { vol: 0.6 }); P.action = 'Interact'; P.use = 0.6;
+  }
+  indoor3d.ghostKey = '-'; indoor3d.rebuild(h.items); indoorPalette(); markPiece(); save();
+}
 const worth = k => k === 'geld' ? S.money : S.res[k];
 const pay = (k, v) => { if (k === 'geld') S.money += v; else S.res[k] += v; };
 const costText = c => Object.entries(c).map(([k, v]) => `${v}${k === 'geld' ? '€' : RES[k].i}`).join(' ') || 'gratis';
 function startBuild() {
-  const a = areaAt();
-  if (!running || menuOpen || P.ko || P.ride || a < 0) return;
+  const a = areaAt(), home = atHome();
+  if (!running || menuOpen || P.ko || P.ride || (a < 0 && !home)) return;
   standUp();
-  building = { t: 'boden', cat: Object.keys(CATS)[0], a, r: 0, del: false, at: performance.now() }; camPitch = Math.max(camPitch, 0.75); camDist = Math.max(camDist, 11); camYaw = P.yaw;
+  if (home) {
+    building = { indoor: true, t: 'sofa', cat: HOME_CATS[0], r: 0, del: false, at: performance.now() };
+    document.body.classList.add('building'); $('bPaint').hidden = true; fillPalette(); return markPiece();
+  }
+  $('bPaint').hidden = false;
+  building = { t: 'wand', cat: Object.keys(CATS)[0], a, r: 0, del: false, at: performance.now() }; camPitch = Math.max(camPitch, 0.75); camDist = Math.max(camDist, 11); camYaw = P.yaw;
   document.body.classList.add('building'); plot.outline(a);
   fillPalette();
   markPiece();
 }
 function fillPalette() {
+  if (building.indoor) { indoorPalette(); $('palette').scrollLeft = 0; return; }
   $('cats').innerHTML = Object.keys(CATS).map(c => `<button data-cat="${c}" class="${c === building.cat ? 'on' : ''}">${c}</button>`).join('');
   $('palette').innerHTML = CATS[building.cat].split(' ').filter(k => (PIECES[k].lv || 1) <= levelOf(S.xp).lvl).map(k => { const p = PIECES[k]; return `<button data-piece="${k}"><span>${p.i}</span>${p.n}<small>${costText(p.cost)}</small></button>`; }).join('');
   $('palette').scrollLeft = 0;
 }
-$('cats').addEventListener('click', e => { const c = e.target.closest('button')?.dataset.cat; if (!c || !building) return; building.cat = c; building.del = false; building.t = CATS[c].split(' ')[0]; fillPalette(); markPiece(); });
-function stopBuild() { building = null; document.body.classList.remove('building'); plot.preview(null); plot.outline(null); save(); }
+$('cats').addEventListener('click', e => { const c = e.target.closest('button')?.dataset.cat; if (!c || !building) return; building.cat = c; building.del = false; building.t = building.indoor ? FURN_CATS[c]?.split(' ')[0] || building.t : CATS[c].split(' ')[0]; fillPalette(); markPiece(); });
+function stopBuild() { building = null; document.body.classList.remove('building'); plot.preview(null); plot.outline(null); indoor3d.preview(null); save(); }
 function markPiece() {
   for (const b of $('palette').children) b.classList.toggle('on', !building.del && b.dataset.piece === building.t);
   $('bDel').classList.toggle('on', building.del);
-  $('bPlace').textContent = building.del ? '💥 Abreißen' : '✅ Hinstellen';
+  $('bDel').textContent = building.indoor ? '📦 Einpacken' : '⛏️ Abriss';
+  $('bPlace').textContent = building.del ? (building.indoor ? '📦 Einpacken' : '💥 Abreißen') : '✅ Hinstellen';
 }
 // Das Feld vor der Figur
 function spot() {
@@ -788,6 +842,7 @@ function victim() {
 }
 function place() {
   if (!building) return;
+  if (building.indoor) return placeHome();
   if (building.del) {
     const n = victim(); if (n < 0) return toast('Da ist nichts zum Abreißen.');
     const [gone] = S.build.splice(n, 1);
@@ -805,6 +860,12 @@ function place() {
 function updateBuild() {
   plot.update(player.position.x, player.position.z);
   if (!building) return;
+  if (building.indoor) {
+    if (!atHome() || P.ko) return stopBuild();
+    if (STYLE[building.cat]) return indoor3d.preview(null);
+    if (building.del) { const n = victimHome(); return indoor3d.preview(n < 0 ? null : S.home.items[n], false); }
+    const it = newItem(); return indoor3d.preview(it, !whyNot(it, S.home.items, player.position));
+  }
   const A = AREAS[building.a], q = player.position;
   const far = Math.max(A.x - q.x, q.x - A.x - A.nx * PLOT.cell, A.z - q.z, q.z - A.z - A.nz * PLOT.cell);
   if (far > 15 || P.ko) return stopBuild();
@@ -818,7 +879,7 @@ let lotAsk = 0;
 function buyLot() {
   if (S.money < LOT_PRICE) { sfx.bad(); return toast(`Das Grundstück kostet ${LOT_PRICE} €. Dir fehlen noch ${LOT_PRICE - S.money} €.`); }
   if (performance.now() - lotAsk > 5000) { lotAsk = performance.now(); return toast(`Grundstück für ${LOT_PRICE} € kaufen? Nochmal drücken.`); }
-  S.money -= LOT_PRICE; S.lot = estate.lot = true; sfx.coin(); story.xp(60); world.refresh(2, -2); save();
+  S.money -= LOT_PRICE; S.lot = estate.lot = true; sfx.coin(); story.xp(60); world.refresh(Math.floor(PLOT.x / CHUNK), Math.floor(PLOT.z / CHUNK)); save();
   toast('🏗️ Gehört dir! Hier kannst du jetzt dein Imperium bauen.');
 }
 function paintTrailer() {
@@ -1054,7 +1115,7 @@ tap('bPunch', () => { arms.trigger(true); punch(); }); for (const e of ['pointer
 tap('bBuild', startBuild); tap('bPlace', place); tap('bDone', stopBuild); tap('bPaint', paintTrailer);
 tap('bRot', () => { if (building) building.r = (building.r + 1) % 4; });
 tap('bDel', () => { if (building) { building.del = !building.del; markPiece(); } });
-$('palette').addEventListener('click', e => { const b = e.target.closest('button'); if (b && building && performance.now() - building.at > 400) { building.t = b.dataset.piece; building.del = false; markPiece(); } });
+$('palette').addEventListener('click', e => { const b = e.target.closest('button'); if (b?.dataset.style && building) return applyStyle(b.dataset.style); if (b && building && performance.now() - building.at > 400) { building.t = b.dataset.piece; building.del = false; markPiece(); } });
 $('map').addEventListener('click', openMap);
 $('mClose').addEventListener('click', closeMenu); $('mMe').addEventListener('click', () => bigMap.centre());
 $('mIn').addEventListener('click', () => bigMap.scale(1.4)); $('mOut').addEventListener('click', () => bigMap.scale(1 / 1.4));
@@ -1291,7 +1352,9 @@ function hud(dt) {
   $('money').textContent = S.money + ' €' + (S.gang ? ` · ${GANGS[S.gang.id].i}` : '');
   $('fx').textContent = Object.keys(fx).filter(k => fx[k] > 0).map(k => `${DRUGS[k].i}${Math.ceil(fx[k])}s`).join(' ');
   $('res').textContent = Object.entries(RES).map(([k, r]) => r.i + S.res[k]).join(' ');
-  $('bBuild').hidden = !(running && !building && !menuOpen && !P.ride && !P.car && onPlot());
+  const inHome = atHome();
+  $('bBuild').hidden = !(running && !building && !menuOpen && !P.ride && !P.car && (onPlot() || inHome));
+  if ($('bBuild').dataset.home !== String(inHome)) { $('bBuild').dataset.home = inHome; $('bBuild').textContent = inHome ? '🛋️' : '🔨'; }
   const L = levelOf(S.xp);
   $('lvl').textContent = `⭐ ${L.lvl} ${RANKS[Math.min(L.lvl - 1, RANKS.length - 1)]}`; $('xp').style.width = L.rest / L.next * 100 + '%';
   updateRoute();
@@ -1316,13 +1379,14 @@ function frame(now) {
 function boot(data) {
   load(data && data.S);
   player.userData.voice = 'm1'; player.userData.pitch = 0.92; if (S.outfit || S.gang) wear(S.outfit); applyOpt();
-  estate.lot = S.lot;
+  estate.lot = S.lot; estate.home = S.home;
   player.position.set(S.x, 0, S.z);
   // Motorrad und Truck stehen dort, wo du sie zuletzt gelassen hast
   const bike = S.moped || { x: 31, z: 31.5, yaw: 0 }, pick2 = S.truck || { x: 30.3, z: 24.6, yaw: 0 };
   moped.position.set(bike.x, height(bike.x, bike.z), bike.z); moped.rotation.y = bike.yaw;
   truck.position.set(pick2.x, height(pick2.x, pick2.z), pick2.z); world.parkCar(truck, pick2.yaw);
   plot.rebuild(S.build, PAINTS[S.paint]);
+  indoor3d.rebuild(S.home.items);
   world.update(S.x, S.z, true);
   requestAnimationFrame(frame);
   $('reset').hidden = !localStorage.getItem(SAVE);
@@ -1348,5 +1412,5 @@ function persist() {
 setInterval(persist, 5000);
 addEventListener('pagehide', persist);
 window.claude?.hot?.snapshot(() => ({ running, S: { ...S, x: player.position.x, z: player.position.z } }));
-if (location.hostname === 'localhost') window.__game = { truck, arms, ambience, under, stolen, story, crime, moped, openDealer, dealerAt, getWanted: () => wanted, setDay: v => { day = v; }, life, setCam: (y, pi, d) => { if (y === null) { camPitch = 0.42; camDist = 8.5; } else { camYaw = y; camPitch = pi; camDist = d; } }, jump, plot, bigMap, openMap, startBuild, place, stopBuild, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, P, fx, player, npcs, world, act, punch, consume, openInv, openShop, openGrill, closeMenu, chunkKind };
+if (location.hostname === 'localhost') window.__game = { rebuild: () => plot.rebuild(S.build, PAINTS[S.paint]), indoor3d, getS: () => S, truck, arms, ambience, under, stolen, story, crime, moped, openDealer, dealerAt, getWanted: () => wanted, setDay: v => { day = v; }, life, setCam: (y, pi, d) => { if (y === null) { camPitch = 0.42; camDist = 8.5; } else { camYaw = y; camPitch = pi; camDist = d; } }, jump, plot, bigMap, openMap, startBuild, place, stopBuild, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, P, fx, player, npcs, world, act, punch, consume, openInv, openShop, openGrill, closeMenu, chunkKind };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
