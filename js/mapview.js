@@ -50,32 +50,54 @@ const LOOSE = new Set(['field', 'camp', 'junk', 'wild', 'forest', 'farm', 'slum'
 export class BigMap {
   constructor(root, canvas, info) {
     this.root = root; this.cv = canvas; this.g = canvas.getContext('2d'); this.info = info;
-    this.x = 0; this.z = 0; this.zoom = 0.9; this.points = new Map();
-    canvas.addEventListener('pointerdown', e => { this.points.set(e.pointerId, [e.clientX, e.clientY]); canvas.setPointerCapture?.(e.pointerId); });
-    canvas.addEventListener('pointermove', e => {
-      const old = this.points.get(e.pointerId); if (!old) return;
-      const now = [e.clientX, e.clientY], other = [...this.points].find(([id]) => id !== e.pointerId)?.[1];
-      if (other) this.scale(Math.hypot(now[0] - other[0], now[1] - other[1]) / (Math.hypot(old[0] - other[0], old[1] - other[1]) || 1));
-      else { this.x -= (now[0] - old[0]) / this.zoom; this.z -= (now[1] - old[1]) / this.zoom; }
-      this.points.set(e.pointerId, now); this.draw();
-    });
-    for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, e => this.points.delete(e.pointerId));
-    canvas.addEventListener('wheel', e => { e.preventDefault(); this.scale(e.deltaY < 0 ? 1.2 : 1 / 1.2); }, { passive: false });
+    this.x = 0; this.z = 0; this.zoom = 0.9; this.last = null;
+    // Touch: es zählen nur die Finger, die gerade wirklich aufliegen (nichts kann hängen bleiben)
+    const fingers = e => {
+      const t = [...e.touches].slice(0, 2);
+      if (!t.length) return null;
+      const x = t.reduce((a, q) => a + q.clientX, 0) / t.length, y = t.reduce((a, q) => a + q.clientY, 0) / t.length;
+      return { id: t.map(q => q.identifier).join(), x, y, d: t.length > 1 ? Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) : 0 };
+    };
+    const touch = e => {
+      e.preventDefault();
+      const now = fingers(e), old = this.last; this.last = now;
+      if (!now || !old || now.id !== old.id || e.type !== 'touchmove') return;
+      this.pan(now.x - old.x, now.y - old.y);
+      if (now.d && old.d) this.scale(now.d / old.d, now.x, now.y); // Finger auseinander = näher ran
+      this.redraw();
+    };
+    for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) canvas.addEventListener(t, touch, { passive: false });
+    // Maus
+    let drag = null;
+    canvas.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; drag = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); });
+    canvas.addEventListener('pointermove', e => { if (!drag || e.pointerType !== 'mouse') return; if (!e.buttons) { drag = null; return; } this.pan(e.clientX - drag[0], e.clientY - drag[1]); drag = [e.clientX, e.clientY]; this.redraw(); });
+    canvas.addEventListener('pointerup', () => { drag = null; });
+    canvas.addEventListener('wheel', e => { e.preventDefault(); this.scale(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX, e.clientY); }, { passive: false });
+    // Safari soll nicht die ganze Seite zoomen
+    for (const t of ['gesturestart', 'gesturechange']) root.addEventListener(t, e => e.preventDefault());
   }
-  scale(f) { this.zoom = Math.max(0.3, Math.min(4, this.zoom * f)); this.draw(); }
+  pan(dx, dy) { this.x -= dx / this.zoom; this.z -= dy / this.zoom; }
+  // um den Punkt (cx, cy) zoomen, damit er unter den Fingern bleibt
+  scale(f, cx = innerWidth / 2, cy = innerHeight / 2) {
+    const zoom = Math.max(0.2, Math.min(4, this.zoom * f));
+    this.x += (cx - innerWidth / 2) * (1 / this.zoom - 1 / zoom); this.z += (cy - innerHeight / 2) * (1 / this.zoom - 1 / zoom);
+    this.zoom = zoom; this.redraw();
+  }
+  // höchstens einmal je Bild neu zeichnen
+  redraw() { if (!this.waiting) this.waiting = requestAnimationFrame(() => { this.waiting = 0; this.draw(); }); }
   centre() { const p = this.info().player; this.x = p.x; this.z = p.z; this.draw(); }
   // Ausschnitt so wählen, dass die ganze Route drauf ist
   fit(pts) {
     const xs = pts.map(p => p.x), zs = pts.map(p => p.z), w = Math.max(...xs) - Math.min(...xs), h = Math.max(...zs) - Math.min(...zs);
     this.x = Math.min(...xs) + w / 2; this.z = Math.min(...zs) + h / 2;
-    this.zoom = Math.max(0.3, Math.min(1.6, (innerWidth - 100) / (w + 40), (innerHeight - 120) / (h + 40)));
+    this.zoom = Math.max(0.2, Math.min(1.6, (innerWidth - 100) / (w + 40), (innerHeight - 120) / (h + 40)));
   }
-  open() { this.root.hidden = false; this.points.clear(); this.centre(); }
+  open() { this.root.hidden = false; this.last = null; this.centre(); }
   close() { this.root.hidden = true; }
   draw() {
     if (this.root.hidden) return;
     const { g, cv } = this, w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio, 2);
-    cv.width = w * d; cv.height = h * d;
+    if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = w * d; cv.height = h * d; }
     g.setTransform(d, 0, 0, d, 0, 0); g.fillStyle = '#8fbf55'; g.fillRect(0, 0, w, h);
     const z = this.zoom, sx = x => (x - this.x) * z + w / 2, sy = v => (v - this.z) * z + h / 2;
     const x0 = Math.floor((this.x - w / 2 / z) / CHUNK), x1 = Math.floor((this.x + w / 2 / z) / CHUNK);
@@ -95,7 +117,7 @@ export class BigMap {
       if (kind === 'forest') {
         const rr = seeded(cx * 31 + 7, cz * 17 + 3), t = 8 * z;
         g.fillStyle = '#2f6a2a'; g.beginPath();
-        for (let n = 0; n < 16; n++) { const x = X + (n % 4 + 0.15 + rr() * 0.7) * s / 4, y = Y + ((n / 4 | 0) + 0.15 + rr() * 0.7) * s / 4; g.moveTo(x, y - t * 0.7); g.lineTo(x + t * 0.55, y + t * 0.4); g.lineTo(x - t * 0.55, y + t * 0.4); }
+        for (let n = 0; n < (z < 0.5 ? 6 : 16); n++) { const x = X + (n % 4 + 0.15 + rr() * 0.7) * s / 4, y = Y + ((n / 4 | 0) + 0.15 + rr() * 0.7) * s / 4; g.moveTo(x, y - t * 0.7); g.lineTo(x + t * 0.55, y + t * 0.4); g.lineTo(x - t * 0.55, y + t * 0.4); }
         g.fill();
       }
       if (kind !== 'forest') for (const [x, v, bw, bh, col] of info.shapes(cx, cz)) { g.fillStyle = col; g.fillRect(sx(x), sy(v), bw * z, bh * z); g.strokeStyle = '#0005'; g.lineWidth = 1; g.strokeRect(sx(x), sy(v), bw * z, bh * z); }
