@@ -34,6 +34,16 @@ export const L = {
   alarm: [d('Hey! That\'s my damn truck!', 'Ey! Das is meine verdammte Karre!')],
   ahh: [d('Aaah, that hits the spot.', 'Aaah. Das zischt.'), d('Whoo, damn!', 'Puh, Alter!')],
   ouch: [d('Ow!', 'Aua!'), d('Oof!', 'Uff!'), d('Hey, man!', 'Ey, Alter!'), d('Son of a gun!', 'Du Arsch!')],
+  hireask: [d('Need a runner? I need cash.', 'Brauchste nen Läufer? Ich brauch Kohle.'), d('I can sell anything, boss.', 'Ich vertick alles, Chef.')],
+  hired: [d('Hell yeah, I\'m in!', 'Geil, ich bin dabei!')],
+  flirt: [d('Well, hey there, handsome.', 'Na, hallo, Hübscher.'), d('You starin\' or you buyin\' me a beer?', 'Glotzte nur, oder gibste mir ein Bier aus?')],
+  like: [d('Aw, you\'re sweet.', 'Och, du bist ja süß.'), d('Keep talkin\', cowboy.', 'Red weiter, Cowboy.')],
+  dislike: [d('Ew. Did you even shower?', 'Iih. Haste überhaupt geduscht?'), d('That line stinks, hon.', 'Der Spruch mieft, Schatz.')],
+  yes: [d('Hell yes! Make room in that trailer.', 'Na klar! Mach Platz in deinem Wohnwagen.')],
+  gfhi: [d('There\'s my big dummy.', 'Da is ja mein Trottel.'), d('Baby, we\'re outta beer.', 'Schatz, das Bier is alle.')],
+  breakup: [d('Fine! Keep your damn gnome!', 'Gut! Behalt deinen blöden Zwerg!')],
+  cheat: [d('You cheated, you snake!', 'Du hast beschissen, du Schlange!')],
+  lost: [d('Dang it. Lost again.', 'Verdammt. Schon wieder verloren.')],
 };
 // Gleiche Rechnung wie in den Python-Skripten
 export function key(text) { let h = 2166136261; for (const c of text) h = Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0; return h.toString(16).padStart(8, '0'); }

@@ -12,6 +12,7 @@ for v, (name, pitch) in VOICES.items():
     voice = PiperVoice.load(os.path.join(d, [f for f in os.listdir(d) if f.endswith('.onnx')][0]))
     out = os.path.join(ROOT, 'sounds/voice', v); os.makedirs(out, exist_ok=True)
     for cat, text in lines():
+        if os.path.exists(f'{out}/{key(text)}.mp3'): continue
         with tempfile.NamedTemporaryFile(suffix='.wav') as f:
             # hohe Streuung = lebendiger, weniger monoton
             with wave.open(f.name, 'wb') as w: voice.synthesize_wav(text, w, syn_config=SynthesisConfig(noise_scale=0.85, noise_w_scale=1.0, length_scale=1.05))

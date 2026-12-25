@@ -1,6 +1,7 @@
 // Große Karte: die Welt ist berechenbar, also kann man auch Unbesuchtes zeigen
 import { CHUNK, ROAD, chunkKind, PLOT } from './world.js';
 import { dealerAt } from './drugs.js';
+import { GANGS, zoneOf } from './zones.js';
 
 export const KINDS = {
   plot: { c: '#c8e86a', i: '🏠', n: 'Dein Grundstück' },
@@ -16,6 +17,7 @@ export const KINDS = {
   suburb: { c: '#79c458' },
   mode: { c: '#d86aaa', i: '👕', n: 'Klamotten' },
   slum: { c: '#8a7a5c', i: '⛺', n: 'Zeltlager' },
+  puff: { c: '#e0507a', i: '💋', n: 'Puff' },
   hq: { c: '#7a5a9a', i: '🏴', n: 'Gang-Quartier' },
   schrott: { c: '#b09468', i: '♻️', n: 'Hehler' },
   farm: { c: '#c9a94a', i: '🚜', n: 'Acker' },
@@ -66,6 +68,8 @@ export class BigMap {
     for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) {
       const kind = chunkKind(cx, cz), k = KINDS[kind], X = sx(cx * CHUNK), Y = sy(cz * CHUNK), s = CHUNK * z;
       g.fillStyle = k.c; g.fillRect(X, Y, s + 1, s + 1);
+      const gang = GANGS[zoneOf(cx, cz)];
+      if (gang && kind !== 'police' && kind !== 'baumarkt') { g.globalAlpha = 0.5; g.fillStyle = gang.color; g.fillRect(X, Y, s + 1, s + 1); g.globalAlpha = 1; }
       g.fillStyle = '#6d6a68'; g.fillRect(X, Y, s + 1, ROAD * z); g.fillRect(X, Y, ROAD * z, s + 1);
       if (kind === 'lake') { g.fillStyle = '#2f9fd0'; g.beginPath(); g.ellipse(X + 36 * z, Y + 36 * z, 19 * z, 17 * z, 0, 0, 7); g.fill(); }
       if (kind === 'plot') { g.strokeStyle = '#ffd21f'; g.lineWidth = 3; g.strokeRect(sx(PLOT.x), sy(PLOT.z), PLOT.n * PLOT.cell * z, PLOT.n * PLOT.cell * z); }
@@ -75,6 +79,17 @@ export class BigMap {
       if (k.i && (z > 0.55 || ['plot', 'police', 'baumarkt', 'home', 'market'].includes(kind))) icons.push([k.i, cx * CHUNK + 36, cz * CHUNK + 36, kind === 'plot' ? 30 : 22]);
     }
     for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) { const d = dealerAt(cx, cz); if (d && z > 0.4) icons.push(['🕶️', d.x, d.z, 20]); }
+    // Reviernamen
+    const seen = new Set();
+    for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) {
+      const rx = Math.floor((cx + 2) / 4), rz = Math.floor((cz + 2) / 4), gang = GANGS[zoneOf(cx, cz)], key = rx + ',' + rz;
+      if (!gang || seen.has(key) || z < 0.3) continue; seen.add(key);
+      // ein Name je Gebiet: nur am Viertel links oben
+      const bx = rx * 4 - 2, bz = rz * 4 - 2;
+      if (GANGS[zoneOf(bx - 1, bz)] === gang || GANGS[zoneOf(bx, bz - 1)] === gang) continue;
+      const X = sx((bx + 4) * CHUNK), Y = sy((bz + 4) * CHUNK) - 20 * z;
+      g.font = '800 13px sans-serif'; g.textAlign = 'center'; g.lineWidth = 4; g.strokeStyle = '#000'; g.strokeText(`${gang.i} ${gang.n}`, X, Y); g.fillStyle = '#fff'; g.fillText(`${gang.i} ${gang.n}`, X, Y);
+    }
     if (info.route) {
       g.lineJoin = g.lineCap = 'round';
       for (const [col, lw] of [['#fff', 9], ['#ff3fa4', 5]]) { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); info.route.forEach((q, i) => i ? g.lineTo(sx(q.x), sy(q.z)) : g.moveTo(sx(q.x), sy(q.z))); g.stroke(); }

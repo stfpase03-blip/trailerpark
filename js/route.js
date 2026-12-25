@@ -13,6 +13,7 @@ export const GOALS = {
   fence: ['♻️', 'Hehler', { schrott: [50, 24.6] }],
   mode: ['👕', 'Klamotten', { mode: [36, 31.2] }],
   hq: ['🏴', 'Gang', { hq: [36, 28] }],
+  puff: ['💋', 'Puff', { puff: [36, 34] }],
   moped: ['🛵', 'Moped'],
   junk: ['🔩', 'Schrott', at('junk')],
   forest: ['🌲', 'Wald', at('forest')],

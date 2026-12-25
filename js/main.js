@@ -14,6 +14,7 @@ import { makeCharacter, animate, randomLook, disposeCharacter, NAMES } from './c
 import { Builder, MAT, rnd, pick, clamp } from './util.js';
 import { initAudio, preload, play, speak, opt, saveOpt } from './audio.js';
 import { makeAmbience } from './ambience.js';
+import { makeBiz, CREW_NAMES, CREW_COLORS } from './biz.js';
 import { L } from './lines.js';
 import { GANGS, UNIFORM } from './zones.js';
 import { rollCar, freeCar } from './vehicles.js';
@@ -100,7 +101,7 @@ const fresh = () => ({
   hp: 100, food: 80, drink: 80, fun: 50, high: 0, money: 20, x: 36, z: -14,
   res: { holz: 12, stein: 4, schrott: 4 }, xp: 0, job: null, build: START_BUILD.map(p => ({ ...p })), paint: 0,
   inv: { kippe: 5, bier: 5, roh: 2 }, goods: {}, supply: {}, gear: {}, gang: null, outfit: 0,
-  stats: { bottles: 0, ko: 0, grill: 0, drugs: 0, dist: 0 }, quest: 0,
+  stats: { bottles: 0, ko: 0, grill: 0, drugs: 0, dist: 0 }, quest: 0, crew: [], crewName: CREW_NAMES[0], crewColor: CREW_COLORS[0], love: null, puff: null,
 });
 let S = fresh();
 const SAVE = 'dosenbier-paradies-v1';
@@ -192,18 +193,18 @@ function toast(text) {
 const npcs = [];
 const IDLES = ['Idle_Loop', 'Idle_Loop', 'Idle_Talking_Loop', 'Idle_FoldArms_Loop', 'Idle_TalkingPhone_Loop', 'Dance_Loop'];
 const FEMALE = new Set(['Schantall', 'Mandy', 'Jacqueline', 'Cindy', 'Peggy', 'Sabrina', 'Biggi', 'Doreen', 'Uschi', 'Chantal']);
-function spawnNPC(x, z, role = 'bewohner', spot = null, extra = null) {
+function spawnNPC(x, z, role = 'bewohner', spot = null, extra = null, fix = null) {
   let look = role === 'bulle'
     ? { ...randomLook(), shirt: '#2c4a8f', pants: '#1c2540', style: 'cap', tank: false, stain: false, stripes: false, shorts: false, shades: true }
     : role === 'dealer' ? { ...randomLook(), shirt: '#333a42', pants: '#2b2b33', style: 'hat', shades: true, tank: false, shorts: false } : randomLook();
   look = { ...look, ...extra };
-  const name = pick(NAMES), female = role === 'bewohner' && FEMALE.has(name) || role === 'gang' && FEMALE.has(name);
-  if (female && !look.uniform) Object.assign(look, { beard: false, style: pick(['bun', 'curlers', 'bun', 'cap']) });
+  const name = pick(NAMES), female = fix ? fix.female : role === 'bewohner' && FEMALE.has(name) || role === 'gang' && FEMALE.has(name);
+  if (female && !look.uniform && !fix) Object.assign(look, { beard: false, style: pick(['bun', 'curlers', 'bun', 'cap']) });
   const obj = makeCharacter(look);
   obj.position.set(x, 0, z); scene.add(obj);
-  obj.userData.voice = female ? pick(['f1', 'f2', 'f3']) : pick(['m1', 'm2', 'm3']); obj.userData.pitch = rnd(0.9, 1.12);
+  obj.userData.voice = fix?.voice || (female ? pick(['f1', 'f2', 'f3']) : pick(['m1', 'm2', 'm3'])); obj.userData.pitch = rnd(0.9, 1.12);
   const n = {
-    obj, role, spot, name: role === 'dealer' ? spot.name : role === 'bulle' ? 'Wachtmeister Krause' : name,
+    obj, role, spot, look, female, name: role === 'dealer' ? spot.name : role === 'bulle' ? 'Wachtmeister Krause' : name,
     hp: role === 'bulle' ? 110 : rnd(30, 65), brave: role !== 'bewohner' || Math.random() < 0.7,
     state: 'idle', idle: pick(IDLES), t: rnd(0, 4), yaw: rnd(0, 6.28), phase: 0, speed: 0, punch: 0, use: 0, ko: false, cool: 0, target: null,
   };
@@ -288,7 +289,7 @@ function updateNPC(n, dt) {
     if (n.t <= 0) { n.state = 'idle'; wanted = 6; toast('🚨 Die Polizei ist unterwegs!'); }
   } else if (n.role === 'owner' || n.party || n.quest) {
     if (p.distanceTo(player.position) < 6) n.yaw = Math.atan2(player.position.x - p.x, player.position.z - p.z);
-  } else if (n.role !== 'dealer' && n.role !== 'boss' && n.role !== 'fence') {
+  } else if (!['dealer', 'boss', 'fence', 'crew', 'gf'].includes(n.role)) {
     if (n.state === 'flee') { n.yaw = Math.atan2(p.x - player.position.x, p.z - player.position.z); n.speed = 4.4; if (n.t <= 0) n.state = 'idle'; }
     else if (n.state === 'walk') { n.speed = 1.6; if (n.t <= 0) { n.state = 'idle'; n.t = rnd(1, 5); } }
     else if (n.t <= 0) {
@@ -329,6 +330,7 @@ function jump() {
 }
 
 const crime = makeCrime({ npcs, player, world, say, toast, spawnNPC, P });
+const biz = makeBiz({ npcs, player, say, toast, spawnNPC, removeNPC, P, state: () => S, add: (k, v) => add(k, v), openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), addWanted: v => { wanted += v; }, story: { xp: v => story.xp(v) }, fade: t => fade(t) });
 const story = makeStory({ npcs, player, scene, world, say, toast, sfx, spawnNPC, removeNPC, state: () => S, add: (k, v) => add(k, v), openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu() });
 const under = makeUnderworld({ npcs, player, scene, world, say, toast, spawnNPC, removeNPC, animate, P, story, state: () => S, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), addWanted: v => { wanted += v; }, dress: () => wear(S.outfit), nearCar: () => !!(P.car || nearParked()), sellCar: () => { const t = nearParked(); if (P.car) { exitCar(); return sellNearest(); } if (t) { world.takeCar(t); freeCar(t.car.mesh); return true; } return false; } });
 const nearParked = () => world.loose.things.find(t => Math.hypot(t.x - player.position.x, t.z - player.position.z) < 14);
@@ -375,7 +377,7 @@ function punch() {
   const p = player.position;
   let best = null, bd = 2.4;
   for (const n of npcs) {
-    if (n.ko) continue;
+    if (n.ko || n.role === 'gf' || n.role === 'crew') continue;
     const dx = n.obj.position.x - p.x, dz = n.obj.position.z - p.z, d = Math.hypot(dx, dz);
     const front = (dx * Math.sin(P.yaw) + dz * Math.cos(P.yaw)) / (d || 1);
     if (d < bd && (front > 0.1 || d < 1.3)) { best = n; bd = d; }
@@ -403,6 +405,10 @@ function hurt(dmg, from) {
     if (from?.role === 'bulle') { wanted = 0; const f = Math.min(S.money, 15); S.money -= f; blackout(`Krause hat dich verknackt. ${f} € Strafe.`, true); }
     else blackout('K.O.! Du wachst auf deinem Grundstück auf.', true);
   }
+}
+// kurze Schwarzblende mit Text
+function fade(text) {
+  closeMenu(); $('black').textContent = text; $('black').classList.add('on'); setTimeout(() => $('black').classList.remove('on'), 3200);
 }
 let flashT = 0;
 function flash(c) { $('flash').style.background = c; flashT = 0.35; }
@@ -436,6 +442,8 @@ function wearOff(k) {
 const timers = [];
 const later = (t, fn) => timers.push({ t, fn });
 function add(k, v) { S[k] = clamp(S[k] + v, 0, 100); }
+// Betrunken wird man erst, wenn der Pegel voll ist
+function booze(fill, kick) { add('drink', fill); if (S.drink >= 100) add('high', kick); }
 function consume(id) {
   if (P.ko || !S.inv[id]) return;
   if (id === 'roh') return toast('Roh? Nee. Geh zu einem Grill.');
@@ -444,9 +452,9 @@ function consume(id) {
   P.consume = startConsume(id,
     (m, f) => { for (let i = 0; i < 6; i++) puff(m.x + f.x * (0.2 + i * 0.1), m.y + i * 0.02, m.z + f.z * (0.2 + i * 0.1), id === 'tuete' ? '#cfe8c4' : '#e4e4e4', 0.12 + i * 0.03, 0.5, 1.6); sfx.smoke(); },
     () => { sfx.eat(); const m = player.userData.mouth.getWorldPosition(new THREE.Vector3()); for (let i = 0; i < 3; i++) puff(m.x, m.y - 0.15, m.z, '#c99a5a', 0.06, -1.2, 0.5); });
-  if (id === 'bier') { play('hiss', { vol: 0.5 }); add('drink', 30); add('fun', 9); add('high', 11); later(0.9, sfx.drink); later(2.9, () => say(player, L.ahh[0], 'Du')); S.inv.leer = (S.inv.leer || 0) + 1; }
-  if (id === 'korn') { add('drink', 40); add('fun', 14); add('high', 30); later(0.9, sfx.drink); later(2.4, () => say(player, L.ahh[1], 'Du')); }
-  if (id === 'schnaps') { under.consumed(); add('drink', 45); add('fun', 18); add('high', 34); add('hp', -4); later(0.9, sfx.drink); later(2.4, () => say(player, L.ahh[1], 'Du')); }
+  if (id === 'bier') { play('hiss', { vol: 0.5 }); booze(30, 11); add('fun', 9); later(0.9, sfx.drink); later(2.9, () => say(player, L.ahh[0], 'Du')); S.inv.leer = (S.inv.leer || 0) + 1; }
+  if (id === 'korn') { booze(40, 30); add('fun', 14); later(0.9, sfx.drink); later(2.4, () => say(player, L.ahh[1], 'Du')); }
+  if (id === 'schnaps') { under.consumed(); booze(45, 34); add('fun', 18); add('hp', -4); later(0.9, sfx.drink); later(2.4, () => say(player, L.ahh[1], 'Du')); }
   if (id === 'cola') { add('high', -20); add('hp', 4); later(0.9, sfx.drink); }
   if (id === 'wurst') { add('food', 40); add('hp', 18); add('fun', 6); }
   if (id === 'chips') { add('food', 18); add('drink', -6); }
@@ -471,7 +479,7 @@ const used = new Map(); // id -> Zeitpunkt, ab dem es wieder geht
 let clock = 0, sitting = null;
 function standUp() { if (sitting) { sitting = null; P.sit = false; } }
 const LABEL = {
-  stash: ['💰', 'Klauen'], grow: ['🌱', 'Anbau'], car: ['🚗', 'Klauen'], exit: ['🚗', 'Aussteigen'], mode: ['👕', 'Klamotten'], sell: ['💵', 'Verkaufen'], boss: ['🤝', 'Boss'], fence: ['♻️', 'Hehler'], loot: ['📦', 'Durchsuchen'],
+  stash: ['💰', 'Klauen'], hire: ['💼', 'Anheuern'], flirt: ['💘', 'Flirten'], gf: ['❤️', 'Schatzi'], puff: ['💋', 'Puff'], grow: ['🌱', 'Anbau'], car: ['🚗', 'Klauen'], exit: ['🚗', 'Aussteigen'], mode: ['👕', 'Klamotten'], sell: ['💵', 'Verkaufen'], boss: ['🤝', 'Boss'], fence: ['♻️', 'Hehler'], loot: ['📦', 'Durchsuchen'],
   pet: ['🐶', 'Streicheln'], fridge: ['🧊', 'Kühlschrank'], tv: ['📺', 'Glotzen'],
   bottle: ['🍾', 'Flasche'], grill: ['🔥', 'Grillen'], kiosk: ['🏪', 'Kiosk'], sofa: ['🛋️', 'Sitzen'], trash: ['🗑️', 'Wühlen'],
   toilet: ['🚽', 'Dixi'], bed: ['🛏️', 'Pennen'], fire: ['♨️', 'Wärmen'], dealer: ['🕶️', 'Dealer'],
@@ -496,6 +504,8 @@ function target() {
     const d = n.obj.position.distanceTo(p);
     if ((n.offer || n.client) && d < 2.4 && !n.ko && n.state !== 'fight' && (!best || best.type === 'npc' || n.offer)) return { type: 'npc', n };
     if ((n.role === 'boss' || n.role === 'fence') && d < 2.8 && !n.ko && n.state !== 'fight') return { type: n.role, n };
+    const own = (!best || best.type === 'npc') && d < 2.2 && !n.ko && n.state !== 'fight' && biz.actionFor(n);
+    if (own) return { type: own, n };
     if ((!best || best.type === 'npc') && under.canSell(n) && d < 2 && !n.ko && n.state !== 'fight') return { type: 'sell', n };
     if (n.role === 'dealer' && d < 2.6 && !n.ko && n.state !== 'fight') return { type: 'dealer', n };
     if (!best && d < 2 && !n.ko && n.state !== 'fight') best = { type: 'npc', n };
@@ -513,11 +523,15 @@ function act() {
         S.supply[g.need] -= g.n; b.g = g.time; play(b.t === 'brenner' ? 'pour' : 'paper'); toast(`${PIECES[b.t].i} Läuft. Fertig in ${Math.round(g.time / 60 * 10) / 10} Minuten.`);
       } else if (b.g > 0) { toast(`Noch ${Math.ceil(b.g)} Sekunden.`); break; }
       else {
-        S.inv[g.out] = (S.inv[g.out] || 0) + g.yield; delete b.g; story.xp(10); play(b.t === 'brenner' ? 'clink' : 'paper'); toast(`${ITEMS[g.out].i} Geerntet: ${g.yield}× ${ITEMS[g.out].n}`);
+        S.inv[g.out] = (S.inv[g.out] || 0) + g.yield; S.stats.brewed = (S.stats.brewed || 0) + 1; if (S.stats.brewed === 1) toast('👥 Eigene Ware! Jetzt kannst du Leute mit 💼 anheuern.'); delete b.g; story.xp(10); play(b.t === 'brenner' ? 'clink' : 'paper'); toast(`${ITEMS[g.out].i} Geerntet: ${g.yield}× ${ITEMS[g.out].n}`);
       }
       P.action = 'PickUp_Table'; P.use = 1; plot.rebuild(S.build, PAINTS[S.paint]); save(); break;
     }
     case 'car': stealCar(t); break;
+    case 'hire': biz.hireMenu(t.n); break;
+    case 'flirt': biz.flirtMenu(t.n); break;
+    case 'gf': t.n.yaw = Math.atan2(player.position.x - t.n.obj.position.x, player.position.z - t.n.obj.position.z); biz.gfMenu(t.n); break;
+    case 'puff': biz.puffMenu(); break;
     case 'exit': exitCar(); break;
     case 'mode': openMode(); break;
     case 'sell': under.sell(t.n); break;
@@ -583,6 +597,37 @@ function act() {
       add('fun', 3);
     }
   }
+}
+
+// ---------- Fahren: Gas, Bremse, lenken mit dem linken Daumen ----------
+const pedal = { gas: false, brake: false };
+function drive(dt, steer) {
+  const p = player.position, car = !!P.car;
+  const gas = !menuOpen && !P.ko && (pedal.gas || keys.KeyW || keys.ArrowUp), brake = !menuOpen && !P.ko && (pedal.brake || keys.KeyS || keys.ArrowDown);
+  let max = car ? 21 : 15;
+  if (fx.brause > 0) max *= 1.3; if (world.inWater(p.x, p.z)) max *= 0.45;
+  let v = P.vel || 0;
+  if (brake) v = v > 0.3 ? Math.max(0, v - 30 * dt) : Math.max(-5, v - 7 * dt); // aus dem Stand: rückwärts
+  else if (gas) v += (max - v) * Math.min(1, dt * (car ? 0.9 : 1.4));
+  else v *= Math.max(0, 1 - dt * 0.9);
+  if (Math.abs(v) < 0.05) v = 0;
+  if (S.high > 30) steer += Math.sin(clock * 2.3) * (S.high - 30) / 140;
+  P.yaw -= clamp(steer, -1, 1) * clamp(v / 6, -1, 1) * (car ? 1.8 : 2.4) * dt;
+  p.x += Math.sin(P.yaw) * v * dt; p.z += Math.cos(P.yaw) * v * dt; S.stats.dist += Math.abs(v) * dt;
+  const wx = p.x, wz = p.z, sp = Math.abs(v);
+  world.collide(p, car ? 1.3 : 0.7);
+  if (sp > 8 && Math.hypot(p.x - wx, p.z - wz) > sp * dt * 0.5) { play('crash', { vol: Math.min(1, sp / 16) }); shake = 0.4; v = 0; }
+  P.vel = v; P.roll = sp;
+  if (sp > 2) {
+    if (Math.random() < dt * 7) puff(p.x - Math.sin(P.yaw) * (car ? 2.3 : 1), 0.4, p.z - Math.cos(P.yaw) * (car ? 2.3 : 1), '#888888', 0.3, 0.6, 0.8);
+    for (const n of npcs) if (!n.ko && n.role !== 'biker' && n.obj.position.distanceTo(p) < (car ? 2 : 1.2) && sp > 7) { sfx.hit(n.obj.position); wanted += 1.5; knockOut(n, true); }
+  }
+  if (look.id === null && opt.follow !== 0) camYaw += Math.atan2(Math.sin(P.yaw - camYaw), Math.cos(P.yaw - camYaw)) * dt * 2.2;
+}
+for (const [id, key] of [['bGas', 'gas'], ['bBrake', 'brake']]) {
+  const el = $(id), set = v => { pedal[key] = v; el.classList.toggle('on', v); };
+  el.addEventListener('pointerdown', e => { e.preventDefault(); set(true); try { el.setPointerCapture(e.pointerId); } catch { /* egal */ } });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, () => set(false));
 }
 
 // ---------- Anbau ----------
@@ -757,12 +802,14 @@ function closeMenu() { menuOpen = false; grill = null; $('menu').hidden = true; 
 const row = (id, label, btn, attr, off) => `<div class="row"><span class="ico">${ITEMS[id].i}</span><span class="grow"><b>${label}</b><small>${ITEMS[id].d}</small></span><button ${attr}="${id}" ${off ? 'disabled' : ''}>${btn}</button></div>`;
 function openInv() {
   const ids = Object.keys(ITEMS).filter(i => S.inv[i] > 0);
-  openMenu('🎒 Plastiktüte', (ids.map(i => row(i, `${ITEMS[i].n} × ${S.inv[i]}`, 'Nehmen', 'data-use')).join('') || '<p>Gähnende Leere. Ab zum Kiosk.</p>') + `<p>Leergut: ${S.inv.leer || 0} (am Kiosk abgeben)</p>`);
+  openMenu('🎒 Plastiktüte', (ids.map(i => row(i, `${ITEMS[i].n} × ${S.inv[i]}`, 'Nehmen', 'data-use')).join('') || '<p>Gähnende Leere. Ab zum Kiosk.</p>') + `<p>Leergut: ${S.inv.leer || 0} (am Kiosk abgeben)</p><button class="big" data-biz="crew">👥 Deine Leute</button><button class="big" data-biz="shell">🎲 Hütchenspiel aufbauen</button>`);
 }
 function openShop() {
   let html = `<p>Dein Geld: <b>${S.money} €</b></p>`;
   html += `<div class="row"><span class="ico">♻️</span><span class="grow"><b>Pfand abgeben</b><small>${S.inv.leer || 0} Flaschen × 1 €</small></span><button data-pfand="1" ${S.inv.leer ? '' : 'disabled'}>Abgeben</button></div>`;
   html += SHOP.map(i => row(i, `${ITEMS[i].n} (hast ${S.inv[i] || 0})`, `${ITEMS[i].p} €`, 'data-buy', S.money < ITEMS[i].p)).join('');
+  const key = `kiosk_${Math.round(player.position.x / 64)}_${Math.round(player.position.z / 64)}`;
+  html += `<button class="big" data-biz="racket:${key}" ${biz.protect(key.replace(/_/g, ':')) ? '' : 'disabled'}>🤜 Schutzgeld eintreiben</button>`;
   openMenu('🏪 Kiosk „Zum Pfandkönig“', html);
 }
 let dealing = null;
@@ -790,6 +837,7 @@ function flip() {
 $('menu').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   play('metal_light', { vol: 0.12, rate: 1.8 });
+  if (b.dataset.biz) return biz.button(b.dataset.biz);
   if (b.dataset.gang) return under.gangButton(b.dataset.gang);
   if (b.dataset.supply) { const k = b.dataset.supply; if (S.money >= SUPPLY[k].p) { S.money -= SUPPLY[k].p; S.supply[k] = (S.supply[k] || 0) + 1; sfx.coin(); openStore(); } return; }
   if (b.dataset.fence) return under.fenceButton(b.dataset.fence);
@@ -846,7 +894,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) jump(); }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
-addEventListener('blur', () => { keys = {}; stick.id = look.id = null; stick.x = stick.y = 0; });
+addEventListener('blur', () => { keys = {}; pedal.gas = pedal.brake = false; stick.id = look.id = null; stick.x = stick.y = 0; });
 canvas.addEventListener('pointerdown', e => {
   if (e.pointerType === 'touch' && e.clientX < innerWidth * 0.45 && stick.id === null) {
     Object.assign(stick, { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 });
@@ -871,7 +919,7 @@ const lift = e => {
 canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
 canvas.addEventListener('wheel', e => { e.preventDefault(); camDist = clamp(camDist + e.deltaY * 0.01, 4, 18); }, { passive: false });
 const tap = (id, fn) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); if (running) fn(); });
-tap('bPunch', punch); tap('bJump', jump);
+tap('bPunch', punch); tap('bJump', jump); tap('bHorn', punch);
 tap('bBuild', startBuild); tap('bPlace', place); tap('bDone', stopBuild); tap('bPaint', paintTrailer);
 tap('bRot', () => { if (building) building.r = (building.r + 1) % 4; });
 tap('bDel', () => { if (building) { building.del = !building.del; markPiece(); } });
@@ -928,33 +976,24 @@ function update(dt) {
   }
   const len = Math.hypot(ix, iy);
   P.speed = 0; P.roll = 0;
-  if (len > 0.15) {
+  const driving = !!(P.ride || P.car);
+  if (driving) drive(dt, menuOpen || P.ko ? 0 : ix);
+  else if (len > 0.15) {
     standUp();
     let yaw = camYaw + Math.atan2(-ix, -iy);
     if (S.high > 30) yaw += Math.sin(clock * 2.3) * (S.high - 30) / 90; // Torkeln
     let d = Math.atan2(Math.sin(yaw - P.yaw), Math.cos(yaw - P.yaw));
-    P.yaw += d * Math.min(1, dt * (P.car ? 2.4 : P.ride ? 3.5 : 14));
-    let sp = P.car ? 21 : P.ride ? 15 : run ? 7.5 : 4;
+    P.yaw += d * Math.min(1, dt * 14);
+    let sp = run ? 7.5 : 4;
     if (fx.brause > 0) sp *= 1.7; else if (fx.koks > 0) sp *= 1.35; else if (fx.tuete > 0) sp *= 0.8; else if (fx.schmerz > 0) sp *= 0.85;
     if (S.food <= 0 || S.drink <= 0) sp *= 0.6;
     if (world.inWater(p.x, p.z)) sp *= 0.45;
     sp *= Math.min(1, len);
-    if (P.ride || P.car) sp = P.vel = (P.vel || 0) + (sp - (P.vel || 0)) * Math.min(1, dt * (P.car ? 1.3 : 2));
     p.x += Math.sin(P.yaw) * sp * dt; p.z += Math.cos(P.yaw) * sp * dt;
-    P.speed = P.ride || P.car ? 0 : sp; P.roll = P.ride || P.car ? sp : 0; S.stats.dist += sp * dt;
-    const wx = p.x, wz = p.z;
-    world.collide(p, P.car ? 1.3 : P.ride ? 0.7 : 0.45);
-    if ((P.car || P.ride) && sp > 8 && Math.hypot(p.x - wx, p.z - wz) > sp * dt * 0.5) { play('crash', { vol: Math.min(1, sp / 16) }); shake = 0.4; P.vel = 2; }
-    if (P.ride || P.car) {
-      if (Math.random() < dt * 7) puff(p.x - Math.sin(P.yaw) * (P.car ? 2.3 : 1), 0.4, p.z - Math.cos(P.yaw) * (P.car ? 2.3 : 1), '#888888', 0.3, 0.6, 0.8);
-      for (const n of npcs) if (!n.ko && n.role !== 'biker' && n.obj.position.distanceTo(p) < (P.car ? 2 : 1.2) && sp > 7) { sfx.hit(n.obj.position); wanted += 1.5; knockOut(n, true); }
-    }
+    P.speed = sp; S.stats.dist += sp * dt;
+    world.collide(p, 0.45);
     // beim Spazieren dreht die Kamera sanft mit
-    if (look.id === null && iy < 0.3) if (opt.follow !== 0) camYaw += Math.atan2(Math.sin(P.yaw - camYaw), Math.cos(P.yaw - camYaw)) * dt * (P.ride || P.car ? 2.2 : 0.5);
-  } else if (P.ride || P.car) {
-    // ausrollen
-    P.vel = (P.vel || 0) * Math.max(0, 1 - dt * 2.5); P.roll = P.vel;
-    if (P.vel > 0.3) { p.x += Math.sin(P.yaw) * P.vel * dt; p.z += Math.cos(P.yaw) * P.vel * dt; world.collide(p, P.car ? 1.3 : 0.7); }
+    if (look.id === null && iy < 0.3) if (opt.follow !== 0) camYaw += Math.atan2(Math.sin(P.yaw - camYaw), Math.cos(P.yaw - camYaw)) * dt * 0.5;
   }
   world.update(p.x, p.z);
   P.sit = !!sitting;
@@ -1007,6 +1046,7 @@ function update(dt) {
   updateBuild();
   grow(dt);
   under.update(dt);
+  biz.update(dt);
   ambience.update(dt, { day, storm: story.storm(), yaw: camYaw });
   crime.update(dt); story.update(dt, clock); ripple(dt);
   populate(dt);
@@ -1090,7 +1130,8 @@ function hud(dt) {
   $('subs').classList.toggle('oben', menuOpen);
   hudT -= dt; if (hudT > 0) return; hudT = 0.1;
   for (const k of ['hp', 'food', 'drink', 'fun', 'high']) $('m_' + k).style.width = S[k] + '%';
-  $('bPunch').textContent = P.car || P.ride ? '📣' : '👊';
+  document.body.classList.toggle('driving', !!(P.car || P.ride));
+  if (!P.car && !P.ride) pedal.gas = pedal.brake = false;
   $('money').textContent = S.money + ' €' + (S.gang ? ` · ${GANGS[S.gang.id].i}` : '');
   $('fx').textContent = Object.keys(fx).filter(k => fx[k] > 0).map(k => `${DRUGS[k].i}${Math.ceil(fx[k])}s`).join(' ');
   $('res').textContent = Object.entries(RES).map(([k, r]) => r.i + S.res[k]).join(' ');

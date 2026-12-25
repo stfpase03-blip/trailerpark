@@ -16,11 +16,14 @@ export const UNIFORM = {
   ratten: { ...base, vest: '#1a1d1a', patch: '#4fd12f', shirt: '#4fd12f', pants: '#161616', shoe: '#4fd12f', style: 'mohawk', hair: '#4fd12f' },
   zahn: { ...base, patch: '#5a1a6a', shirt: '#e0b21c', pants: '#5a1a6a', shoe: '#e0b21c', style: 'cap', capColor: '#e0b21c', shades: true },
 };
+const FIXED = { '0,0': 'trailer', '1,0': 'suburb', '2,0': 'suburb', '-1,0': 'slum', '-2,0': 'slum' };
+for (const [gang, list] of Object.entries({ geier: '0,1 -1,1 0,2 -1,2', kartell: '0,-1 1,-1 0,-2 1,-2', ratten: '1,1 2,1 1,2 2,2', zahn: '-1,-1 -2,-1 -1,-2 -2,-2' })) for (const k of list.split(' ')) FIXED[k] = gang;
 export function zoneOf(cx, cz) {
   const rx = Math.floor((cx + 2) / 4), rz = Math.floor((cz + 2) / 4);
-  const fixed = { '0,0': 'trailer', '1,0': 'suburb', '-1,0': 'slum', '0,1': 'geier', '0,-1': 'kartell', '1,1': 'ratten', '-1,-1': 'zahn' }[rx + ',' + rz];
+  const fixed = FIXED[rx + ',' + rz];
   if (fixed) return fixed;
-  const r = seeded(rx * 5 + 3, rz * 9 - 1)();
+  // weiter draußen: Gebiete aus 2×2 Vierteln
+  const r = seeded(Math.floor(rx / 2) * 5 + 3, Math.floor(rz / 2) * 9 - 1)();
   return r < 0.14 ? 'suburb' : r < 0.26 ? 'slum' : r < 0.58 ? Object.keys(GANGS)[(r * 997 | 0) % 4] : 'trailer';
 }
 export const local = (cx, cz) => [mod(cx + 2, 4), mod(cz + 2, 4)];

@@ -19,6 +19,7 @@ const mod = (a, n) => ((a % n) + n) % n;
 export function chunkKind(cx, cz) {
   if (cx === 0 && cz === 0) return 'home';
   if (cx === 0 && cz === -1) return 'plot';
+  if ((cx === 1 && cz === 1) || (mod(cx, 9) === 5 && mod(cz, 9) === 7)) return 'puff';
   if ((cx === -1 && cz === 0) || (mod(cx, 6) === 2 && mod(cz, 6) === 4)) return 'baumarkt';
   if ((cx === 1 && cz === 0) || (mod(cx, 7) === 4 && mod(cz, 7) === 3)) return 'police';
   const zone = zoneOf(cx, cz), [lx, lz] = local(cx, cz);
@@ -77,11 +78,13 @@ export class Chunk {
     const r = this.r = seeded(cx, cz);
     const X = this.X = cx * CHUNK, Z = this.Z = cz * CHUNK;
 
-    const ground = { park: '#8fbf55', junk: '#b09468', forest: '#5f9a45', lake: '#8fc25a', party: '#a9a35e', market: '#a7a9a0', home: '#93c058', plot: '#9cc75c', police: '#a7a9a0', baumarkt: '#b4aea2', farm: '#9a8a52', tanke: '#a3a79a', playground: '#8fbf55', bolz: '#86b552', suburb: '#79c458', mode: '#8fbf55', slum: '#8a7a5c', hq: '#8a857a', schrott: '#8d7350' }[this.kind];
+    const turf = GANGS[zoneOf(cx, cz)];
+    const ground = { puff: '#9a6a78', park: '#8fbf55', junk: '#b09468', forest: '#5f9a45', lake: '#8fc25a', party: '#a9a35e', market: '#a7a9a0', home: '#93c058', plot: '#9cc75c', police: '#a7a9a0', baumarkt: '#b4aea2', farm: '#9a8a52', tanke: '#a3a79a', playground: '#8fbf55', bolz: '#86b552', suburb: '#79c458', mode: '#8fbf55', slum: '#8a7a5c', hq: '#8a857a', schrott: '#8d7350' }[this.kind];
     this.cars = [];
     this.rect(ROAD, ROAD, CHUNK - ROAD, CHUNK - ROAD, 0, ground);
     this.rect(0, 0, CHUNK, ROAD, 0, '#6d6a68');
     this.rect(0, ROAD, ROAD, CHUNK - ROAD, 0, '#6d6a68');
+    if (turf && this.kind !== 'police' && this.kind !== 'baumarkt') for (const [x, z] of [[10.5, 10.5], [62, 10.5]]) { this.cyl(X + x, Z + z, 0.16, 4.2, '#555a60', true); b.add('box', X + x + 0.75, 3.6, Z + z, 1.4, 0.9, 0.06, turf.color).add('box', X + x + 0.75, 3.6, Z + z + 0.05, 0.7, 0.22, 0.02, turf.accent); }
     for (let i = 14; i < CHUNK; i += 8) { this.rect(i, 4.3, 3.5, 0.3, 0.02, '#e8d96a'); this.rect(4.3, i, 0.3, 3.5, 0.02, '#e8d96a'); }
     // Dreck, Pfützen, Müll
     const clean = ['plot', 'suburb', 'mode'].includes(this.kind);
@@ -116,10 +119,10 @@ export class Chunk {
     this.cyl(X + ROAD + 0.6, Z + ROAD + 0.6, 0.22, 5, '#565b60', true);
     this.glow.add('ball', X + ROAD + 0.6, 5.1, Z + ROAD + 0.6, 0.6, 0.4, 0.6, '#fff0a0');
     this.streets();
-    if (!['plot', 'lake', 'police', 'baumarkt', 'tanke', 'bolz', 'suburb', 'mode', 'hq', 'schrott'].includes(this.kind)) scatter(this);
+    if (!['plot', 'lake', 'police', 'baumarkt', 'tanke', 'bolz', 'suburb', 'mode', 'hq', 'schrott', 'puff'].includes(this.kind)) scatter(this);
     if (this.kind !== 'lake') for (let i = 0; i < (clean ? 45 : 90); i++) {
       const x = X + r.range(ROAD + 0.5, CHUNK - 0.5), z = Z + r.range(ROAD + 0.5, CHUNK - 0.5);
-      if (!this.rooms.some(m => x > m.box[0] - 0.3 && x < m.box[2] + 0.3 && z > m.box[1] - 0.3 && z < m.box[3] + 0.3) && !['baumarkt', 'police', 'tanke', 'playground', 'bolz', 'farm', 'mode', 'hq', 'schrott', 'slum'].includes(this.kind)) {
+      if (!this.rooms.some(m => x > m.box[0] - 0.3 && x < m.box[2] + 0.3 && z > m.box[1] - 0.3 && z < m.box[3] + 0.3) && !['baumarkt', 'police', 'tanke', 'playground', 'bolz', 'farm', 'mode', 'hq', 'schrott', 'slum', 'puff'].includes(this.kind)) {
         if (r() < 0.2) DECO.flower(this, x, z); else DECO.tuft(this, x, z);
       }
     }

@@ -19,6 +19,20 @@ function house(c, x, z, color, roof, face) {
 const hedge = (c, x, z, w, dp) => { c.solid(x, z, w, 0.9, dp, '#3f7f38'); };
 
 export const PLACES = {
+  puff(c) {
+    const X = c.X, Z = c.Z, r = c.r, b = c.b, d = c.d;
+    c.rect(12, 12, 48, 48, 0.03, '#7a6a70');
+    c.solid(X + 36, Z + 24, 22, 4.4, 10, '#c4587a');
+    b.add('box', X + 36, 4.6, Z + 24, 23, 0.4, 11, '#3a2030').add('box', X + 36, 5.6, Z + 28, 9, 1.6, 0.25, '#2a1020');
+    for (let i = 0; i < 9; i++) c.glow.add('ball', X + 32.4 + i * 0.9, 5.6 + (i % 2) * 0.3, Z + 28.2, 0.5, 0.5, 0.15, i % 2 ? '#ff3fa4' : '#ffd23a');
+    d.add('box', X + 36, 1.4, Z + 29.05, 2.2, 2.8, 0.08, '#4a1020').add('box', X + 36, 3.1, Z + 29.8, 4.4, 0.14, 1.8, '#c4262f');
+    for (const s of [-8, -4.5, 4.5, 8]) c.glow.add('box', X + 36 + s, 2, Z + 29.04, 2, 1.5, 0.03, '#ff4a6a');
+    c.cyl(X + 33, Z + 31, 0.3, 1.1, '#e0b21c', true); c.cyl(X + 39, Z + 31, 0.3, 1.1, '#e0b21c', true);
+    for (const x of [18, 54]) c.car(X + x, Z + 48, r.pick(['#b34a3a', '#dcdcd4', '#3f6f8f']));
+    c.bin(X + 52, Z + 32);
+    c.thing('puff', X + 36, Z + 31, 2.8);
+    c.map.push([X + 25, Z + 19, 22, 10, '#ff3fa4']);
+  },
   suburb(c) {
     const X = c.X, Z = c.Z, r = c.r, d = c.d;
     for (const [qx, qz] of [[23, 23], [50, 23], [23, 50], [50, 50]]) {
