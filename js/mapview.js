@@ -24,6 +24,7 @@ export const KINDS = {
   cabin: { c: '#5f9a3a' },
   suburb: { c: '#79c458' },
   mode: { c: '#d86aaa', i: '👕', n: 'Klamotten' },
+  barber: { c: '#3fb8c8', i: '💈', n: 'Friseur' },
   slum: { c: '#8a7a5c', i: '⛺', n: 'Zeltlager' },
   friend: { c: '#93b85a' },
   puff: { c: '#e0507a', i: '💋', n: 'Puff' },
@@ -58,9 +59,15 @@ export class BigMap {
       const x = t.reduce((a, q) => a + q.clientX, 0) / t.length, y = t.reduce((a, q) => a + q.clientY, 0) / t.length;
       return { id: t.map(q => q.identifier).join(), x, y, d: t.length > 1 ? Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) : 0 };
     };
+    let press = null;
     const touch = e => {
       e.preventDefault();
       const now = fingers(e), old = this.last; this.last = now;
+      // kurz getippt, ohne zu wischen: das ist ein neues Ziel
+      const f = e.touches[0] || e.changedTouches[0];
+      if (e.type === 'touchstart') press = e.touches.length > 1 ? null : { x: f.clientX, y: f.clientY, t: performance.now() };
+      else if (press && (e.touches.length > 1 || e.type === 'touchcancel' || Math.hypot(f.clientX - press.x, f.clientY - press.y) > 12)) press = null;
+      else if (press && e.type === 'touchend') { if (performance.now() - press.t < 600) this.tap(press.x, press.y); press = null; }
       if (!now || !old || now.id !== old.id || e.type !== 'touchmove') return;
       this.pan(now.x - old.x, now.y - old.y);
       if (now.d && old.d) this.scale(now.d / old.d, now.x, now.y); // Finger auseinander = näher ran
@@ -68,13 +75,20 @@ export class BigMap {
     };
     for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) canvas.addEventListener(t, touch, { passive: false });
     // Maus
-    let drag = null;
-    canvas.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; drag = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); });
+    let drag = null, down = null;
+    canvas.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; drag = [e.clientX, e.clientY]; down = drag; canvas.setPointerCapture(e.pointerId); });
     canvas.addEventListener('pointermove', e => { if (!drag || e.pointerType !== 'mouse') return; if (!e.buttons) { drag = null; return; } this.pan(e.clientX - drag[0], e.clientY - drag[1]); drag = [e.clientX, e.clientY]; this.redraw(); });
-    canvas.addEventListener('pointerup', () => { drag = null; });
+    canvas.addEventListener('pointerup', e => { drag = null; if (e.pointerType === 'mouse' && down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) this.tap(down[0], down[1]); down = null; });
     canvas.addEventListener('wheel', e => { e.preventDefault(); this.scale(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX, e.clientY); }, { passive: false });
     // Safari soll nicht die ganze Seite zoomen
     for (const t of ['gesturestart', 'gesturechange']) root.addEventListener(t, e => e.preventDefault());
+  }
+  // Bildschirmpunkt -> Welt; liegt ein Symbol unter dem Finger, gilt genau dessen Ort
+  tap(px, py) {
+    const at = (x, z) => [(x - this.x) * this.zoom + innerWidth / 2, (z - this.z) * this.zoom + innerHeight / 2];
+    let x = this.x + (px - innerWidth / 2) / this.zoom, z = this.z + (py - innerHeight / 2) / this.zoom, best = 26;
+    for (const [, ix, iz] of this.icons || []) { const [a, b] = at(ix, iz), d = Math.hypot(a - px, b - py); if (d < best) { best = d; x = ix; z = iz; } }
+    this.onTap?.(x, z);
   }
   pan(dx, dy) { this.x -= dx / this.zoom; this.z -= dy / this.zoom; }
   // um den Punkt (cx, cy) zoomen, damit er unter den Fingern bleibt
@@ -162,6 +176,7 @@ export class BigMap {
     icons.push(['🛻', info.truck.x, info.truck.z, 24]);
     icons.push(['🔑', 22, 18, 28, 'Mein Trailer']); // zuletzt, damit nichts darüber liegt
     g.textAlign = 'center'; g.textBaseline = 'middle';
+    this.icons = icons;
     for (const [i, x, v, size, tag] of icons) {
       const X = sx(x), Y = sy(v);
       g.fillStyle = '#ffffffdd'; g.beginPath(); g.arc(X, Y, size * 0.72, 0, 7); g.fill();

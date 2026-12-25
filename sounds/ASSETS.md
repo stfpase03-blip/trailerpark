@@ -8,9 +8,7 @@ Alle Dateien liegen in `sounds/sfx/`. Eigene Aufnahme mit **gleichem Namen** hin
 | Auto Fahren (Schleife) | `car_drive.mp3` | car driving engine | car engine constant rpm loop |
 | Auto anlassen | `car_start.mp3` | car engine start | old car ignition start |
 | Hupe | `car_horn.mp3` | car horn | old truck horn |
-| Bremsenquietschen | `brake_squeal.mp3` | tire screech | car brake squeal |
 | Reifen auf Schotter (Schleife) | `gravel_tires.mp3` | car on gravel | tyres gravel road loop |
-| Mofa anlassen | `moped_start.mp3` | scooter start | moped kickstart |
 | Mofa Leerlauf (Schleife) | `moped_idle.mp3` | moped idle | two stroke idle loop |
 | Mofa/Motorrad fahren (Schleife) | `moped_drive.mp3` | scooter driving | two stroke moped ride loop |
 | Schritte Schotter | `gravel_step_1.mp3` … `gravel_step_4.mp3` | footsteps gravel | footstep gravel single |

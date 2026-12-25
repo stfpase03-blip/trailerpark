@@ -57,11 +57,16 @@ function town(x0, z0, x1, z1, r, fixed = {}) {
   for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { s.kinds[x + ',' + z] = 'suburb'; if (!fixed[x + ',' + z]) free.push(x + ',' + z); }
   for (const kind of shops) if (free.length && !Object.values(fixed).includes(kind)) s.kinds[free.splice(r() * free.length | 0, 1)[0]] = kind;
   Object.assign(s.kinds, fixed);
+  // ein Friseur je Ort (ohne zusätzlichen Zufall, damit die Karte gleich bleibt)
+  if (free.length && !Object.values(s.kinds).includes('barber')) s.kinds[free[free.length - 1]] = 'barber';
   return s;
 }
 function slum(x0, z0, x1, z1, r) {
   const s = site('slum', x0, z0, x1, z1, {});
   for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) s.kinds[x + ',' + z] = r() < 0.3 ? 'junk' : 'slum';
+  // auch in der miesen Gegend gibt's Laden und Friseur
+  if (z1 > z0) { s.kinds[x1 + ',' + z1] = 'mode'; s.kinds[x1 + ',' + z0] = 'barber'; }
+  else s.kinds[x1 + ',' + z0] = (x0 + z0) & 1 ? 'mode' : 'barber';
   return s;
 }
 const one = (kind, x, z, extra) => site('spot', x, z, x, z, { [x + ',' + z]: kind }, extra);
@@ -80,7 +85,7 @@ function cell(i, j) {
   else if (i === 0 && j === 1) sites.push(park('geier', -1, 3, 1, 4, r));
   else if (i === 1 && j === 1) sites.push(park('ratten', 4, 4, 6, 5, r));
   else if (i === -1 && j === -1) sites.push(park('zahn', -6, -6, -4, -5, r));
-  else if (i === 1 && j === 0) sites.push(town(4, -1, 6, 1, r, { '4,0': 'police', '5,0': 'mode' }));
+  else if (i === 1 && j === 0) sites.push(town(4, -1, 6, 1, r, { '4,0': 'police', '5,0': 'mode', '5,1': 'barber' }));
   else if (i === -1 && j === 0) sites.push(slum(-6, -1, -5, 0, r));
   else {
     const t = r(), x = bx - 1, z = bz - 1, pick = n => r() * n | 0;

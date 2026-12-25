@@ -10,7 +10,7 @@ export function makeAmbience({ player, world, life, P, state, npcs }) {
   const biker = L('moped_drive', { spatial: true, ref: 4 }), tyres = L('gravel_tires', { bus: 'sfx' });
   const wind = L('wind'), night = L('crickets'), rain = L('rain');
   const fire = L('campfire', { spatial: true, ref: 3 }), tv = L('tv', { spatial: true, ref: 2.5 });
-  let chirp = 3, dog = 6, roof = 9, engineT = 0, last = -1, squeal = 0, was = 0, lastYaw = 0;
+  let chirp = 3, dog = 6, roof = 9, engineT = 0, last = -1, lastYaw = 0;
 
   function surface(p) {
     if (world.inWater(p.x, p.z)) return 'water';
@@ -20,7 +20,7 @@ export function makeAmbience({ player, world, life, P, state, npcs }) {
     const cx = Math.floor(p.x / CHUNK), cz = Math.floor(p.z / CHUNK);
     if ((p.x - cx * CHUNK < 9 && hasRoad(cx, cz, 'left')) || (p.z - cz * CHUNK < 9 && hasRoad(cx, cz, 'top'))) return 'asphalt';
     const k = world.chunks.get(cx + ',' + cz)?.kind;
-    return ['junk', 'slum', 'farm', 'playground', 'schrott', 'party'].includes(k) ? 'gravel' : ['market', 'police', 'baumarkt', 'tanke', 'mode', 'hq'].includes(k) ? 'asphalt' : 'grass';
+    return ['junk', 'slum', 'farm', 'playground', 'schrott', 'party'].includes(k) ? 'gravel' : ['market', 'police', 'baumarkt', 'tanke', 'mode', 'barber', 'hq'].includes(k) ? 'asphalt' : 'grass';
   }
   function footstep(p, vol, at) {
     const f = surface(p);
@@ -40,19 +40,14 @@ export function makeAmbience({ player, world, life, P, state, npcs }) {
     const fade = clamp((engineT - 0.5) * 2, 0, 1); // erst nach dem Anlassen
     for (const [set, mine] of [[car, !!P.car], [moped, !!P.ride && !P.car]]) {
       const v = mine ? fade : 0;
-      set[0].set(v * 0.55 * Math.max(0, 1 - k * 2.2), 0.85 + k * 0.5);
-      set[1].set(v * Math.min(1, k * 2.2) * 0.75, 0.85 + k * 0.95);
+      set[0].set(v * 0.3 * Math.max(0, 1 - k * 2.2), 0.92 + k * 0.3);
+      set[1].set(v * Math.min(1, k * 2.2) * 0.34, 0.82 + k * 0.42); // nicht zu hoch drehen, sonst kreischt es
     }
     const s = surface(player.position);
-    tyres.set(on && (s === 'gravel' || s === 'grass') ? k * (s === 'gravel' ? 0.8 : 0.3) : 0, 0.8 + k * 0.5);
-    // Quietschen: hart abbremsen oder eng um die Kurve
-    const turn = Math.atan2(Math.sin(P.yaw - lastYaw), Math.cos(P.yaw - lastYaw)) / Math.max(dt, 0.001); lastYaw = P.yaw;
-    squeal -= dt;
-    if (on && squeal <= 0 && ((was > 9 && (was - speed) / Math.max(dt, 0.001) > 14) || (speed > 11 && Math.abs(turn) > 1.7))) { play('brake_squeal', { vol: 0.55, rate: rnd(0.9, 1.1) }); squeal = 1.4; }
-    was = speed;
+    tyres.set(on && s === 'gravel' ? k * 0.2 : 0, 0.85 + k * 0.3);
     let near = null, nd = 40;
     for (const n of npcs) if (n.ride) { const d = n.obj.position.distanceTo(player.position); if (d < nd) { nd = d; near = n.obj.position; } }
-    biker.set(near ? 0.9 : 0, 1.35, near);
+    biker.set(near ? 0.4 : 0, 1.05, near);
   }
   // nächstes Ding einer Sorte
   function nearest(list, range) {

@@ -1,9 +1,15 @@
 // Autos zum Klauen: eigene Netze mit drehenden Rädern
 import * as THREE from 'three';
-import { Builder, MAT } from './util.js';
+import { Builder, MAT, clamp } from './util.js';
 
 const tyre = new THREE.CylinderGeometry(0.46, 0.46, 0.34, 18).rotateZ(Math.PI / 2);
 const tyreMat = new THREE.MeshLambertMaterial({ color: '#1d1f23' });
+
+// Stollen und ein heller Fleck auf der Flanke: so sieht man, dass sich das Rad dreht
+function tread(h, r, w) {
+  for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5; h.add('box', 0, Math.cos(a) * r, Math.sin(a) * r, w, 0.07, r * 0.26, '#34373d', a); }
+  for (const s of [-1, 1]) h.add('box', s * (w / 2 + 0.005), r * 0.72, 0, 0.02, r * 0.16, r * 0.3, '#d8d4c8');
+}
 
 // Auto zeigt nach +Z
 export function makeCar(color) {
@@ -21,7 +27,8 @@ export function makeCar(color) {
     const w = new THREE.Group(); w.position.set(x, 0.46, z); g.add(w);
     const t = new THREE.Mesh(tyre, tyreMat); t.castShadow = true; w.add(t);
     const h = new Builder(); h.add('cyl', 0, 0, 0, 0.45, 0.38, 0.45, chrome, 0, 0, Math.PI / 2).add('box', 0, 0, 0, 0.4, 0.5, 0.08, '#8d9296').add('box', 0, 0, 0, 0.4, 0.08, 0.5, '#8d9296');
-    w.add(h.mesh(MAT, false, false)); return w;
+    tread(h, 0.46, 0.34);
+    w.add(h.mesh(MAT, false, false)); w.rotation.order = 'YXZ'; return w;
   });
   g.userData = { body, wheels, color };
   return g;
@@ -51,15 +58,19 @@ export function makeTruck() {
     const w = new THREE.Group(); w.position.set(x, 0.62, z); g.add(w);
     const t = new THREE.Mesh(tyre, tyreMat); t.scale.set(1.3, 1.35, 1.35); t.castShadow = true; w.add(t);
     const h = new Builder(); h.add('cyl', 0, 0, 0, 0.6, 0.48, 0.6, chrome, 0, 0, Math.PI / 2).add('box', 0, 0, 0, 0.5, 0.66, 0.1, '#8d9296').add('box', 0, 0, 0, 0.5, 0.1, 0.66, '#8d9296');
-    w.add(h.mesh(MAT, false, false)); return w;
+    tread(h, 0.62, 0.46);
+    w.add(h.mesh(MAT, false, false)); w.rotation.order = 'YXZ'; return w;
   });
   g.userData = { body, wheels, color: red, own: true };
   return g;
 }
-export function rollCar(car, speed, turn, dt) {
-  const u = car.userData;
-  for (const w of u.wheels) w.rotation.x += speed / 0.46 * dt;
-  u.body.rotation.z += (turn * Math.min(1, speed / 12) * 0.07 - u.body.rotation.z) * Math.min(1, dt * 6);
-  u.body.position.y = speed > 0.1 ? Math.sin(performance.now() / 45) * 0.008 : 0;
+// speed: Tempo mit Vorzeichen (rückwärts dreht rückwärts), steer: Lenkeinschlag -1..1
+export function rollCar(car, speed, turn, dt, steer = 0) {
+  const u = car.userData, fast = Math.abs(speed), r = u.own ? 0.62 : 0.46;
+  u.steer = (u.steer || 0) + (-steer * 0.5 - (u.steer || 0)) * Math.min(1, dt * 9);
+  u.spin = ((u.spin || 0) + clamp(speed / r, -11, 11) * dt) % (Math.PI * 2); // gedeckelt, sonst scheint das Rad rückwärts zu laufen
+  u.wheels.forEach((w, i) => w.rotation.set(u.spin, i < 2 ? u.steer : 0, 0));
+  u.body.rotation.z += (turn * Math.min(1, fast / 12) * 0.07 - u.body.rotation.z) * Math.min(1, dt * 6);
+  u.body.position.y = fast > 0.1 ? Math.sin(performance.now() / 45) * 0.008 : 0;
 }
 export function freeCar(car) { car.traverse(o => { if (o.geometry && o.geometry !== tyre) o.geometry.dispose(); }); }

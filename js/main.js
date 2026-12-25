@@ -20,10 +20,11 @@ import { makeAmbience } from './ambience.js';
 import { makeSaga } from './saga.js';
 import { makeBiz, CREW_NAMES, CREW_COLORS } from './biz.js';
 import { L } from './lines.js';
-import { GANGS, UNIFORM, hasRoad } from './zones.js';
+import { GANGS, UNIFORM, hasRoad, regionOf } from './zones.js';
 import { Indoor, FURN, FURN_CATS, WALLS, FLOORS, OUTSIDE, HOME, freshHome, placeAt, whyNot } from './home.js';
 import { rollCar, freeCar, makeTruck } from './vehicles.js';
 import { makeUnderworld, GOODS, GEAR, OUTFITS } from './underworld.js';
+import { WARD, BARBER, SHOPS, sells, wears } from './wardrobe.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('c');
@@ -408,7 +409,7 @@ function alarm() {
 function enterCar(t) {
   standUp(); P.ride = false;
   const mesh = world.takeCar(t); scene.add(mesh); P.car = mesh; P.vel = 0; P.yaw = mesh.rotation.y;
-  player.position.set(mesh.position.x, 0, mesh.position.z); play('car_start', { vol: 0.9 }); camDist = Math.max(camDist, 11);
+  player.position.set(mesh.position.x, 0, mesh.position.z); play('car_start', { vol: 0.4 }); camDist = Math.max(camDist, 11);
 }
 function exitCar() {
   const mesh = P.car; if (!mesh) return;
@@ -421,7 +422,7 @@ function exitCar() {
 // ---------- Kampf und Schaden ----------
 function punch() {
   if (!running || menuOpen || P.ko || P.cool > 0) return;
-  if (P.ride || P.car) { P.cool = 0.5; play('car_horn', { vol: 0.9, rate: P.car ? 1 : 1.6 }); return; }
+  if (P.ride || P.car) { P.cool = 0.5; play('car_horn', { vol: 0.5, rate: P.car ? 1 : 1.4 }); return; }
   standUp();
   if (arms.attack()) return;
   P.cool = fx.brause > 0 ? 0.2 : 0.38; P.punch = 0.3; P.hand = !P.hand; sfx.whoosh();
@@ -533,7 +534,7 @@ const used = new Map(); // id -> Zeitpunkt, ab dem es wieder geht
 let clock = 0, sitting = null;
 function standUp() { if (sitting) { sitting = null; P.sit = false; } }
 const LABEL = {
-  forsale: ['🏷️', 'Kaufen'], stash: ['💰', 'Klauen'], hire: ['💼', 'Anheuern'], flirt: ['💘', 'Flirten'], gf: ['❤️', 'Schatzi'], puff: ['💋', 'Puff'], friend: ['🤝', 'Reden'], worker: ['💋', 'Freier'], grow: ['🌱', 'Anbau'], car: ['🚗', 'Klauen'], exit: ['🚗', 'Aussteigen'], mode: ['👕', 'Klamotten'], sell: ['💵', 'Verkaufen'], boss: ['🤝', 'Boss'], fence: ['♻️', 'Hehler'], loot: ['📦', 'Durchsuchen'],
+  forsale: ['🏷️', 'Kaufen'], stash: ['💰', 'Klauen'], hire: ['💼', 'Anheuern'], flirt: ['💘', 'Flirten'], gf: ['❤️', 'Schatzi'], puff: ['💋', 'Puff'], friend: ['🤝', 'Reden'], worker: ['💋', 'Freier'], grow: ['🌱', 'Anbau'], car: ['🚗', 'Klauen'], exit: ['🚗', 'Aussteigen'], mode: ['👕', 'Klamotten'], barber: ['💈', 'Friseur'], sell: ['💵', 'Verkaufen'], boss: ['🤝', 'Boss'], fence: ['♻️', 'Hehler'], loot: ['📦', 'Durchsuchen'],
   pet: ['🐶', 'Streicheln'], fridge: ['🧊', 'Kühlschrank'], tv: ['📺', 'Glotzen'],
   bottle: ['🍾', 'Flasche'], grill: ['🔥', 'Grillen'], kiosk: ['🏪', 'Kiosk'], sofa: ['🛋️', 'Sitzen'], trash: ['🗑️', 'Wühlen'],
   toilet: ['🚽', 'Dixi'], bed: ['🛏️', 'Pennen'], fire: ['♨️', 'Wärmen'], dealer: ['🕶️', 'Dealer'],
@@ -593,7 +594,7 @@ function act() {
     case 'friend': saga.talk(t.n); break;
     case 'worker': t.n.yaw = Math.atan2(player.position.x - t.n.obj.position.x, player.position.z - t.n.obj.position.z); biz.workerMenu(t.n); break;
     case 'exit': exitCar(); break;
-    case 'mode': openMode(); break;
+    case 'mode': case 'barber': openTailor(t.type, t); break;
     case 'sell': under.sell(t.n); break;
     case 'boss': play('lever', { vol: 0.4 }); if (S.gang?.id !== t.n.spot.gang) say(t.n.obj, L.boss[0]); else say(t.n.obj, L.boss[S.gang.debt ? 3 : 1]); under.bossMenu(t.n.spot.gang); break;
     case 'fence': say(t.n.obj, pick(L.fence)); under.fenceMenu(); break;
@@ -647,7 +648,7 @@ function act() {
     case 'toilet': used.set(t.id, clock + 40); add('fun', 5); add('high', -8); play('toilet'); toast(pick(['Du willst nicht wissen, wie es da drin aussah.', 'Erleichtert. Kein Klopapier.'])); break;
     case 'fire': add('fun', 8); used.set(t.id, clock + 20); toast('Schön warm. Riecht nach verbranntem Reifen.'); break;
     case 'bed': S.hp = 100; add('high', -100); add('food', -12); add('drink', -10); for (const k in fx) fx[k] = 0; day = 0.3; wanted = 0; grow(120); flash('#000000'); flashT = 1.2; toast('Ausgeschlafen. Spielstand gespeichert.'); save(); break;
-    case 'moped': P.ride = true; play('moped_start', { vol: 0.6 }); break;
+    case 'moped': P.ride = true; play('car_start', { vol: 0.25, rate: 1.5 }); break;
     case 'off': P.ride = false; P.sit = false; later(0, persist); moped.position.set(player.position.x, 0, player.position.z); player.position.x += Math.cos(P.yaw) * 1.1; player.position.z -= Math.sin(P.yaw) * 1.1; world.collide(player.position, 0.45); break;
     case 'npc': {
       if (story.deliver(t.n) || story.talk(t.n)) break;
@@ -678,7 +679,7 @@ function drive(dt, steer) {
   const wx = p.x, wz = p.z, sp = Math.abs(v);
   world.collide(p, car ? 1.3 : 0.7);
   if (sp > 8 && Math.hypot(p.x - wx, p.z - wz) > sp * dt * 0.5) { play('crash', { vol: Math.min(1, sp / 16) }); shake = 0.4; v = 0; }
-  P.vel = v; P.roll = sp;
+  P.vel = v; P.roll = sp; P.steer = clamp(steer, -1, 1);
   if (sp > 2) {
     if (Math.random() < dt * 7) puff(p.x - Math.sin(P.yaw) * (car ? 2.3 : 1), height(p.x, p.z) + 0.4, p.z - Math.cos(P.yaw) * (car ? 2.3 : 1), '#888888', 0.3, 0.6, 0.8);
     for (const n of npcs) if (!n.ko && n.role !== 'biker' && n.obj.position.distanceTo(p) < (car ? 2 : 1.2) && sp > 7) { sfx.hit(n.obj.position); wanted += 1.5; knockOut(n, true); }
@@ -903,18 +904,56 @@ function openPolice() {
 }
 
 // ---------- Klamottenladen ----------
-function wear(i) {
-  S.outfit = i;
-  const fresh2 = makeCharacter({ skin: '#e0a57a', hair: '#5a3618', build: 'belly', beard: true, ...OUTFITS[i].look, ...(S.gang && { ...UNIFORM[S.gang.id], beard: true, hair: '#5a3618' }) });
+const BASE = { skin: '#e0a57a', hair: '#5a3618', build: 'belly', beard: true };
+function dress() {
+  const look = { ...myLook(), ...(S.gang && { ...UNIFORM[S.gang.id], hat: null, print: null, tie: null, sleeves: null, pattern: null, legPattern: null, legStripe: null, boots: false }) };
+  const fresh2 = makeCharacter(look);
   disposeCharacter(player); player.clear();
   player.add(...fresh2.children); player.userData = fresh2.userData; player.userData.voice = 'm1'; player.userData.pitch = 0.92;
   player.userData.hand.add(prop); P.consume = null;
 }
-function openMode() {
-  openMenu('👕 Mode Müller', `<p>Dein Geld: <b>${S.money} €</b></p>` + OUTFITS.map((o, i) => {
-    const have = S.owned?.[i] || i === 0;
-    return `<div class="row"><span class="ico" style="color:${o.look.shirt}">⬤</span><span class="grow"><b>${o.n}</b><small>${S.outfit === i ? 'trägst du gerade' : have ? 'gehört dir' : 'neu'}</small></span><button data-wear="${i}" ${S.outfit === i || !have && S.money < o.p ? 'disabled' : ''}>${have ? 'Anziehen' : o.p + ' €'}</button></div>`;
-  }).join(''));
+// Komplett-Look aus dem Laden: ersetzt die Klamotten, Frisur, Bart und Farbe bleiben
+const setLook = o => { const x = { ...o.look, hat: ['cap', 'hat'].includes(o.look.style) ? o.look.style : null }; delete x.style; return x; };
+function myLook() {
+  const l = { ...BASE, style: 'mullet', ...(S.look || OUTFITS[S.outfit || 0].look) };
+  if (l.style === 'cap' || l.style === 'hat') { l.hat = l.style; l.style = 'short'; }
+  return l;
+}
+function wear(i) {
+  const old = myLook();
+  S.outfit = i; S.look = { ...BASE, style: old.style, hair: old.hair, beard: old.beard, ...setLook(OUTFITS[i]) };
+  dress();
+}
+// gute Gegend (Ort) oder miese (Obdachlosenlager): davon hängt ab, was es gibt
+let shop = { kind: 'mode', fine: false }, shopCat = 'sets';
+const shelves = () => shop.kind === 'barber' ? BARBER : WARD;
+const stock = () => shelves()[shopCat].items.filter(o => sells(o, shop.fine));
+function openTailor(kind, pos) {
+  const fine = regionOf(Math.floor(pos.x / CHUNK), Math.floor(pos.z / CHUNK)).type === 'town';
+  shop = { kind, fine }; shopCat = kind === 'barber' ? 'cut' : 'sets'; showShop();
+}
+function showShop() {
+  const [icon, name, motto] = SHOPS[shop.kind][shop.fine ? 'fine' : 'cheap'], look = myLook();
+  const tabs = [...(shop.kind === 'mode' ? [['sets', '✨ Komplett']] : []), ...Object.entries(shelves()).map(([k, v]) => [k, v.n])];
+  const row = (color, label, on, have, p, data) => `<div class="row"><span class="ico" style="color:${color}">⬤</span><span class="grow"><b>${label}</b><small>${on ? 'trägst du gerade' : have ? 'gehört dir' : 'neu'}</small></span><button ${data} ${on || !have && S.money < p ? 'disabled' : ''}>${have ? (shop.kind === 'barber' ? 'Nehmen' : 'Anziehen') : p + ' €'}</button></div>`;
+  const rows = shopCat === 'sets'
+    ? OUTFITS.map((o, i) => ({ o, i })).filter(({ o, i }) => S.owned?.[i] || (shop.fine ? i !== 1 : i < 3)).map(({ o, i }) => row(o.look.shirt, o.n, wears(look, { look: setLook(o) }), S.owned?.[i] || i === 0, o.p, `data-wear="${i}"`))
+    // beim Friseur zahlt man jeden Schnitt, Klamotten gehören einem danach
+    : stock().map((o, i) => row(o.c, o.n, wears(look, o), shop.kind === 'barber' ? !o.p : !o.p || S.wardrobe?.[shopCat + ':' + o.n], o.p, `data-cloth="${i}"`));
+  openMenu(`${icon} ${name}`, `<p><i>${motto}</i><br>Dein Geld: <b>${S.money} €</b></p><div class="tabs">${tabs.map(([k, n]) => `<button data-mcat="${k}" class="${k === shopCat ? 'on' : ''}">${n}</button>`).join('')}</div>` + rows.join(''));
+}
+function buyCloth(i) {
+  const o = stock()[i]; if (!o) return;
+  const key = shopCat + ':' + o.n, barber = shop.kind === 'barber';
+  if (o.p && (barber || !S.wardrobe?.[key])) {
+    if (S.money < o.p) return;
+    S.money -= o.p; if (!barber) (S.wardrobe = S.wardrobe || {})[key] = 1; sfx.coin();
+  }
+  const look = myLook();
+  if (barber && o.look.style && look.hat) toast('Mütze auf: die neue Frisur siehst du erst ohne.');
+  S.look = { ...look, ...o.look };
+  play('zipper', { vol: 0.4, rate: barber ? 1.5 : 1 }); dress(); save();
+  if (S.gang && !barber) toast('Solange du in der Gang bist, trägst du deren Kluft.');
 }
 
 // ---------- Große Karte ----------
@@ -925,22 +964,30 @@ $('legend').innerHTML = '<button data-goal="">✖ Route aus</button>' + Object.e
 let route = null; // { id, to, pts }
 const flag = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 30, 10, 1, true), new THREE.MeshBasicMaterial({ color: '#ff3fa4', transparent: true, opacity: 0.35, depthWrite: false, fog: false, side: THREE.DoubleSide }));
 flag.visible = false; scene.add(flag);
-function setRoute(id) {
-  const to = id && (id === 'story' ? saga.marker() : nearest(id, player.position, moped.position, truck.position));
+const goalOf = r => r.id === 'pin' ? ['📍', 'Dein Ziel'] : GOALS[r.id];
+// Auf die Karte getippt: dorthin navigieren; nochmal auf das Ziel tippen löscht es
+bigMap.onTap = (x, z) => {
+  play('metal_light', { vol: 0.12, rate: 1.8 });
+  if (route && Math.hypot(route.to.x - x, route.to.z - z) * bigMap.zoom < 34) { setRoute(''); return toast('Navi aus.'); }
+  setRoute('pin', { x, z }); toast('📍 Ziel gesetzt. Nochmal antippen löscht es.');
+};
+function setRoute(id, pin) {
+  const to = id && (id === 'pin' ? pin : id === 'story' ? saga.marker() : nearest(id, player.position, moped.position, truck.position));
   route = to ? { id, to, pts: path(player.position, to) } : null;
   flag.visible = !!to; if (to) flag.position.set(to.x, height(to.x, to.z) + 15, to.z);
   for (const b of $('legend').children) b.classList.toggle('on', b.dataset.goal === route?.id);
   $('legend').classList.toggle('routing', !!route);
-  if (route) bigMap.fit(route.pts);
+  if (route && id !== 'pin') bigMap.fit(route.pts); // beim Antippen bleibt die Karte, wo sie ist
   bigMap.draw();
 }
+$('quest').addEventListener('click', () => { if (route) { setRoute(''); toast('Navi aus.'); } });
 $('legend').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { play('metal_light', { vol: 0.12, rate: 1.8 }); setRoute(b.dataset.goal); } });
 function updateRoute() {
   if (!route) return;
   if (route.id === 'moped') { if (P.ride) return setRoute(''); route.to = { x: moped.position.x, z: moped.position.z }; }
   if (route.id === 'truck') { if (P.car === truck) return setRoute(''); route.to = { x: truck.position.x, z: truck.position.z }; }
   const p = player.position;
-  if (Math.hypot(route.to.x - p.x, route.to.z - p.z) < 6) { toast(`${GOALS[route.id][0]} Ziel erreicht`); return setRoute(''); }
+  if (Math.hypot(route.to.x - p.x, route.to.z - p.z) < 6) { toast(`${goalOf(route)[0]} Ziel erreicht`); return setRoute(''); }
   // der Weg wird nur neu gesucht, wenn du ein Stück weiter bist; sonst hängt das Spiel
   const at = route.from;
   if (!at || Math.hypot(p.x - at.x, p.z - at.z) > 24 || Math.hypot(route.to.x - at.tx, route.to.z - at.tz) > 8) {
@@ -1008,7 +1055,9 @@ $('menu').addEventListener('click', e => {
   }
   if (b.dataset.supply) { const k = b.dataset.supply; if (S.money >= SUPPLY[k].p) { S.money -= SUPPLY[k].p; S.supply[k] = (S.supply[k] || 0) + 1; sfx.coin(); openStore(); } return; }
   if (b.dataset.fence) return under.fenceButton(b.dataset.fence);
-  if (b.dataset.wear) { const i = +b.dataset.wear; S.owned = S.owned || {}; if (!S.owned[i] && i) { S.money -= OUTFITS[i].p; S.owned[i] = 1; sfx.coin(); } play('zipper'); wear(i); if (S.gang) toast('Solange du in der Gang bist, trägst du deren Kluft.'); return openMode(); }
+  if (b.dataset.mcat) { shopCat = b.dataset.mcat; return showShop(); }
+  if (b.dataset.cloth) { buyCloth(+b.dataset.cloth); return showShop(); }
+  if (b.dataset.wear) { const i = +b.dataset.wear; S.owned = S.owned || {}; if (!S.owned[i] && i) { S.money -= OUTFITS[i].p; S.owned[i] = 1; sfx.coin(); } play('zipper'); wear(i); if (S.gang) toast('Solange du in der Gang bist, trägst du deren Kluft.'); return showShop(); }
   if (b.dataset.opt) { const [k, v] = b.dataset.opt.split(':'); opt[k] = +v; saveOpt(); applyOpt(); return openHelp(); }
   if (b.id === 'close') return closeMenu();
   if (b.id === 'flip') return flip();
@@ -1194,11 +1243,11 @@ function update(dt) {
   P.sit = !!sitting;
   if (P.ride) {
     const turn = Math.atan2(Math.sin(P.yaw - (P.lastYaw ?? P.yaw)), Math.cos(P.yaw - (P.lastYaw ?? P.yaw))) / Math.max(dt, 0.001);
-    moped.position.set(p.x, 0, p.z); moped.rotation.order = 'YXZ'; moped.rotation.y = P.yaw; moped.rotation.x = slopeAt(p, P.yaw); rollMoped(moped, P.roll, clamp(turn / 2.5, -1, 1), dt);
+    moped.position.set(p.x, 0, p.z); moped.rotation.order = 'YXZ'; moped.rotation.y = P.yaw; moped.rotation.x = slopeAt(p, P.yaw); rollMoped(moped, P.vel, clamp(turn / 2.5, -1, 1), dt, P.steer);
   } else rollMoped(moped, 0, 0, dt);
   if (P.car) {
     const turn = Math.atan2(Math.sin(P.yaw - (P.lastYaw ?? P.yaw)), Math.cos(P.yaw - (P.lastYaw ?? P.yaw))) / Math.max(dt, 0.001);
-    P.car.position.set(p.x, 0, p.z); P.car.rotation.order = 'YXZ'; P.car.rotation.y = P.yaw; P.car.rotation.x = slopeAt(p, P.yaw); rollCar(P.car, P.roll, clamp(turn / 2, -1, 1), dt);
+    P.car.position.set(p.x, 0, p.z); P.car.rotation.order = 'YXZ'; P.car.rotation.y = P.yaw; P.car.rotation.x = slopeAt(p, P.yaw); rollCar(P.car, P.vel, clamp(turn / 2, -1, 1), dt, P.steer);
   }
   player.visible = !P.car;
   P.lastYaw = P.yaw;
@@ -1358,7 +1407,8 @@ function hud(dt) {
   const L = levelOf(S.xp);
   $('lvl').textContent = `⭐ ${L.lvl} ${RANKS[Math.min(L.lvl - 1, RANKS.length - 1)]}`; $('xp').style.width = L.rest / L.next * 100 + '%';
   updateRoute();
-  $('quest').textContent = route ? `${GOALS[route.id][0]} ${GOALS[route.id][1]} · ${Math.round(length(route.pts))} m` : story.line() || saga.line();
+  $('quest').textContent = route ? `${goalOf(route)[0]} ${goalOf(route)[1]} · ${Math.round(length(route.pts))} m ✖` : story.line() || saga.line();
+  $('quest').classList.toggle('routing', !!route);
   const t = running && !menuOpen && !P.ko && !building ? target() : null;
   $('bAct').hidden = !t; const lab = t && (t.type === 'car' && t.car.mesh.userData.own ? ['🛻', 'Fahren'] : LABEL[t.type]); if (t) { const h = `<b>${lab[0]}</b><small>${lab[1]}${touch ? '' : ' [E]'}</small>`; if ($('bAct').dataset.h !== h) { $('bAct').dataset.h = h; $('bAct').innerHTML = h; } }
   drawMap();
@@ -1378,7 +1428,7 @@ function frame(now) {
 
 function boot(data) {
   load(data && data.S);
-  player.userData.voice = 'm1'; player.userData.pitch = 0.92; if (S.outfit || S.gang) wear(S.outfit); applyOpt();
+  player.userData.voice = 'm1'; player.userData.pitch = 0.92; if (S.look || S.outfit || S.gang) dress(); applyOpt();
   estate.lot = S.lot; estate.home = S.home;
   player.position.set(S.x, 0, S.z);
   // Motorrad und Truck stehen dort, wo du sie zuletzt gelassen hast
@@ -1412,5 +1462,5 @@ function persist() {
 setInterval(persist, 5000);
 addEventListener('pagehide', persist);
 window.claude?.hot?.snapshot(() => ({ running, S: { ...S, x: player.position.x, z: player.position.z } }));
-if (location.hostname === 'localhost') window.__game = { rebuild: () => plot.rebuild(S.build, PAINTS[S.paint]), indoor3d, getS: () => S, truck, arms, ambience, under, stolen, story, crime, moped, openDealer, dealerAt, getWanted: () => wanted, setDay: v => { day = v; }, life, setCam: (y, pi, d) => { if (y === null) { camPitch = 0.42; camDist = 8.5; } else { camYaw = y; camPitch = pi; camDist = d; } }, jump, plot, bigMap, openMap, startBuild, place, stopBuild, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, P, fx, player, npcs, world, act, punch, consume, openInv, openShop, openGrill, closeMenu, chunkKind };
+if (location.hostname === 'localhost') window.__game = { dress, openTailor, rebuild: () => plot.rebuild(S.build, PAINTS[S.paint]), indoor3d, getS: () => S, truck, arms, ambience, under, stolen, story, crime, moped, openDealer, dealerAt, getWanted: () => wanted, setDay: v => { day = v; }, life, setCam: (y, pi, d) => { if (y === null) { camPitch = 0.42; camDist = 8.5; } else { camYaw = y; camPitch = pi; camDist = d; } }, jump, plot, bigMap, openMap, startBuild, place, stopBuild, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, P, fx, player, npcs, world, act, punch, consume, openInv, openShop, openGrill, closeMenu, chunkKind };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});

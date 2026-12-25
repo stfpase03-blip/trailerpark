@@ -72,6 +72,20 @@ export const PLACES = {
     for (let i = 0; i < 3; i++) c.car(X + 20 + i * 16, Z + 52, c.r.pick(['#2f5f9a', '#d8d8d8', '#9a2f2f']));
     c.map.push([X + 25, Z + 18.5, 22, 11, '#c4398a']);
   },
+  barber(c) {
+    const X = c.X, Z = c.Z, b = c.b, d = c.d;
+    c.rect(18, 16, 36, 36, 0.03, '#c8c2b4');
+    c.solid(X + 36, Z + 25, 14, 4.2, 9, '#dfe6ea');
+    b.add('box', X + 36, 4.4, Z + 25, 14.8, 0.4, 9.8, '#2a3350').add('box', X + 36, 3.5, Z + 29.56, 7, 0.9, 0.1, '#b8232a').add('box', X + 36, 3.5, Z + 29.62, 4.6, 0.22, 0.02, '#f4f1e6');
+    for (const s of [-4.4, 4.4]) c.glow.add('box', X + 36 + s, 1.7, Z + 29.53, 3.6, 2.2, 0.03, '#fff4d8');
+    d.add('box', X + 36, 1.3, Z + 29.55, 2, 2.6, 0.08, '#3a5a6a');
+    // Barbierstange
+    for (const s of [-1.6, 1.6]) { for (let i = 0; i < 8; i++) d.add('cyl', X + 36 + s, 0.9 + i * 0.22, Z + 29.75, 0.26, 0.22, 0.26, ['#c4262f', '#f4f1e6', '#2f5f9a', '#f4f1e6'][i % 4]); d.add('ball', X + 36 + s, 2.75, Z + 29.75, 0.34, 0.34, 0.34, '#c6cbd0'); }
+    d.add('box', X + 30, 0.5, Z + 33, 2.6, 0.14, 0.8, '#8a6a48').add('box', X + 30, 0.9, Z + 32.6, 2.6, 0.6, 0.12, '#8a6a48');
+    c.tree(X + 48, Z + 36, 0.9); c.bin(X + 44.5, Z + 27);
+    c.thing('barber', X + 36, Z + 31, 2.8);
+    c.map.push([X + 29, Z + 20.5, 14, 9, '#2fb8c8']);
+  },
   slum(c) {
     const X = c.X, Z = c.Z, r = c.r, d = c.d, b = c.b;
     for (let i = 0; i < 11; i++) {

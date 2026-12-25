@@ -147,7 +147,7 @@ export class Chunk {
     if (hilly) b.lift = this.d.lift = this.glow.lift = flat.lift = height;
 
     const turf = GANGS[zoneOf(cx, cz)];
-    const ground = { friend: '#93b85a', puff: '#9a6a78', park: '#8fbf55', wild: '#86b944', cabin: '#78ad42', camp: '#9fae5e', junk: '#b09468', forest: '#6f9f3c', field: '#a98f4a', lake: '#8fc25a', party: '#a9a35e', market: '#a7a9a0', home: '#93c058', plot: '#9cc75c', police: '#a7a9a0', baumarkt: '#b4aea2', farm: '#9a8a52', tanke: '#a3a79a', playground: '#8fbf55', bolz: '#86b552', suburb: '#79c458', mode: '#8fbf55', slum: '#8a7a5c', hq: '#8a857a', schrott: '#8d7350' }[this.kind];
+    const ground = { friend: '#93b85a', puff: '#9a6a78', park: '#8fbf55', wild: '#86b944', cabin: '#78ad42', camp: '#9fae5e', junk: '#b09468', forest: '#6f9f3c', field: '#a98f4a', lake: '#8fc25a', party: '#a9a35e', market: '#a7a9a0', home: '#93c058', plot: '#9cc75c', police: '#a7a9a0', baumarkt: '#b4aea2', farm: '#9a8a52', tanke: '#a3a79a', playground: '#8fbf55', bolz: '#86b552', suburb: '#79c458', mode: '#8fbf55', barber: '#8fbf55', slum: '#8a7a5c', hq: '#8a857a', schrott: '#8d7350' }[this.kind];
     this.cars = [];
     if (hilly) this.group.add(yield* terrain(X, Z, ground));
     else this.rect(ROAD, ROAD, CHUNK - ROAD, CHUNK - ROAD, 0, ground);
@@ -161,7 +161,7 @@ export class Chunk {
     const ribbon = road(cx, cz);
     if (ribbon) { ribbon.position.y = -this.base; this.group.add(ribbon); }
     // Dreck, Pfützen, Müll
-    const clean = hilly || ['plot', 'suburb', 'mode', 'cabin'].includes(this.kind);
+    const clean = hilly || ['plot', 'suburb', 'mode', 'barber', 'cabin'].includes(this.kind);
     for (let i = 0; i < (clean ? 0 : 26); i++) {
       const s = r.range(1, 4.5);
       this.rect(r.range(left ? ROAD + 0.5 : 1, CHUNK - 6), r.range(top ? ROAD + 0.5 : 1, CHUNK - 6), s, s * r.range(0.4, 1.2), 0.012 + i * 0.0004, r.pick(['#8d7048', '#7a6240', '#9c8456', '#6f8f40']));
@@ -207,10 +207,10 @@ export class Chunk {
     if (!hilly && (top || left)) this.cyl(X + ROAD + 0.6, Z + ROAD + 0.6, 0.22, 5, '#565b60', true);
     if (!hilly && (top || left)) this.glow.add('ball', X + ROAD + 0.6, 5.1, Z + ROAD + 0.6, 0.6, 0.4, 0.6, '#fff0a0');
     if (!hilly && (top || left)) this.streets();
-    if (!['field', 'gunshop', 'plot', 'lake', 'police', 'baumarkt', 'tanke', 'bolz', 'suburb', 'mode', 'hq', 'schrott', 'puff', 'friend', 'wild', 'forest', 'camp', 'cabin'].includes(this.kind)) scatter(this);
+    if (!['field', 'gunshop', 'plot', 'lake', 'police', 'baumarkt', 'tanke', 'bolz', 'suburb', 'mode', 'barber', 'hq', 'schrott', 'puff', 'friend', 'wild', 'forest', 'camp', 'cabin'].includes(this.kind)) scatter(this);
     yield;
     // Grasbüschel und Blumen
-    if (this.kind !== 'lake' && !['gunshop', 'baumarkt', 'police', 'tanke', 'playground', 'bolz', 'farm', 'mode', 'hq', 'schrott', 'slum', 'puff', 'friend'].includes(this.kind)) {
+    if (this.kind !== 'lake' && !['gunshop', 'baumarkt', 'police', 'tanke', 'playground', 'bolz', 'farm', 'mode', 'barber', 'hq', 'schrott', 'slum', 'puff', 'friend'].includes(this.kind)) {
       const thick = hilly ? 110 : this.kind === 'park' ? 90 : this.kind === 'plot' ? 0 : 40;
       for (let i = 0; i < thick; i++) {
         if (i % 25 === 24) yield;

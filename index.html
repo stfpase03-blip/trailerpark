@@ -35,6 +35,7 @@ body.playing .ui{display:block}
 #money{font-size:18px;font-weight:900;color:#ffd21f}
 #map{top:calc(8px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right));width:118px;height:118px;border-radius:50%;border:3px solid #fff;box-shadow:0 3px 10px #0006;pointer-events:none}
 #quest{top:calc(136px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right));max-width:180px;background:#1c2230cc;border-radius:10px;padding:5px 9px;font-size:12px;text-align:right;pointer-events:none}
+#quest.routing{pointer-events:auto;cursor:pointer}
 .round{width:64px;height:64px;border-radius:50%;font-size:28px;padding:0;box-shadow:0 4px 0 #0005}
 #bPunch{right:calc(18px + env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom));width:82px;height:82px;font-size:38px;background:#ff6a4d}
 #bInv{right:calc(15px + env(safe-area-inset-right));bottom:calc(124px + env(safe-area-inset-bottom))}
@@ -110,6 +111,7 @@ body.driving #bAct{right:calc(108px + env(safe-area-inset-right));bottom:calc(11
 #panel{width:min(440px,100%);max-height:100%;overflow-y:auto;background:#242b3d;border-radius:20px;border:3px solid #ffd21f;padding:14px}
 #head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px}
 #panel p{margin:8px 0;font-size:14px;line-height:1.4}
+.tabs{display:flex;flex-wrap:wrap;gap:5px;padding:4px 0 8px}.tabs button{font-size:12px;font-weight:700;padding:6px 9px;background:#e9e6da;border:2px solid transparent}.tabs button.on{background:#ffd21f;border-color:#1c2230}
 .row{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #ffffff22}
 .ico{font-size:28px}.grow{flex:1;min-width:0}.row small{display:block;opacity:.75;font-size:12px}
 #meter{position:relative;height:34px;background:#8a3a2a;border-radius:10px;margin:14px 0}

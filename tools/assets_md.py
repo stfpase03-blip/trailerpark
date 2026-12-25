@@ -7,8 +7,8 @@ N = {k: int(v) for k, v in re.findall(r'(\w+): (\d+)', re.search(r'const N = \{(
 A = {
  'car_idle': ('Auto Leerlauf (Schleife)', 'car engine idle', 'v8 engine idle loop'), 'car_drive': ('Auto Fahren (Schleife)', 'car driving engine', 'car engine constant rpm loop'),
  'car_start': ('Auto anlassen', 'car engine start', 'old car ignition start'), 'car_horn': ('Hupe', 'car horn', 'old truck horn'),
- 'brake_squeal': ('Bremsenquietschen', 'tire screech', 'car brake squeal'), 'gravel_tires': ('Reifen auf Schotter (Schleife)', 'car on gravel', 'tyres gravel road loop'),
- 'moped_start': ('Mofa anlassen', 'scooter start', 'moped kickstart'), 'moped_idle': ('Mofa Leerlauf (Schleife)', 'moped idle', 'two stroke idle loop'), 'moped_drive': ('Mofa/Motorrad fahren (Schleife)', 'scooter driving', 'two stroke moped ride loop'),
+ 'gravel_tires': ('Reifen auf Schotter (Schleife)', 'car on gravel', 'tyres gravel road loop'),
+ 'moped_idle': ('Mofa Leerlauf (Schleife)', 'moped idle', 'two stroke idle loop'), 'moped_drive': ('Mofa/Motorrad fahren (Schleife)', 'scooter driving', 'two stroke moped ride loop'),
  'gravel_step': ('Schritte Schotter', 'footsteps gravel', 'footstep gravel single'), 'asphalt_step': ('Schritte Asphalt', 'footsteps concrete', 'footstep asphalt single'),
  'grass_step': ('Schritte Gras', 'footsteps grass', 'footstep grass single'), 'metal_step': ('Schritte im Wohnwagen', 'footsteps metal floor', 'footstep metal hollow single'), 'wood_step': ('Schritte Holzboden', 'footsteps wood', 'footstep wooden floor single'),
  'dog_bark': ('Hund', 'dog barking distant', 'dog bark single'), 'cat_meow': ('Katze', 'cat meow', 'cat meow single'), 'crickets': ('Grillen am Abend (Schleife)', 'crickets night', 'cicadas evening loop'),

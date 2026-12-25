@@ -1,14 +1,11 @@
 Geräusche (sfx/): CC0 1.0, aus dem Paket "game-sound-effects" (Kenney.nl, OpenGameArt, Freesound).
 
-moped_*.mp3: Ausschnitte aus "Piaggio Vespa Suono Motore.ogg", Wikimedia Commons, CC BY-SA 4.0
-  https://commons.wikimedia.org/wiki/File:Piaggio_Vespa_Suono_Motore.ogg  von Dan1gia2 (gekürzt und geschnitten; diese Dateien stehen ebenfalls unter CC BY-SA 4.0)
-car_idle.mp3, car_drive.mp3: Ausschnitte aus "Rover-v8-rr79.ogg", Wikimedia Commons, gemeinfrei
+car_*.mp3, moped_*.mp3 (Motoren): Ausschnitte aus "Rover-v8-rr79.ogg", Wikimedia Commons, gemeinfrei
   https://commons.wikimedia.org/wiki/File:Rover-v8-rr79.ogg
 
 Abgeleitete Dateien (aus den oben genannten Aufnahmen geschnitten/gemischt, gleiche Lizenzen):
-  car_idle/car_drive (Rover), moped_idle/moped_drive (Vespa, CC BY-SA 4.0), moped_start, gravel_tires,
+  car_idle/car_drive und moped_idle/moped_drive (Rover, gemeinfrei), gravel_tires,
   metal_step, tin_roof, tv (eigene Stimmdateien),
-  brake_squeal (aus einem Säge-Sample). brake_squeal ist Ersatz, bis eine echte Aufnahme da ist.
   laugh: opengameart (wie die übrigen OpenGameArt-Dateien)
 
 Stimmen (voice/): englisch, mit Piper (rhasspy/piper) erzeugt und nachbearbeitet.

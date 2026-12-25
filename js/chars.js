@@ -186,7 +186,7 @@ const Y = n => JOINT[n].p.y;
 const SEAM = { waist: Y('pelvis') + 0.07, ankle: Y('foot_l') + 0.09, knee: Y('calf_l') + 0.02, neck: Y('neck_01') + 0.01, sole: 0.035, shoe: Y('foot_l') + 0.035, stripe: 1 / 14 };
 const ARM = ['l', 'r'].map(s => {
   const a = JOINT['upperarm_' + s].p, dir = JOINT['lowerarm_' + s].p.clone().sub(a).normalize();
-  return { a, dir, end: a.distanceTo(JOINT['lowerarm_' + s].p) };
+  return { a, dir, end: a.distanceTo(JOINT['lowerarm_' + s].p), hand: 'hand_' + s };
 });
 
 // Schneidet Dreiecke an einer Ebene auf, damit Kleidungskanten sauber werden
@@ -213,13 +213,39 @@ function slice(m, nx, ny, nz, d) {
   m.tri = out;
 }
 
-function bodyBase(build) {
-  if (cache.has(build)) return cache.get(build);
+// Jede Farbkante braucht einen echten Schnitt durchs Netz, sonst wird sie zackig
+const G = 0.07, LEGX = Math.abs(JOINT.thigh_l.p.x) + 0.045;
+const WRIST = r => JOINT[r.hand].p.clone().sub(r.a).dot(r.dir) - 0.015;
+const PRINT = [Y('spine_02') - 0.01, Y('spine_02') + 0.11], BOOT = SEAM.knee * 0.62;
+const TANKY = Y('spine_03') + 0.02, VX = 0.215, STAIN = { x: 0.06, y: Y('spine_02') };
+const variant = l => (l.tank ? 'k' : '') + (l.stain ? 'f' : '') + (l.vest ? 'v' : '') + (l.sleeves === 'long' ? 'l' : '') + (l.boots ? 'b' : '') + (l.print ? 'p' : '') + (l.tie ? 't' : '') + (l.legStripe ? 's' : '') + (l.pattern === 'karo' || l.pattern === 'camo' || l.legPattern ? 'g' : '');
+const plain = new Map();
+function shapeOf(build) {
+  if (plain.has(build)) return plain.get(build);
   const m = surface(bodyShapes(build), 0.033, 0.06);
   for (const y of [SEAM.waist - 0.025, SEAM.waist + 0.025, SEAM.ankle, SEAM.knee, SEAM.neck, SEAM.sole, SEAM.shoe]) slice(m, 0, 1, 0, y);
-  for (let y = SEAM.waist + SEAM.stripe; y < SEAM.neck; y += SEAM.stripe) slice(m, 0, 1, 0, y);
+  for (let y = SEAM.waist + SEAM.stripe; y < SEAM.neck + 0.2; y += SEAM.stripe) slice(m, 0, 1, 0, y);
   for (const x of [-0.155, -0.085, 0.085, 0.155]) slice(m, 1, 0, 0, x);
   for (const r of ARM) slice(m, r.dir.x, r.dir.y, r.dir.z, r.dir.dot(r.a) + r.end * 0.8);
+  plain.set(build, m); return m;
+}
+function bodyBase(build, look = {}) {
+  const v = variant(look), id = build + v;
+  if (cache.has(id)) return cache.get(id);
+  const p = shapeOf(build), m = { pos: p.pos.slice(), normal: p.normal.slice(), tri: p.tri, all: p.all };
+  const X = x => { slice(m, 1, 0, 0, -x); slice(m, 1, 0, 0, x); }, Yp = y => slice(m, 0, 1, 0, y), Z = z => slice(m, 0, 0, 1, z);
+  if (v.includes('k')) Yp(TANKY);
+  if (v.includes('f')) { // Fleck als sauberes Achteck
+    for (const d of [-0.065, 0.065]) { slice(m, 1, 0, 0, STAIN.x + d); Yp(STAIN.y + d); }
+    for (const [a, b] of [[1, 1], [1, -1]]) for (const d of [-0.092, 0.092]) slice(m, a, b, 0, a * STAIN.x + b * STAIN.y + d);
+  }
+  if (v.includes('v')) { X(VX); Z(0); }
+  if (v.includes('l')) for (const r of ARM) slice(m, r.dir.x, r.dir.y, r.dir.z, r.dir.dot(r.a) + WRIST(r));
+  if (v.includes('b')) Yp(BOOT);
+  if (v.includes('p')) { X(0.07); PRINT.forEach(Yp); }
+  if (v.includes('t')) { X(0.022); X(0.06); Yp(Y('spine_02')); }
+  if (v.includes('s')) { X(LEGX); Z(-0.04); Z(0.04); }
+  if (v.includes('g')) { for (let k = -9; k <= 9; k++) slice(m, 1, 0, 0, k * G); for (let k = 1; k <= 26; k++) Yp(k * G); for (let k = -2; k <= 3; k++) Z(k * G); }
   const n = m.pos.length / 3, skinIndex = new Uint16Array(n * 4), skinWeight = new Float32Array(n * 4), part = [];
   for (let v = 0; v < n; v++) {
     const near = new Map(); let best = 1e9, name = '';
@@ -235,30 +261,55 @@ function bodyBase(build) {
     w.forEach(([bone, x], i) => { skinIndex[v * 4 + i] = bone; skinWeight[v * 4 + i] = x / sum; });
   }
   const base = { part, pos: m.pos, normal: m.normal, tri: m.tri, skinIndex, skinWeight };
-  cache.set(build, base); return base;
+  cache.set(id, base); return base;
+}
+
+// Stoffmuster je Fläche (die Kästchen sind vorher ins Netz geschnitten, daher glatte Kanten)
+const noise = (i, k, n) => { const v = Math.sin(i * 12.9 + k * 78.2 + n * 37.7) * 43758.5; return v - Math.floor(v); };
+const cellNoise = (x, y, z) => noise(Math.floor(x / G), Math.floor(y / G), Math.floor(z / G));
+const shade = new Map(), darker = (c, f) => { const k = c + f; if (!shade.has(k)) shade.set(k, '#' + new THREE.Color(c).multiplyScalar(f).getHexString()); return shade.get(k); };
+const plaid = (c, x, y) => { const n = (Math.floor(x / G) & 1) + (Math.floor(y / G) & 1); return n === 2 ? darker(c, 0.22) : n ? darker(c, 0.55) : c; };
+const camo = (c, x, y, z) => ['#3f4a26', c, '#8a8052', c][Math.floor(cellNoise(x, y, z) * 4)];
+function cloth(l, x, y, z) {
+  if (l.pattern === 'karo') return plaid(l.shirt, x, y);
+  if (l.pattern === 'camo') return camo(l.shirt, x, y, z);
+  const band = Math.floor((y - SEAM.waist) / SEAM.stripe);
+  if (l.pattern === 'surf') return [l.shirt, '#f4f1e6', l.shirt, '#f2b01e'][((band % 4) + 4) % 4];
+  return l.stripes && band % 2 ? '#f4f1e6' : l.shirt;
 }
 
 // Kleidung = Farbe je Fläche; an den Nähten werden Ecken verdoppelt
 function colorAt(l, p, x, y, z) {
-  const arm = p === 'upperTop' || p === 'upper' || p === 'fore';
+  const long = l.sleeves === 'long';
+  const arm = p === 'upperTop' || p === 'upper' || p === 'fore' || (long && p === 'hand');
+  if (l.vest && p !== 'hand' && p !== 'fore' && Math.abs(x) < VX && y > SEAM.waist + 0.025 && y < SEAM.neck && !(Math.abs(x) < 0.085 && z > 0)) return l.vest;
   if (arm) {
     const r = ARM[x * ARM[0].a.x > 0 ? 0 : 1];
     const along = (x - r.a.x) * r.dir.x + (y - r.a.y) * r.dir.y + (z - r.a.z) * r.dir.z;
-    if (l.tank || along > r.end * 0.8) return l.skin;
-    return l.stripes && Math.floor((y - SEAM.waist) / SEAM.stripe) % 2 ? '#f4f1e6' : l.shirt;
+    if (l.tank || along > (long ? WRIST(r) : r.end * 0.8)) return l.skin;
+    return cloth(l, x, y, z);
   }
-  if ((p === 'shoe' || p === 'shin') && y < SEAM.shoe) return y < SEAM.sole ? '#e8e4da' : l.shoe;
-  if (p === 'shoe') return '#f4f1e6';
+  if ((p === 'shoe' || p === 'shin') && y < (l.boots ? BOOT : SEAM.shoe)) return y < SEAM.sole ? '#e8e4da' : l.shoe;
+  if (p === 'shoe') return l.boots ? l.shoe : '#f4f1e6';
   if (p === 'hand') return l.skin;
-  if (p === 'thigh' || p === 'shin') return y < SEAM.ankle ? '#f4f1e6' : l.shorts && y < SEAM.knee ? l.skin : l.pants;
+  if ((p === 'thigh' && y < SEAM.waist - 0.025) || p === 'shin') {
+    if (l.shorts && y < SEAM.knee) return y < SEAM.ankle ? '#f4f1e6' : l.skin;
+    if (y < SEAM.ankle) return '#f4f1e6';
+    if (l.legStripe && Math.abs(x) > LEGX && Math.abs(z) < 0.04) return l.legStripe;
+    if (l.legPattern === 'camo') return camo(l.pants, x, y, z);
+    if (l.legPattern === 'karo') return plaid(l.pants, x, y);
+    return l.pants;
+  }
   if (Math.abs(y - SEAM.waist) < 0.025) return '#26221c';
-  if (y < SEAM.waist) return l.pants;
+  if (y < SEAM.waist) return l.legPattern === 'camo' ? camo(l.pants, x, y, z) : l.legPattern === 'karo' ? plaid(l.pants, x, y) : l.pants;
   if (y > SEAM.neck && Math.abs(x) < 0.12) return l.skin;
-  if (p === 'neck' && l.tank) return l.skin;
-  if (p === 'shoulder' && l.tank && !(Math.abs(x) > 0.085 && Math.abs(x) < 0.155)) return l.skin;
-  if (l.vest && !(Math.abs(x) < 0.085 && z > 0)) return l.vest;
-  if (l.stain && z > 0 && Math.hypot(x - 0.06, y - Y('spine_02')) < 0.075) return '#a08450';
-  return l.stripes && Math.floor((y - SEAM.waist) / SEAM.stripe) % 2 ? '#f4f1e6' : l.shirt;
+  // Unterhemd: oberhalb der Brust bleiben nur die Träger (reine Höhen- und Breitenkanten, keine Zacken)
+  if (l.tank && y > TANKY && !(Math.abs(x) > 0.085 && Math.abs(x) < 0.155)) return l.skin;
+  if (l.stain && z > 0) { const dx = Math.abs(x - STAIN.x), dy = Math.abs(y - STAIN.y); if (dx < 0.065 && dy < 0.065 && dx + dy < 0.092) return '#a08450'; }
+  if (l.tie && z > 0 && Math.abs(x) < 0.022) return l.tie;
+  if (l.tie && z > 0 && Math.abs(x) < 0.06 && y > Y('spine_02')) return '#f4f4f4';
+  if (l.print && z > 0 && Math.abs(x) < 0.07 && y > PRINT[0] && y < PRINT[1]) return l.print;
+  return cloth(l, x, y, z);
 }
 function bodyColors(base, l) {
   const pos = [], nor = [], col = [], si = [], sw = [], index = [], seen = new Map(), hues = new Map(), C = new THREE.Color();
@@ -316,6 +367,8 @@ const lid = new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.42
 const tube = new THREE.CylinderGeometry(1, 1, 1, 18);
 const cone = new THREE.ConeGeometry(1, 1, 10);
 const arc = new THREE.TorusGeometry(1, 0.2, 6, 14, Math.PI);
+const wreath = new THREE.SphereGeometry(1, 24, 4, Math.PI * 0.98, Math.PI * 1.04, Math.PI * 0.5, Math.PI * 0.15);
+const straws = [-1, 1].map(s => new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(s * 0.37, 1.95, -0.02), new THREE.Vector3(s * 0.4, 1.6, 0.26), new THREE.Vector3(s * 0.04, 1.652, 0.295)), 16, 0.012, 5).translate(0, -1.5, 0)); // Haarkranz am Hinterkopf
 
 function add(parent, geo, color, x, y, z, sx, sy = sx, sz = sx, rx = 0, ry = 0, rz = 0) {
   const m = new THREE.Mesh(geo, mat(color));
@@ -337,15 +390,50 @@ function buildHead(head, l) {
   }
   if (!l.female) add(head, arc, '#6e2b2b', 0, 1.655, 0.248, 0.065, 0.03, 0.05, 0.1, 0, Math.random() < 0.5 ? 0 : Math.PI);
   const h = l.hair, hair = (color, y = 1.885, s = 0.302, tilt = -0.42) => add(head, cap, color, 0, y, -0.008, s, s * 0.98, s, tilt);
-  if (l.style === 'short') hair(h);
-  if (l.style === 'mullet') { hair(h); add(head, ball, h, 0, 1.74, -0.19, 0.23, 0.22, 0.12); }
-  if (l.style === 'cap') { const cc = l.capColor || l.pants; hair(cc, 1.9, 0.312, -0.22); add(head, ball, cc, 0, 1.98, -0.31, 0.14, 0.022, 0.13); add(head, ball, '#f4f1e6', 0, 2.2, -0.075, 0.035); }
-  if (l.style === 'curlers') { hair(h); for (let i = 0; i < 8; i++) { const a = i * 0.8; add(head, tube, '#ff77c8', Math.cos(a) * (i < 6 ? 0.17 : 0.05), i < 6 ? 2.11 : 2.19, Math.sin(a) * (i < 6 ? 0.16 : 0.05) - 0.06, 0.05, 0.13, 0.05, 0, a, Math.PI / 2); } }
-  if (l.style === 'mohawk') for (let i = 0; i < 6; i++) { const a = 0.75 - i * 0.36; add(head, cone, h, 0, 1.87 + Math.cos(a) * 0.34, Math.sin(a) * 0.3, 0.035, 0.17, 0.065, a); }
-  if (l.style === 'bun') { hair(h, 1.88, 0.31); add(head, ball, h, 0, 2.2, -0.11, 0.13); }
-  if (l.style === 'hat') { add(head, tube, '#8a8052', 0, 2.03, -0.03, 0.39, 0.025, 0.39, -0.14); add(head, tube, '#8a8052', 0, 2.11, -0.04, 0.23, 0.15, 0.23, -0.14); add(head, tube, '#4f4a30', 0, 2.06, -0.033, 0.234, 0.04, 0.234, -0.14); }
-  if (l.style === 'bald') add(head, ball, h, 0, 1.78, -0.2, 0.22, 0.09, 0.1);
-  if (l.beard) { add(head, ball, h, 0, 1.6, 0.13, 0.19, 0.11, 0.15); add(head, ball, h, 0, 1.685, 0.275, 0.11, 0.028, 0.03); }
+  const style = l.hat || l.style, cc = l.capColor || l.pants;
+  const back = () => add(head, ball, h, 0, 1.74, -0.19, 0.23, 0.22, 0.12);
+  const sides = (y = 1.82, sy = 0.14) => { for (const s of [-1, 1]) add(head, ball, h, s * 0.268, y, -0.02, 0.045, sy, 0.13); };
+  if (l.hat && (l.style === 'mullet' || l.style === 'long' || l.style === 'ponytail')) back();
+  if (style === 'short') hair(h);
+  if (style === 'mullet') { hair(h); back(); }
+  if (style === 'cap') { hair(cc, 1.9, 0.312, -0.22); add(head, ball, cc, 0, 1.98, -0.31, 0.14, 0.022, 0.13); add(head, ball, '#f4f1e6', 0, 2.2, -0.075, 0.035); }
+  if (style === 'curlers') { hair(h); for (let i = 0; i < 8; i++) { const a = i * 0.8; add(head, tube, '#ff77c8', Math.cos(a) * (i < 6 ? 0.17 : 0.05), i < 6 ? 2.11 : 2.19, Math.sin(a) * (i < 6 ? 0.16 : 0.05) - 0.06, 0.05, 0.13, 0.05, 0, a, Math.PI / 2); } }
+  if (style === 'mohawk') for (let i = 0; i < 6; i++) { const a = 0.75 - i * 0.36; add(head, cone, h, 0, 1.87 + Math.cos(a) * 0.34, Math.sin(a) * 0.3, 0.035, 0.17, 0.065, a); }
+  if (style === 'bun') { hair(h, 1.88, 0.31); add(head, ball, h, 0, 2.2, -0.11, 0.13); }
+  if (style === 'hat') { add(head, tube, '#8a8052', 0, 2.03, -0.03, 0.39, 0.025, 0.39, -0.14); add(head, tube, '#8a8052', 0, 2.11, -0.04, 0.23, 0.15, 0.23, -0.14); add(head, tube, '#4f4a30', 0, 2.06, -0.033, 0.234, 0.04, 0.234, -0.14); }
+  if (style === 'bald') add(head, ball, h, 0, 1.78, -0.2, 0.22, 0.09, 0.1);
+  if (style === 'buzz') hair(h, 1.862, 0.31, -0.78);
+  if (style === 'ring') add(head, wreath, h, 0, 1.885, -0.008, 0.303);
+  if (style === 'messy') { hair(h, 1.89, 0.31); back(); for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.08 + (i % 3) * 0.055; add(head, ball, h, Math.cos(a) * r, 2.17 - r * 0.4, Math.sin(a) * r - 0.05, 0.085); } }
+  if (style === 'side') { hair(h, 1.89, 0.308, -0.45); add(head, ball, h, 0.07, 2.105, 0.07, 0.21, 0.08, 0.17, 0, 0, -0.26); }
+  if (style === 'slick') { hair(h, 1.89, 0.308, -0.62); add(head, ball, h, 0, 2.11, 0.07, 0.21, 0.07, 0.15, -0.3); }
+  if (style === 'tolle') { hair(h, 1.885, 0.305, -0.45); add(head, ball, h, 0, 2.13, 0.15, 0.2, 0.12, 0.17, -0.45); add(head, ball, h, 0, 2.11, 0.02, 0.25, 0.1, 0.22); sides(1.83, 0.12); }
+  if (style === 'under') { hair(h, 1.862, 0.31, -0.78); add(head, ball, h, 0.02, 2.11, 0.01, 0.22, 0.11, 0.24, -0.15, 0, -0.1); }
+  if (style === 'afro') { add(head, ball, h, 0, 2.1, -0.1, 0.36, 0.3, 0.32); for (const s of [-1, 1]) add(head, ball, h, s * 0.24, 1.94, -0.08, 0.17, 0.19, 0.19); }
+  if (l.style === 'long' && !l.hat && !l.female) { hair(h, 1.89, 0.312, -0.5); add(head, ball, h, 0, 1.68, -0.18, 0.27, 0.33, 0.12); for (const s of [-1, 1]) add(head, ball, h, s * 0.26, 1.74, -0.04, 0.075, 0.23, 0.12); }
+  if (l.style === 'ponytail' && !l.hat && !l.female) { hair(h, 1.89, 0.308, -0.48); add(head, ball, '#26221c', 0, 1.97, -0.3, 0.055); add(head, ball, h, 0, 1.82, -0.35, 0.085, 0.2, 0.085, 0.45); }
+  if (style === 'cowboy') { hair(h); add(head, tube, cc, 0, 2.07, -0.03, 0.47, 0.03, 0.42, -0.1); add(head, tube, cc, 0, 2.2, -0.05, 0.22, 0.24, 0.24, -0.1); add(head, tube, '#2a1a10', 0, 2.11, -0.038, 0.228, 0.05, 0.248, -0.1); }
+  if (style === 'beanie') { hair(cc, 1.93, 0.318, -0.3); add(head, ball, cc, 0, 2.25, -0.1, 0.07); }
+  if (style === 'bandana') { hair(cc, 1.91, 0.31, -0.28); add(head, cone, cc, 0, 1.95, -0.34, 0.08, 0.2, 0.05, -2.2); }
+  if (style === 'helmet') { hair(cc, 1.95, 0.33, -0.15); add(head, tube, cc, 0, 2.015, -0.0, 0.345, 0.03, 0.36, -0.15); add(head, ball, '#f4f1e6', 0, 2.13, 0.29, 0.05); }
+  if (style === 'tophat') { hair(h); add(head, tube, cc, 0, 2.09, -0.03, 0.34, 0.03, 0.34, -0.1); add(head, tube, cc, 0, 2.3, -0.05, 0.22, 0.42, 0.22, -0.1); add(head, tube, '#c4262f', 0, 2.14, -0.035, 0.226, 0.06, 0.226, -0.1); }
+  if (style === 'beerhat') { // zwei Dosen, Schläuche bis zum Mund
+    hair(cc, 1.95, 0.32, -0.15);
+    for (const s of [-1, 1]) {
+      add(head, tube, '#c9ced4', s * 0.37, 2.06, -0.03, 0.085, 0.24, 0.085); add(head, tube, '#f2b01e', s * 0.37, 2.06, -0.03, 0.088, 0.12, 0.088);
+      const straw = new THREE.Mesh(straws[s < 0 ? 0 : 1], mat('#f4f1e6')); head.add(straw);
+    }
+  }
+  if (style === 'crown') { hair(h); add(head, tube, cc, 0, 2.13, -0.04, 0.23, 0.09, 0.23); for (let i = 0; i < 7; i++) { const a = i * Math.PI * 2 / 7; add(head, cone, cc, Math.sin(a) * 0.2, 2.24, Math.cos(a) * 0.2 - 0.04, 0.045, 0.13, 0.045); } add(head, ball, '#c4262f', 0, 2.13, 0.195, 0.035); }
+  const beard = l.beard === true ? 'full' : l.beard;
+  const chin = (sx, sy, sz, y = 1.6, z = 0.13) => add(head, ball, h, 0, y, z, sx, sy, sz), lip = w => add(head, ball, h, 0, 1.685, 0.275, w, 0.028, 0.03);
+  if (beard === 'full') { chin(0.19, 0.11, 0.15); lip(0.11); }
+  if (beard === 'trim') { chin(0.165, 0.085, 0.14, 1.61, 0.135); lip(0.095); }
+  if (beard === 'wild') { chin(0.22, 0.14, 0.17, 1.58, 0.12); chin(0.17, 0.18, 0.12, 1.48, 0.15); chin(0.09, 0.12, 0.08, 1.37, 0.17); lip(0.15); }
+  if (beard === 'mustache') lip(0.135);
+  if (beard === 'goatee') { chin(0.075, 0.075, 0.065, 1.575, 0.23); lip(0.085); }
+  if (beard === 'horse') { lip(0.11); for (const s of [-1, 1]) add(head, ball, h, s * 0.092, 1.625, 0.25, 0.028, 0.075, 0.035); }
+  if (beard === 'chops') for (const s of [-1, 1]) add(head, ball, h, s * 0.235, 1.73, 0.09, 0.055, 0.12, 0.095);
   if (l.female) {
     const long = l.style === 'long' || l.style === 'cap' || l.style === 'curlers' || l.style === 'mohawk';
     if (long) { add(head, ball, h, 0, 1.68, -0.17, 0.27, 0.34, 0.13); for (const s of [-1, 1]) add(head, ball, h, s * 0.25, 1.7, -0.02, 0.085, 0.27, 0.12); }
@@ -358,7 +446,7 @@ function buildHead(head, l) {
     }
     add(head, ball, l.lips || '#c4485a', 0, 1.65, 0.262, 0.062, 0.022, 0.025);
   }
-  if (l.shades) { for (const s of [-1, 1]) add(head, ball, '#101014', s * 0.11, 1.855, 0.32, 0.098, 0.062, 0.02); add(head, tube, '#101014', 0, 1.875, 0.335, 0.008, 0.08, 0.008, 0, 0, Math.PI / 2); }
+  if (l.shades) { for (const s of [-1, 1]) add(head, ball, l.glass || '#101014', s * 0.11, 1.855, 0.32, 0.098, 0.062, 0.02); add(head, tube, '#101014', 0, 1.875, 0.335, 0.008, 0.08, 0.008, 0, 0, Math.PI / 2); }
   return eyes;
 }
 
@@ -367,6 +455,18 @@ function anchor(bone) {
   const g = new THREE.Group(); g.quaternion.copy(JOINT[bone.name].q).invert(); bone.add(g); return g;
 }
 
+// Kette: ein Schlauch, der den Punkten auf Hals und Brust folgt, unten ein Anhänger
+const chains = new Map(), pendant = new THREE.SphereGeometry(1, 10, 8).scale(0.028, 0.034, 0.012);
+function chainOf(build) {
+  if (chains.has(build)) return chains.get(build);
+  const p = bodyBase(build).pos, top = SEAM.neck - 0.015, low = JOINT.spine_03.p.y - 0.01;
+  const front = (x, y) => { let z = 0; for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i] - x) < 0.035 && Math.abs(p[i + 1] - y) < 0.035) z = Math.max(z, p[i + 2]); return z + 0.012; };
+  const pts = [];
+  for (let k = -4; k <= 4; k++) { const t = k / 4, x = t * 0.095, y = low + (top - low) * t * t; pts.push(new THREE.Vector3(x, y, front(x, y))); }
+  const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 32, 0.011, 5);
+  const out = [[tube, 0, 0, 0], [pendant, 0, low - 0.03, front(0, low - 0.03)]];
+  chains.set(build, out); return out;
+}
 const patchGeo = new THREE.CircleGeometry(1, 20), l_patch = l => !!l.patch;
 // Was eine Frau anhat und wie sie die Haare trägt (Gang-Kluft bleibt, wie sie ist)
 export function femaleLook(look) {
@@ -380,7 +480,7 @@ export function makeCharacter(look = randomLook()) {
   if (look.female) look = { ...look, build: 'f_' + (look.build === 'slim' ? 'slim' : look.build === 'normal' ? 'normal' : look.build === 'wide' ? 'wide' : 'normal') };
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body); body.scale.setScalar(SIZE);
   const bones = makeBones();
-  const mesh = new THREE.SkinnedMesh(bodyColors(bodyBase(look.build), look), skinMat);
+  const mesh = new THREE.SkinnedMesh(bodyColors(bodyBase(look.build, look), look), skinMat);
   body.add(mesh); mesh.add(bones[0]); g.updateMatrixWorld(true);
   mesh.bind(new THREE.Skeleton(bones), mesh.matrixWorld);
   mesh.castShadow = true;
@@ -399,6 +499,10 @@ export function makeCharacter(look = randomLook()) {
     for (const [r, color, d] of [[0.13, look.patch, 0.012], [0.085, look.vest || look.shirt, 0.02], [0.045, look.patch, 0.028]]) {
       const m = new THREE.Mesh(patchGeo, mat(color)); m.scale.set(r, r, 1); m.position.set(0, 0, back - j.z - d); m.rotation.y = Math.PI; patch.add(m);
     }
+  }
+  if (look.chain) {
+    const sp = anchor(bone('spine_03')), j = JOINT.spine_03.p, geo = chainOf(look.build);
+    for (const [g, x, y, z] of geo) { const m = new THREE.Mesh(g, mat(look.chain)); m.position.set(x - j.x, y - j.y, z - j.z); sp.add(m); }
   }
   const mouth = new THREE.Object3D(); mouth.position.set(0, 0.16, 0.31); face.add(mouth);
   const arm = ['upperarm_r', 'lowerarm_r', 'hand_r', 'neck_01'].map(bone);

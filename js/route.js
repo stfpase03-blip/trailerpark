@@ -18,6 +18,7 @@ export const GOALS = {
   gunshop: ['🔫', 'Waffen', { gunshop: [36, 31.4] }],
   fence: ['♻️', 'Hehler', { schrott: [50, 24.6] }],
   mode: ['👕', 'Klamotten', { mode: [36, 31.2] }],
+  barber: ['💈', 'Friseur', { barber: [36, 31] }],
   hq: ['🏴', 'Gang', { hq: [36, 28] }],
   puff: ['💋', 'Puff', { puff: [36, 34] }],
   moped: ['🛵', 'Motorrad'],
