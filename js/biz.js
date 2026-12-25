@@ -42,7 +42,7 @@ export function makeBiz(ctx) {
   // ---------- eigene Gang ----------
   const stock = m => Object.values(m.ware).reduce((a, b) => a + b, 0);
   const beat = m => BEATS[m.beat ?? (m.beat = S().crew.indexOf(m) % BEATS.length)];
-  const homeSpot = () => S().lot ? { x: PLOT.x + PLOT.n * PLOT.cell / 2, z: PLOT.z + PLOT.n * PLOT.cell - 1.5 } : { x: 24, z: 36 };
+  const homeSpot = () => S().lot ? { x: PLOT.x + PLOT.n * PLOT.cell / 2 - 4, z: PLOT.z + PLOT.n * PLOT.cell + 4 } : { x: 44, z: 46 };
   const memberOf = n => S().crew.find(m => 'crew:' + m.id === n.spot.key);
   const sell = (m, k) => { m.ware[k]--; const sum = Math.round(PRICE[k] * rnd(1.1, 1.5) * 0.7); m.cash += sum; ctx.story.xp(2); if (!stock(m)) toast(`📦 ${m.name} ist ausverkauft. ${m.cash} € warten auf dich.`); return sum; };
   function crewMenu() {
@@ -161,7 +161,7 @@ export function makeBiz(ctx) {
   }
   function breakup() { toast(`💔 ${S().love.name} ist weg.`); S().love = null; for (const n of [...npcs]) if (n.role === 'gf') removeNPC(n); }
   function girlfriend() {
-    const love = S().love, p = player.position, x = S().lot ? PLOT.x + PLOT.n * PLOT.cell / 2 + 6 : 27, z = S().lot ? PLOT.z + PLOT.n * PLOT.cell - 3 : 31;
+    const love = S().love, p = player.position, x = S().lot ? PLOT.x + PLOT.n * PLOT.cell / 2 + 6 : 42, z = S().lot ? PLOT.z + PLOT.n * PLOT.cell + 4 : 38;
     if (!love?.together || Math.hypot(p.x - x, p.z - z) > 70 || npcs.some(n => n.role === 'gf')) return;
     const n = spawnNPC(x, z, 'gf', { key: 'gf', x, z }, love.look, { female: true, voice: love.voice }); n.name = love.name; n.idle = 'Idle_Loop'; n.hp = 200;
   }

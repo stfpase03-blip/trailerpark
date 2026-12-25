@@ -1,5 +1,6 @@
 // Wegweiser: nächstes Ziel einer Sorte finden und entlang der Straßen dorthin führen
 import { CHUNK, PLOT, chunkKind } from './world.js';
+import { FRIENDS, home } from './saga.js';
 import { dealerAt } from './drugs.js';
 import { near, hasRoad } from './layout.js';
 
@@ -7,7 +8,9 @@ import { near, hasRoad } from './layout.js';
 const at = (...kinds) => Object.fromEntries(kinds.map(k => [k, [36, 11]]));
 export const GOALS = {
   story: ['⭐', 'Story'],
+  trailer: ['🔑', 'Mein Trailer'],
   plot: ['🏰', 'Grundstück'],
+  friends: ['🤝', 'Freunde'],
   kiosk: ['🏪', 'Kiosk', { market: [22.7, 25.8], home: [49, 25.1], tanke: [44, 25.6] }],
   dealer: ['🕶️', 'Dealer'],
   police: ['🚓', 'Polizei', { police: [36, 33.2] }],
@@ -30,6 +33,8 @@ export const GOALS = {
 
 export function nearest(id, p, moped) {
   if (id === 'moped') return { x: moped.x, z: moped.z };
+  if (id === 'trailer') return { x: 22, z: 30 };
+  if (id === 'friends') return Object.keys(FRIENDS).map(k => home(k)).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
   if (id === 'plot') { const m = PLOT.n * PLOT.cell / 2; return { x: PLOT.x + m, z: PLOT.z + m }; }
   const cx = Math.floor(p.x / CHUNK), cz = Math.floor(p.z / CHUNK), spots = GOALS[id][2];
   let best = null, bd = 1e9;

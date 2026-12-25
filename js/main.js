@@ -281,6 +281,21 @@ function knockOut(n, byPlayer) {
     S.fun = clamp(S.fun + 8, 0, 100);
   }
 }
+// Dein Wohnwagen gehört nur dir, und in deinem Vorgarten und auf deinem Grundstück gammelt keiner
+function pushOut(p, x1, z1, x2, z2) {
+  if (p.x <= x1 || p.x >= x2 || p.z <= z1 || p.z >= z2) return false;
+  const m = Math.min(p.x - x1, x2 - p.x, p.z - z1, z2 - p.z);
+  if (m === p.x - x1) p.x = x1; else if (m === x2 - p.x) p.x = x2; else if (m === p.z - z1) p.z = z1; else p.z = z2;
+  return true;
+}
+function keepOut(n, p) {
+  let hit = pushOut(p, 16, 23.4, 28, 28.8);
+  if (n.role !== 'mate' && n.state !== 'fight' && n.state !== 'arrest') {
+    hit = pushOut(p, 11.5, 22, 32.4, 43) || hit;
+    if (S.lot) hit = pushOut(p, PLOT.x - 1, PLOT.z - 1, PLOT.x + PLOT.n * PLOT.cell + 1, PLOT.z + PLOT.n * PLOT.cell + 1) || hit;
+  }
+  if (hit && n.state === 'walk') n.yaw += Math.PI;
+}
 function updateNPC(n, dt) {
   const p = n.obj.position;
   n.cool -= dt; n.t -= dt; n.speed = 0;
@@ -337,6 +352,7 @@ function updateNPC(n, dt) {
     world.collide(p, 0.4);
     if (n.state === 'walk' && Math.hypot(p.x - bx, p.z - bz) > 0.01) n.yaw += 1.6;
   }
+  keepOut(n, p);
   n.obj.rotation.y = n.yaw;
   const far = p.distanceTo(player.position), u = n.obj.userData;
   n.obj.visible = far < Math.min(70, level.far);

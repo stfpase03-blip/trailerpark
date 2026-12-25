@@ -9,7 +9,7 @@ import { FRIENDS, home } from './saga.js';
 export const KINDS = {
   plot: { c: '#c8e86a', i: '🏰', n: 'Dein Grundstück' },
   home: { c: '#93c058', i: '🏪', n: 'Kiosk' },
-  camp: { c: '#b9b478', i: '🚐', n: 'Trailerpark' },
+  camp: { c: '#b9b478' },
   market: { c: '#a7a9a0', i: '🏪', n: 'Kiosk' },
   police: { c: '#8fb0e8', i: '🚓', n: 'Polizei' },
   gunshop: { c: '#8a7a5a', i: '🔫', n: 'Waffenladen' },
@@ -21,7 +21,7 @@ export const KINDS = {
   party: { c: '#a9a35e', i: '🎉', n: 'Party-Ecke' },
   park: { c: '#8fbf55' },
   wild: { c: '#7cab3e' },
-  cabin: { c: '#5f9a3a', i: '🛖', n: 'Waldhütte' },
+  cabin: { c: '#5f9a3a' },
   suburb: { c: '#79c458' },
   mode: { c: '#d86aaa', i: '👕', n: 'Klamotten' },
   slum: { c: '#8a7a5c', i: '⛺', n: 'Zeltlager' },
@@ -159,6 +159,7 @@ export class BigMap {
     for (const id of Object.keys(FRIENDS)) { const h = home(id); icons.push(['🤝', h.x, h.z - 8, 22, z > 0.9 ? FRIENDS[id].n : '']); }
     if (info.mark) icons.push(['⭐', info.mark.x, info.mark.z, 30]);
     icons.push(['🛵', info.moped.x, info.moped.z, 22]);
+    icons.push(['🔑', 22, 18, 28, 'Mein Trailer']); // zuletzt, damit nichts darüber liegt
     g.textAlign = 'center'; g.textBaseline = 'middle';
     for (const [i, x, v, size, tag] of icons) {
       const X = sx(x), Y = sy(v);
