@@ -169,7 +169,8 @@ export function furnish(room, floor = 0) {
       const n = Math.min(W - 2.2, 7); box(L + .5 + n / 2, .55, B + 1.7, n, 1.1, .6, '#5a3a24'); box(L + .5 + n / 2, 1.14, B + 1.7, n + .15, .08, .8, '#2a2c30'); block(L + .5, B + 1.35, L + .5 + n, B + 2.05); barFront(L + .5, n, B + 1.7, r.pick(['#2f5560', '#5a3a24', '#6a2a2a', '#3a4a34'])); pub(L + .5, n, B + 1.7);
       for (const y of [.75, 1.35]) { box(L + .5 + n / 2, y, B + .25, n, .06, .36, '#6e4a30'); bottles(L + .7, L + n, y + .18, B + .25); }
       for (let x = L + 1; x < L + n; x += .95) p('hocker', x, B + 2.55, 0); who('clerk', L + 1.5, B + 1.0, 0); thing('kasse', L + 2, B + 2.7, 1.7, { shop: 'bar' });
-      for (let i = 0; i < Math.floor(W / 3); i++) { const x = L + 1.2 + i * 2.6; if (x > right - .6) break; p('tisch', x, T - 1.5, 0, { s: .85 }); p('stuhl3', x - .85, T - 1.5, 1); p('stuhl3', x, T - .65, 2); if (i % 2 === 0) who('guest', x + .85, T - 1.6, -1.6, { idle: 'Idle_Talking_Loop' }); }
+      for (let i = 0; i < Math.floor(W / 3); i++) { const x = L + 1.2 + i * 2.6; if (x > right - .6) break; p('tisch', x, T - 1.5, 0, { s: .85 }); p('stuhl3', x - .85, T - 1.5, 1); p('stuhl3', x, T - .65, 2); b.add('cyl', x - .1, .74, T - 1.45, .08, .18, .08, '#e8b04a').add('cyl', x + .16, .72, T - 1.6, .07, .13, .07, '#d8e4ea'); if (i % 2 === 0) who('guest', x - .8, T - 1.5, 1.57, { sit: true }); else who('guest', x, T - .68, 3.14, { sit: true }); }
+      who('guest', L + Math.min(n - .3, 3.4), B + 2.62, 3.14, { idle: 'Idle_Talking_Loop' });
       if (W > 9) { b.add('box', right - 2, .8, -.4, 2.4, .22, 1.35, '#5a3a24').add('box', right - 2, .92, -.4, 2.2, .04, 1.15, '#2f8a4a'); for (const [x, z] of [[-1, -.5], [1, -.5], [-1, .5], [1, .5]]) box(right - 2 + x, .36, -.4 + z, .14, .72, .14, '#3a2416'); block(right - 3.2, -1.1, right - .8, .3); }
       g.add('box', 0, 1.7, B + .1, 1.6, .5, .05, '#ff4d6a'); lampion(L + 1.5, 0, '#ffcf80'); lampion(right - 1.5, 0, '#ffcf80'); break;
     }
@@ -206,6 +207,30 @@ export function furnish(room, floor = 0) {
       }
       if (W > 7) who('guest', right - .8, .9, 3, { idle: 'Idle_Loop' });
     }
+  }
+  if (home) {
+    // Bilder, Uhr, Regalbrett, Steckdosen, Schalter, Kabel und Heizkörper: alles flach an der Wand, nichts steht im Weg
+    const art = ['#3f6f8f', '#c4785a', '#7a9a6a', '#d8c08a', '#8a6a7a', '#2f4a60', '#b34a3a'];
+    const taken = (x, z) => windows.some(w => w.ax && Math.abs(w.z - z) < .4 && Math.abs(w.x - x) < w.w / 2 + .5) || !floor && z > 0 && Math.abs(x - dx) < 1.2 || walls.some(q => { const [a, c] = at(x, z - Math.sign(z) * .2); return q[2] - q[0] < .3 && a > q[0] - .5 && a < q[2] + .5 && c > q[1] - .1 && c < q[3] + .1; });
+    let clock = false, shelf = false;
+    for (const [z, f] of [[B + .095, 1], [T - .095, -1]]) for (let x = L + .9; x < right0 - .7; x += r.range(1.3, 2.1)) {
+      if (taken(x, z)) continue;
+      const k = r();
+      if (!clock && k < .3) { clock = true; b.add('cyl', x, 1.98, z, .34, .04, .34, '#2a2c30', Math.PI / 2).add('cyl', x, 1.98, z + f * .025, .29, .02, .29, '#f4f1e6', Math.PI / 2); box(x, 2.03, z + f * .04, .015, .11, .01, '#22242a', 0); box(x + .035, 1.98, z + f * .04, .08, .015, .01, '#22242a', 0); }
+      else if (!shelf && k < .5) { shelf = true; box(x, 1.62, z + f * .09, .95, .04, .2, '#6e4a30', 1); for (const s of [-.4, .4]) box(x + s, 1.56, z + f * .06, .03, .1, .12, '#3a2416'); for (let i = 0; i < 6; i++) { const h = r.range(.1, .24); b.add(i % 3 ? 'box' : 'cyl', x - .36 + i * .13 + r() * .03, 1.64 + h / 2, z + f * .09, r.range(.05, .09), h, .1, r.pick(art)); } }
+      else { const w = r.range(.34, .72), h = w * r.range(.65, 1.25), y = r.range(1.55, 1.8), c = r.pick(art); box(x, y, z, w + .07, h + .07, .035, r() < .5 ? '#4a3626' : '#2a2c30', 1); box(x, y, z + f * .015, w, h, .02, '#e8e0cc', 0); box(x, y - h * .12, z + f * .028, w * .82, h * .5, .008, c, 0); b.add('ball', x + w * .18, y + h * .2, z + f * .03, h * .22, h * .22, .012, r.pick(art)); }
+    }
+    if (room.plan) {
+      // Flurwand zum Bad: Wandregal, Plakat, Kalender und Garderobe
+      const x = 3.4 - .1;
+      box(x, 1.7, -1.9, .02, .85, .62, '#2a2c30', 1); box(x - .014, 1.7, -1.9, .02, .77, .54, '#d8642f', 0); box(x - .028, 1.82, -1.9, .01, .14, .4, '#f4e8c0', 0); b.add('ball', x - .03, 1.55, -1.9, .02, .3, .3, '#2f4a60');
+      box(x - .09, 1.5, -.55, .2, .04, 1.0, '#6e4a30', 1); box(x - .09, 1.95, -.55, .2, .04, 1.0, '#6e4a30', 1); for (const y of [1.52, 1.97]) for (let i = 0; i < 7; i++) { const h = r.range(.12, .3); b.add(i % 3 === 2 ? 'cyl' : 'box', x - .09, y + h / 2, -.98 + i * .14 + r() * .03, .13, h, r.range(.05, .1), r.pick(art)); }
+      box(x, 1.55, .55, .02, .5, .36, '#f4f4f0', 0); box(x - .014, 1.74, .55, .01, .1, .36, '#c4392f', 0); for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++) box(x - .014, 1.62 - i * .07, .42 + j * .065, .008, .03, .035, '#55585e', 0);
+      box(x - .03, 1.72, 2.65, .04, .08, .5, '#6e4a30', 1); box(x - .08, 1.38, 2.55, .08, .6, .26, '#3a4a5a', 14); box(x - .08, 1.62, 2.75, .1, .14, .16, '#c4785a', 14);
+    }
+    for (const x of [L + .55, -1.2, right0 - .6]) { box(x, .3, B + .1, .1, .09, .02, '#f4f4f0', 0); box(x, .3, B + .113, .05, .03, .005, '#22242a', 0); if (r() < .6) { box(x + .02, .17, B + .12, .015, .26, .012, '#1c1c20', 0); box(x + .25, .05, B + .14, .48, .012, .015, '#1c1c20', 0); } }
+    if (!floor) box(dx + .82, 1.15, T - .095, .09, .13, .02, '#f4f4f0', 0);
+    for (const w of windows) if (w.ax && w.lo > .5) { const z = w.z > 0 ? T - .13 : B + .13; for (let i = 0; i < 9; i++) b.add('box', w.x - .4 + i * .1, .42, z, .065, .5, .07, '#d8d8d4'); box(w.x, .7, z, .92, .03, .09, '#c6c8c4', 0); box(w.x, w.lo - .08, z - Math.sign(w.z) * .03, w.w + .12, .035, .18, '#e8e4da', 0); b.add('cyl', w.x + w.w / 2 - .16, w.lo + .03, z - Math.sign(w.z) * .03, .11, .17, .11, '#b0623a').add('ball', w.x + w.w / 2 - .16, w.lo + .2, z - Math.sign(w.z) * .03, .2, .18, .2, '#3f7f38'); }
   }
   if (room.id && !floor && room.sell !== false && !room.home && !['hq', 'eigen', 'kirche', 'rathaus', 'klinik', 'police'].includes(type) && !things.some(t => t.type === 'kasse')) thing('immo', dx - 1.15, T - .7, 1.25);
   // drehen und an den Platz setzen

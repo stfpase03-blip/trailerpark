@@ -29,6 +29,9 @@ import { makeGangs } from './turf.js';
 import { makeHunt } from './hunt.js';
 import { makePeople } from './people.js';
 import { makeHorizon } from './horizon.js';
+import { makeAtmo, script } from './atmo.js';
+import { makePost } from './post.js';
+import { makeGrass } from './grass.js';
 import { makeWeather } from './weather.js';
 import { makeTraffic } from './traffic.js';
 import { makeDiary } from './diary.js';
@@ -44,43 +47,19 @@ import { WARD, BARBER, SHOPS, sells, wears } from './wardrobe.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 const touch = matchMedia('(pointer: coarse)').matches;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !touch, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.6 : 2));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.autoUpdate = false; // nur jedes zweite Bild, siehe frame()
 const scene = new THREE.Scene();
-const DAYSKY = new THREE.Color('#a9d8f0'), DUSK = new THREE.Color('#f0a06a'), NIGHT = new THREE.Color('#1b2650');
-const SUNDAY = new THREE.Color('#ffe9c4'), SUNLOW = new THREE.Color('#ff9a52'), MOON = new THREE.Color('#9db8ff');
-scene.background = DAYSKY.clone();
-scene.fog = new THREE.Fog(scene.background, 80, 195);
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 2600);
-const hemi = new THREE.HemisphereLight('#d4e8ff', '#8c8a45', 1.55); scene.add(hemi);
-const sun = new THREE.DirectionalLight('#ffe3ad', 2.4); scene.add(sun, sun.target);
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 28, bottom: -28, near: 1, far: 120 });
-sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
-
-const clouds = new THREE.Group(); scene.add(clouds);
-for (let i = 0; i < 22; i++) {
-  const b = new Builder();
-  for (let j = 0; j < 6; j++) b.add('ball', j * 5 - 14, rnd(-1, 2), rnd(-3, 3), rnd(9, 16), rnd(4, 8), rnd(7, 11), '#ffffff');
-  const m = b.mesh(new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true, opacity: 0.85 }), false, false);
-  m.position.set(rnd(-220, 220), rnd(45, 70), rnd(-220, 220)); clouds.add(m);
-}
-
-const skyU = { top: { value: new THREE.Color('#4f9fe8') }, low: { value: scene.background } };
-const sky = new THREE.Mesh(new THREE.SphereGeometry(320, 24, 12), new THREE.ShaderMaterial({
-  uniforms: skyU, side: THREE.BackSide, depthWrite: false, fog: false,
-  vertexShader: 'varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: 'uniform vec3 top; uniform vec3 low; varying float h; void main(){ gl_FragColor = vec4(mix(low, top, smoothstep(0.02, 0.5, h)), 1.0); \n#include <colorspace_fragment>\n }',
-}));
-sky.renderOrder = -2; scene.add(sky);
-const sunBall = new THREE.Mesh(new THREE.SphereGeometry(9, 16, 12), new THREE.MeshBasicMaterial({ color: '#fff3b0', fog: false })); scene.add(sunBall);
-const CLOUDY = new THREE.Color(), WHITE = new THREE.Color('#ffffff');
+const atmo = makeAtmo(renderer, scene, camera), { sun, hemi } = atmo, post = makePost(renderer);
+// Echte Lichtquellen für die nächsten Laternen und Fenster; alles Fernere sind nur helle Flecken am Boden
+const lamps = Array.from({ length: 4 }, () => { const l = new THREE.PointLight('#ffce84', 0, 16, 1.6); scene.add(l); return l; });
+let air = null, grade = { exposure: 1, sat: 1, con: 1, shadow: new THREE.Color(1, 1, 1), glow: .6 };
 const horizon = makeHorizon(scene), weather = makeWeather(scene);
 
 function resize() {
@@ -139,6 +118,7 @@ const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(S)); } catc
 
 // ---------- Spieler ----------
 const world = new World(scene);
+const grass = makeGrass(scene, world);
 const land = makeLand({ scene, glow: GLOW, state: () => S, prop: id => S.props[id], roomType: (id, k) => USES[S.props[id]?.use]?.room || 'leer', useSign: p => USES[p.use]?.sign }); world.land = land;
 const life = new Life(scene, world);
 const player = makeCharacter({ skin: '#e0a57a', shirt: '#f2f0e6', pants: '#3d5a80', hair: '#5a3618', shoe: '#2e8b6d', style: 'mullet', build: 'belly', stain: true, tank: true, shorts: true, beard: true, shades: false });
@@ -429,9 +409,9 @@ let duty = null;
 const gangs = makeGangs({ state: () => S, npcs, player, P, toast, districts, eco, spawnNPC, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), redraw, kind: chunkKind, xp: v => story.xp(v) });
 const street = makeStreet({ state: () => S, npcs, player, P, say, toast, sfx, ITEMS, districts, eco, gangs, inside: () => !!inside.now, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), wanted: wantedUp, xp: v => story.xp(v), save: () => save(), add: (k, v) => add(k, v), skip: m => skip(m), removeNPC, describe: n => people.describe(n), chat: n => chat(n), carNear: () => !!P.car || !!nearParked() || Math.hypot(truck.position.x - player.position.x, truck.position.z - player.position.z) < 14, laws: () => careers.laws(DISTRICTS[inTown()].t === 'city' ? 'city' : ['town', 'rost'].includes(inTown()) ? inTown() : 'umland'), caught: w => under.caughtByCop(w), turfCheck: () => under.turfCheck(), special: (k, r) => special(k, r) });
 const inside = makeInside({ scene, world, player, P, npcs, glow: GLOW, time: () => S.time, spawnNPC, removeNPC, person: (q, room) => people.staff(q, room), resident: (room, f) => people.resident(room, f), mine: room => !!S.props[room.id] || room.home, finish: room => room.home ? { fill: fillHome(S.home, stageOf), plan: PLAN, paint: WALLS[S.home.wall][2], ground: FLOORS[S.home.floor][2] } : null, later: (t, f) => later(t, f), collide: (p, r) => world.collide(p, r), cam: y => { camYaw = y; }, entered: r => entered(r), left: r => left(r) });
-const people = makePeople({ npcs, player, world, spawnNPC, removeNPC, under: { ambient: p => under.ambient(p) }, districts, state: () => S, inside: () => !!inside.now, storm: () => weather.rain, max: () => touch ? 17 : 26 });
+const people = makePeople({ npcs, player, world, spawnNPC, removeNPC, under: { ambient: p => under.ambient(p) }, districts, state: () => S, inside: () => !!inside.now, storm: () => weather.rain, max: () => touch ? 20 : 30 });
 const hunt = makeHunt({ scene, player, P, toast, has: ANIMALS, goods: GOODS, state: () => S, inside: () => !!inside.now, hurt: d => hurt(d), xp: v => story.xp(v), save: () => save(), ranger: () => { const p = player.position, n = spawnNPC(p.x + 14, p.z + 9, 'owner', null, { shirt: '#3f6a3a', pants: '#4a3a24', style: 'hat', beard: true }); n.name = 'Förster Tannert'; n.state = 'fight'; n.target = P; n.brave = true; toast('🌲 Der Förster! Ohne Jagdschein wird das teuer.'); wantedUp(2.5); } });
-const traffic = makeTraffic({ scene, player, P, npcs, state: () => S, max: () => inside.now ? 0 : Math.round((touch ? 9 : 12) * (when(S.time).h < 5 ? .3 : when(S.time).h > 22 ? .5 : 1)), hit: c => { hurt(26); toast('🚗 Augen auf im Straßenverkehr!'); } });
+const traffic = makeTraffic({ scene, player, P, npcs, state: () => S, max: () => inside.now ? 0 : Math.round((touch ? 11 : 15) * (when(S.time).h < 5 ? .3 : when(S.time).h > 22 ? .5 : 1)), hit: c => { hurt(26); toast('🚗 Augen auf im Straßenverkehr!'); } });
 hooks.bloom = id => 50; hooks.bloomAt = (cx, cz) => districts.bloom(districtOf(cx, cz)); hooks.prop = id => S.props[id]; hooks.covers = (x, z) => land.covers(x, z); hooks.sign = p => USES[p.use]?.sign; hooks.type = p => USES[p.use].room; hooks.demand = p => !!USES[p.use].dem; hooks.owned = id => !!S.land[id]; hooks.price = id => eco.landPrice(id); hooks.home = () => S.home;
 const biz = makeBiz({ missions: () => saga.list(), extra: () => S.hostage ? line('🪢', S.hostage.name, 'ist dein „Gast“', 'st:hostage', 'Ansehen') : '', world, npcs, player, say, toast, spawnNPC, removeNPC, P, state: () => S, add: (k, v) => add(k, v), openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), addWanted: wantedUp, story: { xp: v => story.xp(v) }, fade: t => fade(t) });
 const saga = makeSaga({ scene, route: at => { closeMenu(); setRoute('pin', at); toast('📍 Navi ist an.'); }, npcs, player, say, toast, spawnNPC, removeNPC, P, state: () => S, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), story: { xp: v => story.xp(v) }, save: () => save(), takeCar: () => { exitCar(); sellNearest(); }, ownCar: () => P.car === truck });
@@ -1072,11 +1052,11 @@ $('menu').addEventListener('click', e => {
 });
 // Grafikstufen: Schärfe, Schatten, Sichtweiten
 const LEVELS = [
-  { pr: 1.25, shadow: false, lod: 26, small: 40, near: 45, far: 105 },
-  { pr: 1.5, shadow: false, lod: 32, small: 46, near: 55, far: 125 },
-  { pr: 1.75, shadow: true, lod: 36, small: 52, near: 65, far: 145 },
-  { pr: 2, shadow: true, lod: 42, small: 60, near: 75, far: 165 },
-  { pr: 2.5, shadow: true, lod: 50, small: 76, near: 85, far: 185 },
+  { pr: 1.25, msaa: 0, shadow: false, grass: 0, lod: 26, small: 40, near: 45, far: 105 },
+  { pr: 1.4, msaa: 2, shadow: false, grass: 1, lod: 32, small: 46, near: 55, far: 125 },
+  { pr: 1.6, msaa: 2, grass: 1, shadow: true, lod: 36, small: 52, near: 65, far: 145 },
+  { pr: 1.8, msaa: 4, grass: 1, shadow: true, lod: 42, small: 60, near: 75, far: 165 },
+  { pr: 2.2, msaa: 4, grass: 2, shadow: true, lod: 50, small: 76, near: 85, far: 185 },
 ];
 let autoLevel = 3, ceiling = 4, fpsFrames = 0, fpsTime = 0, fpsGood = 0, fpsBefore = 0, noHelp = 0, capped = false, level = LEVELS[3];
 function applyLevel(i) {
@@ -1084,8 +1064,7 @@ function applyLevel(i) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, level.pr));
   sun.castShadow = level.shadow;
   blob.visible = !sun.castShadow;
-  scene.fog.near = level.near; scene.fog.far = level.far * 2.6;
-  world.lod = level.lod; world.small = level.small; world.far = level.far;
+  grass.quality(level.grass); world.lod = level.lod; world.small = level.small; world.far = level.far;
   resize();
 }
 function applyOpt() {
@@ -1304,7 +1283,7 @@ function update(dt) {
   wanted = Math.max(0, wanted - dt * 0.08 * (careers.bought('polizei') ? 3 : 1));
   arms.update(dt); arms.pose();
 
-  updateBuild(); grow(dt); careers.update(dt); street.update(dt); gangs.update(dt); diary.update(dt); hunt.update(dt); traffic.update(dt); people.update(dt); inside.update(dt, sunk, scene.background); tips(dt);
+  updateBuild(); grow(dt); careers.update(dt); street.update(dt); gangs.update(dt); diary.update(dt); hunt.update(dt); traffic.update(dt); people.update(dt); inside.update(dt, sunk, air ? air.horizon : scene.background, weather.mood.grey); tips(dt);
   if (P.car && !inside.now) traffic.push(p, 1.3);
   { const bx = world.moving.boxes; bx.length = 0; for (const c of traffic.cars) if (Math.hypot(c.x - p.x, c.z - p.z) < 14 && !P.car) { const h = c.d % 2 === 0; bx.push([c.x - (h ? 2 : .9), c.z - (h ? .9 : 2), c.x + (h ? 2 : .9), c.z + (h ? .9 : 2)]); } }
   under.update(dt);
@@ -1341,32 +1320,41 @@ function update(dt) {
 const ambience = makeAmbience({ player, world, life, P, npcs, state: () => S });
 
 const slopeAt = (p, yaw) => { const x = Math.sin(yaw) * 1.5, z = Math.cos(yaw) * 1.5; return -Math.atan2(height(p.x + x, p.z + z) - height(p.x - x, p.z - z), 3); };
-let camRise = 0, camNow = 8, closeUp = false;
+let camRise = 0, camNow = 8, closeUp = false, lampT = 0;
+const WHITE = new THREE.Color('#ffffff');
+function nearLamps(p, sh, on, dt) {
+  lampT -= dt;
+  if (lampT <= 0) {
+    lampT = .4;
+    const found = on ? world.lamps(p.x, p.z, lamps.length) : [];
+    lamps.forEach((l, i) => { const f = found[i]; l.userData.on = !!f; if (f) { l.position.set(f.x + .55, f.y + (f.r > 5 ? 4.0 : 2.6), f.z + .45); l.color.set(f.col); l.userData.power = f.r > 5 ? 34 : 14; } });
+  }
+  for (const l of lamps) l.intensity = l.userData.on ? l.userData.power * on : 0;
+}
 function environment(dt) {
   const p = player.position;
   // Tag/Nacht: 0.25 morgens, 0.5 mittags, 0.75 abends
   const light = sunk = daylight(S.time), dusk = clamp(1 - Math.abs(light - 0.42) * 2.6, 0, 1), grey = weather.mood.grey, indoors = inside.now;
   weather.update(dt, S.time, camera.position, !!indoors);
-  scene.background.copy(NIGHT).lerp(DAYSKY, light).lerp(DUSK, dusk * 0.6 * (1 - grey)); CLOUDY.set('#8f9aa6').multiplyScalar(.12 + light * .88); scene.background.lerp(CLOUDY, grey * .85); if (weather.bolt > .5) scene.background.lerp(WHITE, .5);
-  scene.fog.color.copy(scene.background); scene.fog.near = level.near * (1 - weather.mood.fog * .8); scene.fog.far = level.far * (2.6 - weather.mood.fog * 1.75);
-  skyU.top.value.set('#4f9fe8').multiplyScalar(0.1 + light * 0.9).lerp(scene.background, Math.max(grey * .92, dusk * 0.5));
-  sky.position.set(p.x, 0, p.z); sky.scale.setScalar(6); horizon.update(p, scene.background, light * (1 - grey * .3), level.far, uSnow.value);
-  { const a = clamp((when(S.time).h - 5.5) / 15, 0, 1) * Math.PI; sunBall.position.set(p.x + Math.cos(a) * 900, 60 + Math.sin(a) * 620, p.z - 560); sunBall.scale.setScalar(4); sunBall.visible = light > 0.1 && grey < .6; }
+  const w = when(S.time);
+  air = script(w.h, w.moy, weather.mood, weather.bolt);
+  horizon.update(p, air.horizon, light * (1 - grey * .3), level.far, uSnow.value, air);
   uTime.value = clock;
   uNight.value = clamp(1.15 - light * 1.7, 0, 1);
-  uSky.value.copy(scene.background).multiplyScalar(0.25 + light * 0.75);
-  signLight(.08 + uNight.value * .62);
-  hemi.intensity = indoors ? 1.35 : 1.15 + light * 0.38 + grey * .15; sun.intensity = indoors ? 1.1 : (0.85 + light * 2.35) * (1 - grey * .7);
-  if (light < 0.12) sun.color.copy(MOON); else sun.color.copy(SUNDAY).lerp(SUNLOW, dusk);
+  uSky.value.copy(air.horizon).lerp(air.zenith, .5);
+  signLight(.08 + uNight.value * 1.1);
   const sh = height(p.x, p.z);
-  { const a = clamp((when(S.time).h - 5.5) / 15, .12, .88) * Math.PI; sun.position.set(p.x + Math.cos(a) * 30, sh + 16 + Math.sin(a) * 22, p.z + 17); } sun.target.position.set(p.x, sh, p.z);
-  clouds.position.set(p.x, 0, p.z);
-  for (const c of clouds.children) { c.position.x += dt * 1.5; if (c.position.x > 230) c.position.x = -230; }
-
-  GLOW.color.setScalar(indoors ? 1.1 : 1.25 - light * 0.45);
-  clouds.visible = !indoors; if (camera.near !== (indoors ? .06 : .3)) { camera.near = indoors ? .06 : .3; camera.updateProjectionMatrix(); }
-  shake = Math.max(0, shake - dt); world.detail(p.x, p.z);
-  if (indoors) { inside.camera(camera, camYaw, Math.min(camPitch - .12, building ? .62 : .55), building ? 3.3 : camDist < 5 ? camDist * .5 : 2.7, dt); if (shake > 0) camera.position.y += rnd(-shake, shake) * .06; }
+  camPos.set(p.x, sh, p.z); atmo.update(dt, air, camPos, clock);
+  scene.fog.near = level.near * (1 - weather.mood.fog * .85); scene.fog.far = level.far * (2.3 - weather.mood.fog * 1.5);
+  atmo.sky.visible = !indoors;
+  if (indoors) { hemi.color.set('#e8ecf4'); hemi.groundColor.set('#6a5a48'); hemi.intensity = .9 + light * .35; sun.color.set('#ffe2bc'); sun.intensity = .7 + light * .5; scene.environmentIntensity = .2; }
+  Object.assign(grade, indoors ? { exposure: .94 + light * .12, sat: 1.04, con: 1.08, glow: .55 } : { exposure: air.exposure, sat: air.sat, con: air.con, glow: .35 + air.night * .65 });
+  grade.shadow.copy(indoors ? WHITE : air.shadow);
+  nearLamps(p, sh, indoors ? 0 : clamp(uNight.value * 1.2 - .1, 0, 1), dt);
+  GLOW.color.setScalar(indoors ? 1.15 : 1 + uNight.value * 1.3);
+  if (camera.near !== (indoors ? .06 : .3)) { camera.near = indoors ? .06 : .3; camera.updateProjectionMatrix(); }
+  shake = Math.max(0, shake - dt); world.detail(p.x, p.z); grass.update(p, dt, !!indoors);
+  if (indoors) { inside.camera(camera, camYaw, Math.min(camPitch - .12, building ? .62 : .55), building ? 3.3 : camDist < 3 ? camDist * .5 : 2.7, dt); if (shake > 0) camera.position.y += rnd(-shake, shake) * .06; }
   const pitch = camPitch, wantD = building ? camDist : world.reach(p.x, p.z, -Math.sin(camYaw) * Math.cos(pitch), -Math.cos(camYaw) * Math.cos(pitch), camDist); camNow = wantD < camNow ? wantD : camNow + (wantD - camNow) * Math.min(1, dt * 5); closeUp = !indoors && !building && !P.car && !P.ride && camNow < 1.5; const dist = P.car || P.ride ? Math.max(2.4, camNow) : camNow;
   if (!indoors) {
   const cp = Math.cos(pitch);
@@ -1386,7 +1374,7 @@ function environment(dt) {
   uHero.value.set(p.x, player.position.y + 1.1, p.z).applyMatrix4(camera.matrixWorldInverse);
   const drunk = clamp((S.high - 20) / 80, 0, 1);
   camera.rotation.z += Math.sin(clock * 1.4) * drunk * 0.14 + (fx.pilz > 0 ? Math.sin(clock * 0.8) * 0.08 : 0) + (fx.pappe > 0 ? Math.sin(clock * 0.6) * 0.16 : 0);
-  const fov = 60 + (fx.pille > 0 ? Math.sin(clock * 7) * 6 : 0) + (fx.brause > 0 ? 14 : 0) + (fx.koks > 0 ? 6 : 0) + (fx.pappe > 0 ? Math.sin(clock * 1.3) * 16 : 0) + Math.sin(clock * 2) * drunk * 6;
+  const fov = (inside.now ? 68 : 60) + (fx.pille > 0 ? Math.sin(clock * 7) * 6 : 0) + (fx.brause > 0 ? 14 : 0) + (fx.koks > 0 ? 6 : 0) + (fx.pappe > 0 ? Math.sin(clock * 1.3) * 16 : 0) + Math.sin(clock * 2) * drunk * 6;
   if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
   const filters = [];
   if (fx.pille > 0) filters.push(`hue-rotate(${Math.round(clock * 140 % 360)}deg)`, 'saturate(1.9)');
@@ -1437,7 +1425,7 @@ function frame(now) {
   renderer.shadowMap.needsUpdate = true; // jedes Bild gleich teuer, sonst zittert es
   if (running) update(dt); else { camYaw += dt * 0.08; world.update(player.position.x, player.position.z); animate(player, P, dt); for (const n of npcs) updateNPC(n, dt); populate(dt); }
   environment(dt); hud(dt);
-  renderer.render(scene, camera);
+  post.render(scene, camera, grade, level.msaa);
   requestAnimationFrame(frame);
 }
 
@@ -1475,5 +1463,5 @@ function persist() {
 setInterval(persist, 5000);
 addEventListener('pagehide', persist);
 window.claude?.hot?.snapshot(() => ({ running, S: { ...S, x: player.position.x, z: player.position.z } }));
-if (location.hostname === 'localhost') window.__game = { diary, saga, npcs, spawnNPC, player, P, dress, openTailor, inside, eco, careers, street, gangs, people, hunt, traffic, land, districts, weather, target, act, skip, command, startBuild, stopBuild, place, get building() { return building; }, removeNPC, enterCar, exitCar, setMode: m => { building.mode = m; }, saveNow: persist, load, closeMenu, menu: () => menuOpen, getS: () => S, truck, arms, ambience, under, stolen, story, moped, openDealer, dealerAt, getWanted: () => wanted, setDay: v => { S.time = Math.floor(S.time / DAY) * DAY + v * DAY; }, life, setCam: (y, pi, d) => { if (y === null) { camPitch = 0.42; camDist = 8.5; } else { camYaw = y; camPitch = pi; camDist = d; } }, jump, bigMap, openMap, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, fx, world, punch, consume, openInv, openShop, openGrill, chunkKind };
+if (location.hostname === 'localhost') window.__game = { grass, post, level: () => level, diary, saga, npcs, spawnNPC, player, P, dress, openTailor, inside, eco, careers, street, gangs, people, hunt, traffic, land, districts, weather, target, act, skip, command, startBuild, stopBuild, place, get building() { return building; }, removeNPC, enterCar, exitCar, setMode: m => { building.mode = m; }, saveNow: persist, load, closeMenu, menu: () => menuOpen, getS: () => S, truck, arms, ambience, under, stolen, story, moped, openDealer, dealerAt, getWanted: () => wanted, setDay: v => { S.time = Math.floor(S.time / DAY) * DAY + v * DAY; }, life, setCam: (y, pi, d) => { if (y === null) { camPitch = 0.42; camDist = 8.5; } else { camYaw = y; camPitch = pi; camDist = d; } }, jump, bigMap, openMap, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, fx, world, punch, consume, openInv, openShop, openGrill, chunkKind };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});

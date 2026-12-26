@@ -11,7 +11,7 @@ export function makeWeather(scene) {
   let kind = 'klar', mood = { grey: 0, fog: 0, wet: 0, white: 0 }, t = 0, bolt = 0, first = true, last = 0;
   function update(dt, time, cam, inside) {
     if (Math.abs(time - last) > 45) first = true; last = time; // nach dem Schlafen sofort das neue Wetter
-    kind = weatherAt(time); const s = seasonOf(time), go = (k, v, sp) => mood[k] += (v - mood[k]) * (first ? 1 : Math.min(1, dt * sp)); const wet = kind === 'regen' || kind === 'sturm';
+    kind = globalThis.__weather || weatherAt(time); const s = seasonOf(time), go = (k, v, sp) => mood[k] += (v - mood[k]) * (first ? 1 : Math.min(1, dt * sp)); const wet = kind === 'regen' || kind === 'sturm';
     go('grey', { klar: 0, wolkig: .4, regen: .75, sturm: .95, nebel: .7, schnee: .6 }[kind], .4); go('fog', kind === 'nebel' ? 1 : wet || kind === 'schnee' ? .35 : 0, .4); go('wet', wet ? 1 : 0, wet ? .15 : .03); go('white', kind === 'schnee' ? 1 : s === 0 ? .55 : 0, .06); uSnow.value = mood.white; uWet.value = mood.wet; uAutumn.value += ((s === 3 ? 1 : 0) - uAutumn.value) * (first ? 1 : Math.min(1, dt * .5)); first = false; season();
     t += dt; rain.visible = wet && !inside; snow.visible = kind === 'schnee' && !inside; const wind = kind === 'sturm' ? .35 : .08;
     if (rain.visible) { for (let i = 0; i < N; i++) { const q = seed[i], y = ((q[1] - t * 17 * q[3]) % 20 + 20) % 20 - 8, x = cam.x + q[0] - y * wind, z = cam.z + q[2]; line.set([x, cam.y + y, z, x + wind * .7, cam.y + y - .65, z], i * 6); } rain.geometry.attributes.position.needsUpdate = true; }

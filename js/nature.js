@@ -25,7 +25,9 @@ function material(o, { sway = 0, low = 1, high = 1, height = 1, turn = 0, snow =
       #endif`);
     s.fragmentShader = 'uniform vec3 uHero; uniform float uSnow; uniform float uAutumn; varying float vH; varying float vTone;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       float t = dot(-vViewPosition, uHero) / dot(uHero, uHero);
-      if (t > 0.0 && t < 0.93 && length(-vViewPosition - uHero * t) < 2.1 && mod(gl_FragCoord.x + 2.0 * gl_FragCoord.y, 5.0) > 0.5) discard;
+      float nah = length(vViewPosition), dit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+      if (nah < 3.0 + dit * 3.0) discard;
+      if (t > 0.0 && t < 0.93 && length(-vViewPosition - uHero * t) < 2.6 && dit < 0.82) discard;
       diffuseColor.rgb *= mix(${low.toFixed(2)}, ${high.toFixed(2)}, vH);
       float grau = dot(diffuseColor.rgb, vec3(0.35, 0.5, 0.15));
       diffuseColor.rgb = mix(diffuseColor.rgb, grau * 1.3 * mix(mix(vec3(2.6, 0.75, 0.2), vec3(2.3, 1.25, 0.2), smoothstep(0.0, 0.55, vTone)), vec3(1.5, 1.25, 0.35), smoothstep(0.6, 1.0, vTone)), uAutumn * ${turn.toFixed(2)});
@@ -72,11 +74,17 @@ const LEAF = new THREE.Color('#76a52c'), PINE = new THREE.Color('#4f7f2e'), GOLD
 export function season() { FAR.leaf[0].mat.color.copy(LEAF).lerp(GOLD, uAutumn.value * .9).lerp(WHITE, Math.min(1, uSnow.value) * .75); FAR.pine[0].mat.color.copy(PINE).lerp(WHITE, Math.min(1, uSnow.value) * .6); }
 for (const k in MODELS) MODELS[k].far = k.startsWith('Pine') ? FAR.pine : k.startsWith('CommonTree') ? FAR.leaf : null;
 
-const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+const C = new THREE.Color(), T = new THREE.Quaternion(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 function instances(parts, list, shadow) {
   return parts.map(({ g, mat }) => {
     const m = new THREE.InstancedMesh(g, mat, list.length);
-    list.forEach(([, x, y, z, s, a], i) => m.setMatrixAt(i, M.compose(P.set(x, y, z), Q.setFromAxisAngle(UP, a), S.setScalar(s))));
+    list.forEach(([, x, y, z, s, a], i) => {
+      // jede Pflanze etwas anders: leicht geneigt, gestreckt und getönt
+      const h = k => { const v = Math.sin(x * 12.9898 + z * 78.233 + k * 37.7) * 43758.5453; return v - Math.floor(v); };
+      Q.setFromAxisAngle(UP, a).premultiply(T.setFromAxisAngle(S.set(h(1) - .5, 0, h(2) - .5).normalize(), h(3) * .06));
+      m.setMatrixAt(i, M.compose(P.set(x, y, z), Q, S.set(s * (.92 + h(4) * .16), s * (.86 + h(5) * .3), s * (.92 + h(6) * .16))));
+      const v = .78 + h(7) * .34; m.setColorAt(i, C.setRGB(v * (.94 + h(8) * .14), v, v * (.9 + h(9) * .14)));
+    });
     m.castShadow = shadow; m.receiveShadow = true; m.userData.shared = true;
     return m;
   });

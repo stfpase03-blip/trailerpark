@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { uMaps, GLSL } from './tex.js';
 export const rnd = (a, b) => a + Math.random() * (b - a);
 export const pick = a => a[Math.floor(Math.random() * a.length)];
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -18,7 +19,7 @@ export function seeded(x, z) {
 
 
 // ---------- Oberflächen: eine kleine Textur mit vier Mustern (Lack, Holz, Blech/Stein, Gras) ----------
-export const uDetail = { value: null }, uSky = { value: new THREE.Color('#a9d8f0') }, uNight = { value: 0 }, uSnow = { value: 0 }, uAutumn = { value: 0 };
+export const uDetail = { value: null }, uSky = { value: new THREE.Color('#a9d8f0') }, uNight = { value: 0 }, uSnow = { value: 0 }, uAutumn = { value: 0 }, uWet = { value: 0 };
 {
   const N = 256, data = new Uint8Array(N * N * 4), r = seeded(7, 7);
   const grid = Float32Array.from({ length: 4096 }, () => r());
@@ -96,15 +97,18 @@ function stone(w, h) {
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.13 * Math.sin(x * 9 + 1) * Math.cos(z * 8) + 0.09 * Math.sin(y * 11 + x * 5); p.setXYZ(i, x * k, y * k, z * k); }
   g.computeVertexNormals(); return pack(g);
 }
+// Rundballen: glatter Zylinder mit weichen Kanten
+const bale = n => pack(new THREE.LatheGeometry([[0.001, -.5], [.4, -.5], [.47, -.47], [.5, -.4], [.5, .4], [.47, .47], [.4, .5], [0.001, .5]].map(([x, y]) => new THREE.Vector2(x, y)), n));
 const GEO = {
-  ball: [pack(new THREE.SphereGeometry(0.5, 8, 6)), pack(new THREE.SphereGeometry(0.5, 16, 11))],
-  cone: [pack(new THREE.ConeGeometry(0.5, 1, 6)), pack(new THREE.ConeGeometry(0.5, 1, 14))],
+  bale: [bale(14), bale(22)],
+  ball: [pack(new THREE.SphereGeometry(0.5, 10, 7)), pack(new THREE.SphereGeometry(0.5, 18, 12))],
+  cone: [pack(new THREE.ConeGeometry(0.5, 1, 10)), pack(new THREE.ConeGeometry(0.5, 1, 18))],
   rock: [stone(6, 4), stone(11, 8)],
   torus: [pack(new THREE.TorusGeometry(0.36, 0.14, 6, 12)), pack(new THREE.TorusGeometry(0.36, 0.14, 9, 22))],
 };
 const Q = new THREE.Quaternion(), E = new THREE.Euler(), R = new THREE.Matrix4(), C = new THREE.Color(), HSL = {};
 // Oberfläche nach Farbe: Laub, Holz, Blech/Stein oder Lack. Ausdrücklich möglich: SIDING (Verkleidung), RIBS (Wellblech), GLOSS (Autolack)
-export const PAINT = 0, WOOD = 1, METAL = 2, LEAF = 3, SIDING = 4, RIBS = 5, GLOSS = 6, WALL = 7, GLASS = 8, TOWER = 9;
+export const PAINT = 0, WOOD = 1, METAL = 2, LEAF = 3, SIDING = 4, RIBS = 5, GLOSS = 6, WALL = 7, GLASS = 8, TOWER = 9, BRICK = 10, CONCRETE = 11, PLASTER = 12, SHINGLE = 13, FABRIC = 14, CHROME = 15, STRAW = 16, DIRT = 17, GRAVEL = 18, ASPHALT = 19, TILE = 20;
 const colors = new Map();
 const look = c => {
   let v = colors.get(c); if (v) return v;
@@ -124,7 +128,7 @@ export class Builder {
     const { pos, nor, col, det, idx } = this, base = pos.length / 3, c = look(color);
     if (kind < 0) kind = c[3];
     // Fuß großer Teile etwas dunkler, als läge dort Schatten und Dreck
-    const foot = shape === 'box' && !rx && !rz && sy > 0.5 && y - sy / 2 < 0.45 ? 0.8 : 1;
+    const ground = y - sy / 2, foot = shape === 'box' && !rx && !rz && sy > 0.5 && ground < 0.45 ? 0.62 : 1;
     if (this.lift) y += this.lift(x, z);
     const turned = rx || ry || rz;
     let m = null; if (turned) m = R.makeRotationFromQuaternion(Q.setFromEuler(E.set(rx, ry, rz))).elements;
@@ -154,7 +158,7 @@ export class Builder {
       for (let k = 0; k < 4; k++) for (const [ca, sa, f] of t.ring) {
         const cap = k === 0 || k === 3, e = cap ? bx : 0, py = k === 0 ? -hy : k === 1 ? -hy + bx : k === 2 ? hy - bx : hy;
         const nx = ca / hx, nz = sa / hz, l = 1 / Math.hypot(nx, nz);
-        put(ca * (hx - e), py, sa * (hz - e), cap ? 0 : nx * l, cap ? (k ? 1 : -1) : 0, cap ? 0 : nz * l, cap ? ca * hx : py, cap ? sa * hz : f * 3.14 * big, 1);
+        put(ca * (hx - e), py, sa * (hz - e), cap ? 0 : nx * l, cap ? (k ? 1 : -1) : 0, cap ? 0 : nz * l, cap ? ca * hx : py, cap ? sa * hz : f * 3.14 * big, k < 2 && !rx && !rz && sy > 0.6 && ground < 0.45 ? 0.62 : 1);
       }
       for (const i of t.idx) idx.push(base + i);
     } else {
@@ -244,45 +248,118 @@ const RIM = k => `float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPositio
 export function soft(mat) {
   mat.onBeforeCompile = s => {
     s.uniforms.uSky = uSky;
-    s.fragmentShader = 'uniform vec3 uSky;\n' + s.fragmentShader.replace('#include <opaque_fragment>', RIM('0.05 + diffuseColor.rgb * 0.35'));
+    s.fragmentShader = 'uniform vec3 uSky;\n' + s.fragmentShader.replace('#include <opaque_fragment>', RIM('0.03 + diffuseColor.rgb * 0.22'));
   };
   mat.customProgramCacheKey = () => 'soft';
   return mat;
 }
-export const MAT = new THREE.MeshPhongMaterial({ vertexColors: true, specular: '#8a8a8a', shininess: 38 });
+// Das Material der Welt (PBR): Kachel, Rauheit, Metall und Normale folgen aus der Oberflächenart
+export const MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
 MAT.onBeforeCompile = s => {
-  s.uniforms.uDetail = uDetail; s.uniforms.uSky = uSky; s.uniforms.uNight = uNight; s.uniforms.uSnow = uSnow;
+  Object.assign(s.uniforms, { uMaps, uSky, uNight, uSnow, uWet });
   // Instanzfarbe streicht nur die Hauswand, nicht Fenster und Türen
-  s.vertexShader = 'attribute vec3 detail; varying vec3 vDet; varying vec2 vSeed; varying float vUp;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-    vDet = detail; vSeed = vec2(0.0); vec3 upN = normal;
+  s.vertexShader = 'attribute vec3 detail; varying vec3 vDet; varying vec3 vSeed; varying float vUp; varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    vDet = detail; vSeed = vec3(0.0); vec3 upN = objectNormal; vec4 wp = vec4(transformed, 1.0);
     #ifdef USE_INSTANCING
-      vSeed = instanceMatrix[3].xz; upN = mat3(instanceMatrix) * upN;
+      vSeed = vec3(instanceMatrix[3].xz, 1.0); upN = mat3(instanceMatrix) * upN; wp = instanceMatrix * wp;
     #endif
-    vUp = normalize(mat3(modelMatrix) * upN).y;`).replace('#include <color_vertex>', `vColor = color;
+    vW = (modelMatrix * wp).xyz; vUp = normalize(mat3(modelMatrix) * upN).y;
+    // bei Häusern: Höhe über dem eigenen Sockel (für Schmutz und Schatten am Boden)
+    #ifdef USE_INSTANCING
+      vSeed.z = transformed.y * length(instanceMatrix[1].xyz) + 0.001;
+    #endif`).replace('#include <color_vertex>', `#include <color_vertex>
+    vColor.rgb = color.rgb;
     #ifdef USE_INSTANCING_COLOR
       if (detail.z > 6.5 && detail.z < 7.5) vColor.rgb *= instanceColor;
     #endif`);
-  s.fragmentShader = 'uniform sampler2D uDetail; uniform vec3 uSky; uniform float uNight; uniform float uSnow; varying vec3 vDet; varying vec2 vSeed; varying float vUp; vec3 lamp = vec3(0.0);\nfloat rnd2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\n' + s.fragmentShader
+  s.fragmentShader = `uniform vec3 uSky; uniform float uNight; uniform float uSnow; uniform float uWet; varying vec3 vDet; varying vec3 vSeed; varying float vUp; varying vec3 vW;
+float rnd2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+${GLSL}
+// Raum hinter der Scheibe: Strahl in eine flache Schachtel (Interior Mapping)
+vec3 room(vec2 f, vec3 v, float r, float lit) {
+  vec3 d = vec3(v.x, v.y, max(v.z, 0.08)); vec3 o = vec3(f * 2.0 - 1.0, 0.0);
+  vec3 k = (sign(d) - o) / d; k.z = 1.4 / d.z; float t = min(min(k.x, k.y), k.z); vec3 h = o + d * t;
+  vec3 wall = mix(vec3(0.5, 0.36, 0.24), vec3(0.3, 0.38, 0.46), step(0.6, fract(r * 7.1)));
+  vec3 c = wall; if (t == k.y) c = d.y < 0.0 ? vec3(0.16, 0.1, 0.07) : vec3(0.75, 0.72, 0.66); if (t == k.x) c = wall * 0.7;
+  if (t == k.z) { float furn = step(abs(h.x + 0.4 - fract(r * 3.3)), 0.35) * step(h.y, -0.25); float pic = step(abs(h.x - 0.35), 0.18) * step(abs(h.y - 0.25), 0.16); c = mix(mix(wall, vec3(0.12, 0.08, 0.06), furn), vec3(0.62, 0.5, 0.34), pic); }
+  return c * (1.0 - 0.3 * h.z / 1.4) * mix(0.16, 1.0, lit);
+}
+vec3 lampC = vec3(0.0); float sRough = 0.8, sMetal = 0.0; vec2 sN = vec2(0.0), sM = vec2(0.0);
+` + s.fragmentShader
     .replace('#include <color_fragment>', `#include <color_fragment>
       float kind = floor(vDet.z + 0.5);
-      vec2 at = kind == 1.0 ? vDet.xy * vec2(0.3, 0.8) : kind == 2.0 ? vDet.xy * 0.45 : kind == 3.0 ? vDet.xy * 0.9 : vDet.xy * 0.22;
-      vec4 tx = texture2D(uDetail, at);
-      if (kind == 1.0) diffuseColor.rgb *= 0.66 + tx.g * 0.62;
-      else if (kind == 2.0) diffuseColor.rgb *= 0.84 + tx.b * 0.32;
-      else if (kind == 3.0) diffuseColor.rgb *= 0.55 + tx.a * 0.95;
-      else if (kind < 5.5) diffuseColor.rgb *= 0.88 + tx.r * 0.24;
-      if (kind == 7.0) diffuseColor.rgb *= 0.9 + tx.r * 0.2;
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.91, 0.96), uSnow * smoothstep(0.35, 0.75, vUp) * (0.55 + tx.b * 0.6));
-      if (kind == 8.0) { float r = rnd2(floor(vDet.xy / vec2(2.4, 3.6)) + floor(vSeed)); if (r > 0.45) lamp = mix(vec3(1.0, 0.72, 0.36), vec3(0.75, 0.85, 1.0), step(0.93, r)) * uNight * (0.5 + r * 0.5); }
-      if (kind == 9.0) { // Glasfassade: Fensterraster, nachts brennt hier und da Licht
-        vec2 g = vDet.xy / vec2(2.7, 3.5), c = floor(g), f = fract(g), w = fwidth(g); float e = clamp(1.2 - max(w.x, w.y) * 1.6, 0.0, 1.0);
-        float pane = smoothstep(0.08 - w.x, 0.08 + w.x, f.x) * smoothstep(0.92 + w.x, 0.92 - w.x, f.x) * smoothstep(0.2 - w.y, 0.2 + w.y, f.y) * smoothstep(0.88 + w.y, 0.88 - w.y, f.y);
-        pane = mix(0.55, pane, e); float r = rnd2(c + floor(diffuseColor.rg * 91.0));
-        diffuseColor.rgb = mix(diffuseColor.rgb * (0.9 + tx.r * 0.2), mix(vec3(0.1, 0.17, 0.24), uSky * 0.55, 0.35 + 0.3 * r * e), pane);
-        if (r > 0.52) lamp = mix(vec3(1.0, 0.74, 0.4), vec3(0.8, 0.88, 1.0), step(0.9, r)) * uNight * pane * (0.35 + r * 0.55);
+      vec2 m = vDet.xy; float layer = 0.0, size = 2.0, amp = 1.0, bumpK = 1.0; bool house = vSeed.z > 0.0;
+      vec3 base = diffuseColor.rgb; float lum = dot(base, vec3(0.3, 0.55, 0.15));
+      if (kind == 1.0) { layer = 1.0; sRough = 0.7; }
+      else if (kind == 2.0) { layer = 2.0; size = 1.5; sRough = 0.85; }
+      else if (kind == 3.0) { layer = 3.0; size = 1.2; sRough = 0.9; }
+      else if (kind == 4.0) { layer = 4.0; sRough = 0.65; }
+      else if (kind == 5.0) { if (house) { layer = 9.0; sRough = 0.8; } else { layer = 5.0; size = 1.2; sRough = 0.45; sMetal = 0.45; } }
+      else if (kind == 6.0) { layer = 0.0; sRough = 0.24; sMetal = 0.2; amp = 0.35; bumpK = 0.2; }
+      else if (kind == 7.0) {
+        float pickR = rnd2(floor(vSeed.xy * 0.5));
+        if (base.r > base.g * 1.45 || (base.r > base.g * 1.12 && pickR < 0.45)) { layer = 6.0; sRough = 0.9; }
+        else if (lum > 0.22 && pickR > 0.55) { layer = 4.0; sRough = 0.65; }
+        else { layer = 8.0; sRough = 0.92; }
       }
-      if (kind == 4.0) { float p = vDet.y / 0.27, w = fwidth(p), f = fract(p); diffuseColor.rgb *= mix(1.0, 0.72 + 0.28 * smoothstep(0.0, 0.1 + w, f) + 0.05 * (1.0 - f), clamp(1.3 - w * 2.5, 0.0, 1.0)); }
-      if (kind == 5.0) { float p = vDet.x / 0.3, w = fwidth(p); diffuseColor.rgb *= mix(0.93, 0.8 + 0.26 * abs(sin(p * 3.14159)), clamp(1.3 - w * 2.5, 0.0, 1.0)); }`)
-    .replace('#include <specularmap_fragment>', 'float specularStrength = kind == 6.0 ? 1.5 : kind == 8.0 || kind == 9.0 ? 0.9 : kind == 1.0 ? 0.05 : kind == 3.0 ? 0.02 : 0.1;')
-    .replace('#include <opaque_fragment>', 'outgoingLight += lamp;\n' + RIM('(kind == 6.0 || kind == 8.0 ? 0.45 : kind == 9.0 ? 0.2 : 0.04) + diffuseColor.rgb * 0.3'));
+      else if (kind == 0.0) { sRough = 0.6; amp = 0.7; bumpK = 0.6; }
+      else if (kind == 8.0) { sRough = 0.08; sMetal = 0.35; amp = 0.0; bumpK = 0.0; }
+      else if (kind == 9.0) { layer = 7.0; size = 3.0; sRough = 0.8; }
+      else if (kind == 10.0) { layer = 6.0; sRough = 0.9; }
+      else if (kind == 11.0) { layer = 7.0; size = 3.0; sRough = 0.88; }
+      else if (kind == 12.0) { layer = 8.0; sRough = 0.92; }
+      else if (kind == 13.0) { layer = 9.0; sRough = 0.8; }
+      else if (kind == 14.0) { layer = 10.0; size = 1.0; sRough = 0.95; }
+      else if (kind == 15.0) { layer = 0.0; sRough = 0.22; sMetal = 1.0; amp = 0.3; bumpK = 0.2; }
+      else if (kind == 16.0) { layer = 14.0; size = 1.2; sRough = 0.9; }
+      else if (kind == 17.0) { layer = 12.0; size = 3.0; sRough = 0.95; }
+      else if (kind == 18.0) { layer = 13.0; size = 2.0; sRough = 0.9; }
+      else if (kind == 19.0) { layer = 11.0; size = 4.0; sRough = 0.85; }
+      else if (kind == 20.0) { layer = 15.0; size = 1.2; sRough = 0.6; }
+      sM = m;
+      vec4 tx = surf(m, layer, size);
+      sN = (tx.ba * 2.0 - 1.0) * bumpK;
+      sRough = clamp(sRough * (0.55 + tx.g * 0.6), 0.05, 1.0);
+      diffuseColor.rgb *= mix(1.0, tx.r * 2.0, amp);
+      if (layer == 6.0) { float mortar = smoothstep(0.66, 0.78, tx.r); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.38, 0.33) * (0.6 + tx.r * 0.5), mortar); }
+      // große Flecken gegen das Kachelmuster
+      float blot = texture(uMaps, vec3(vW.xz / 11.3 + vW.y / 7.9, 8.0)).r - 0.46;
+      diffuseColor.rgb *= 1.0 + blot * 0.55 * amp;
+      // Verwitterung an senkrechten Flächen: Läufer von oben, Spritzschmutz am Sockel
+      if (abs(vUp) < 0.5 && kind != 8.0 && kind != 3.0 && kind != 6.0) {
+        float run = texture(uMaps, vec3(vec2((vW.x + vW.z) * 0.9, vW.y * 0.09), 8.0)).r;
+        diffuseColor.rgb *= 1.0 - smoothstep(0.5, 0.62, run) * 0.2;
+        if (kind == 5.0 || kind == 4.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.08, 0.03), smoothstep(0.535, 0.62, run) * (kind == 5.0 ? 0.55 : 0.2));
+        if (house) { float h = vSeed.z + blot * 1.6; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.09, 0.075, 0.055), smoothstep(1.1, 0.05, h) * 0.45); diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.0, 0.9, vSeed.z)); }
+      }
+      // Moos auf alten Schrägdächern
+      if ((layer == 9.0) && vUp > 0.3) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.1, 0.025), smoothstep(0.5, 0.6, texture(uMaps, vec3(vW.xz / 5.0, 8.0)).r) * 0.6);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.84, 0.92), uSnow * smoothstep(0.35, 0.75, vUp) * (0.55 + tx.r * 0.5));
+      float wet = uWet * (0.45 + 0.55 * smoothstep(0.2, 0.8, vUp));
+      diffuseColor.rgb *= 1.0 - wet * 0.22; sRough = mix(sRough, 0.07, wet * 0.75 * smoothstep(0.1, 0.6, vUp) + wet * 0.3);
+      // ---- Fenster: Raum dahinter, nachts verschieden beleuchtet ----
+      if (kind == 8.0 || kind == 9.0) {
+        vec2 cell = kind == 9.0 ? vec2(2.7, 3.5) : vec2(1.6, 2.4);
+        vec2 g = m / cell, c = floor(g), f = fract(g), w = max(fwidth(g), vec2(0.001));
+        // Zufall je Fenster nach seiner Lage in der Welt: nachts brennt nicht überall oder nirgends Licht
+        float r = rnd2(floor(vec2(vW.x + vW.z + 0.4, vW.y - 0.6) / vec2(2.3, 3.1)) + floor(base.rg * 37.0));
+        float pane = 1.0;
+        if (kind == 9.0) pane = smoothstep(0.08 - w.x, 0.08 + w.x, f.x) * smoothstep(0.92 + w.x, 0.92 - w.x, f.x) * smoothstep(0.2 - w.y, 0.2 + w.y, f.y) * smoothstep(0.88 + w.y, 0.88 - w.y, f.y);
+        float far = clamp(max(w.x, w.y) * 3.0 - 0.3, 0.0, 1.0); pane = mix(pane, 0.55, far);
+        vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(g), s1 = dFdy(g); vec3 nn = normalize(vNormal);
+        vec3 T = normalize(cross(q1, nn) * s0.x + cross(nn, q0) * s1.x + 1e-6), B = normalize(cross(q1, nn) * s0.y + cross(nn, q0) * s1.y + 1e-6), V = normalize(vViewPosition);
+        vec3 ray = vec3(-dot(V, T), -dot(V, B), abs(dot(V, nn)));
+        float on = step(0.5, r);
+        vec3 inside = mix(room(f, ray, r, 0.6), vec3(0.14, 0.12, 0.1), far);
+        float curtain = step(0.7, fract(r * 13.7)) * step(abs(f.x - 0.5), 0.5) * step(0.3, abs(f.x - 0.5));
+        inside = mix(inside, vec3(0.45, 0.3, 0.22) * (0.8 + 0.2 * sin(f.x * 60.0)), curtain);
+        vec3 glass = mix(vec3(0.035, 0.055, 0.075), inside * 0.35, 0.55);
+        diffuseColor.rgb = mix(diffuseColor.rgb, glass, pane);
+        sRough = mix(sRough, 0.07, pane); sMetal = mix(sMetal, 0.55, pane); sN *= 1.0 - pane;
+        lampC = on * uNight * pane * inside * mix(vec3(3.4, 2.2, 1.1), vec3(1.6, 2.1, 3.0), step(0.9, r)) * (0.5 + r);
+      }`)
+    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = sRough;')
+    .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = sMetal;')
+    .replace('#include <normal_fragment_maps>', 'if (dot(sN, sN) > 0.0005) normal = bumped(normal, -vViewPosition, sM, sN);')
+    .replace('#include <opaque_fragment>', 'outgoingLight += lampC;\n' + RIM('(kind == 6.0 ? 0.12 : 0.015) + diffuseColor.rgb * 0.12'));
 };

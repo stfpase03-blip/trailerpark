@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { roadside, mailbox, lot } from './roadside.js';
-import { Builder, seeded, MAT, uDetail, SIDING, RIBS, GLASS, uSnow, uAutumn, uNight } from './util.js';
+import { Builder, seeded, MAT, SIDING, RIBS, GLASS, uSnow, uAutumn, uNight, uWet, STRAW } from './util.js';
+import { Paint, flatMesh, groundMaterial, dropGround, typeOf, noise as grain, ASPHALT as TAR, PAVE, GRAVEL, DIRT, GRASS } from './ground.js';
+import { LANDMARKS, FOOT } from './horizon.js';
+import { cropMeshes } from './crops.js';
+import { uMaps, GLSL } from './tex.js';
 import { DECO, YARD } from './deco.js';
 import { PLACES, scatter } from './outskirts.js';
 import { blob, ribbon, pond } from './water.js';
@@ -30,85 +34,80 @@ export { chunkKind };
 const PAINT = ['#e9e4d4', '#9fd0c7', '#f0c26b', '#d98a8a', '#a9bbe0', '#c9d98f', '#e8a15c', '#b9a6c9'];
 const JUNK = ['#8a5a3c', '#5d6b73', '#b34a3a', '#3f6f8f', '#c2a33a', '#77804f', '#dcdcd4'];
 
-// Körnung für den Boden: feine und grobe Flecken, in Weltkoordinaten
-const noise = (() => {
-  const n = 128, data = new Uint8Array(n * n * 4);
-  const coarse = Array.from({ length: 16 * 16 }, Math.random);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const a = x / 8, b = y / 8, i = a | 0, j = b | 0, u = a - i, v = b - j, c = (p, q) => coarse[(p % 16) + (q % 16) * 16];
-    const soft = c(i, j) * (1 - u) * (1 - v) + c(i + 1, j) * u * (1 - v) + c(i, j + 1) * (1 - u) * v + c(i + 1, j + 1) * u * v;
-    data.set([Math.random() * 255, soft * 255, 0, 255], (x + y * n) * 4);
-  }
-  const t = new THREE.DataTexture(data, n, n);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
-  return t;
-})();
-// Wiese bekommt Halme und gelbliche Flecken, Erde und Beton bekommen Körnung
-const SURFACE = `
-  float green = smoothstep(0.02, 0.12, diffuseColor.g - max(diffuseColor.r, diffuseColor.b));
-  vec4 near = texture2D(uDetail, vW / 2.3), wide = texture2D(uDetail, vW.yx / 7.1 + 0.37);
-  float turf = mix(near.a, wide.a, 0.35), dirt = near.b * 0.6 + wide.b * 0.4;
-  diffuseColor.rgb *= 0.86 + big * 0.26;
-  diffuseColor.rgb = mix(diffuseColor.rgb * (0.7 + dirt * 0.6), diffuseColor.rgb * (0.5 + turf * 0.95) * mix(vec3(1.0), vec3(1.16, 1.0, 0.72), smoothstep(0.45, 0.85, big)), green);
-  float lying = texture2D(uDetail, vW / 1.7).a * 0.6 + wide.a * 0.7;
-  diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.62, 0.3, 0.08), vec3(0.72, 0.5, 0.12), fine), uAutumn * green * smoothstep(0.62, 0.9, lying) * 0.8);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.96), uSnow * smoothstep(0.15, 0.55, big * 0.5 + fine * 0.25 + green * 0.45));
-  float road = 1.0 - smoothstep(0.02, 0.07, max(abs(diffuseColor.r - diffuseColor.g), abs(diffuseColor.g - diffuseColor.b)));
-  diffuseColor.rgb *= 1.0 - uWet * (0.18 + road * 0.22) ;
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.5, 0.58), uWet * road * smoothstep(0.6, 0.72, big) * 0.75);`;
-export { uSnow, uAutumn };
-export const uWet = { value: 0 };
-const GROUND = new THREE.MeshLambertMaterial({ vertexColors: true });
-GROUND.onBeforeCompile = s => {
-  s.uniforms.uNoise = { value: noise }; s.uniforms.uDetail = uDetail; s.uniforms.uSnow = uSnow; s.uniforms.uAutumn = uAutumn; s.uniforms.uWet = uWet;
-  s.vertexShader = 'varying vec2 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xz;');
-  s.fragmentShader = 'uniform sampler2D uNoise; uniform sampler2D uDetail; uniform float uSnow; uniform float uAutumn; uniform float uWet; varying vec2 vW;\n' + s.fragmentShader.replace('#include <color_fragment>',
-    `#include <color_fragment>\nfloat fine = texture2D(uNoise, vW / 9.0).r; float big = texture2D(uNoise, vW / 37.0).g;\n${SURFACE}`);
-};
-// Hügelboden als Gitter, Kuppen heller, steile Stellen erdig
-function* terrain(X, Z, color) {
+export { uSnow, uAutumn, uWet };
+// Teile mit eigener Farbe am Boden (Sandring um Teiche und so)
+const GROUND = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, metalness: 0 });
+// Hügelboden als Gitter; die Farben (Kuppen heller, steile Stellen erdig) werden in die Bodenkarte gemalt
+function* terrain(paint, X, Z, color) {
   const N = 32, g = new THREE.PlaneGeometry(CHUNK, CHUNK, N, N).rotateX(-Math.PI / 2).translate(X + CHUNK / 2, 0, Z + CHUNK / 2);
-  const p = g.attributes.position, col = [], base = new THREE.Color(color), top = new THREE.Color('#c4d65a'), dirt = new THREE.Color('#a48a55'), path = new THREE.Color('#b59a68'), rock = new THREE.Color('#8f8c80'), snowy = new THREE.Color('#eef2f6'), c = new THREE.Color(), sand = new THREE.Color('#c9b77e');
-  for (let i = 0; i < p.count; i++) {
-    if (i % 100 === 99) yield;
-    const x = p.getX(i), z = p.getZ(i), h = soil(x, z), slope = Math.hypot(soil(x + 1, z) - h, soil(x, z + 1) - h);
-    p.setY(i, h - 0.02);
-    c.copy(base).lerp(top, Math.max(0, Math.min(1, (h - 10) / 30) * .5)).lerp(rock, Math.max(0, Math.min(.85, (h - 44) / 30))).lerp(dirt, Math.max(0, Math.min(1, (slope - 0.42) * 2.2))).lerp(rock, Math.max(0, Math.min(1, (slope - 0.75) * 2.5)));
-    const t = near(x, z, false).d, v = near(x, z).d;
-    if (h > 72) c.lerp(snowy, Math.min(1, (h - 72) / 14) * (slope < 1.1 ? 1 : .35));
-    if (t < 2.6) c.lerp(path, Math.min(1, (2.6 - t) / 1.2));
-    if (v < 8) c.lerp(dirt, Math.min(1, (8 - v) / 3));
-    const w = river(x, z);
-    if (w && w.d < 10) c.lerp(sand, Math.min(1, (10 - w.d) / 2.5));
-    const l = lake(x, z); if (l && l.d < 6) c.lerp(sand, Math.min(1, (6 - l.d) / 4));
-    col.push(c.r, c.g, c.b);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { if (i % 100 === 99) yield; p.setY(i, soil(p.getX(i), p.getZ(i)) - 0.02); }
+  const base = new THREE.Color(color), top = new THREE.Color('#c4d65a'), dirt = new THREE.Color('#a48a55'), path = new THREE.Color('#b59a68'), rock = new THREE.Color('#8f8c80'), snowy = new THREE.Color('#eef2f6'), c = new THREE.Color(), sand = new THREE.Color('#c9b77e'), shoulder = new THREE.Color('#9a9384');
+  const own = typeOf(color), rgb = [0, 0, 0], R = paint.res;
+  for (let j = 0; j < R; j++) {
+    if (j % 6 === 5) yield;
+    for (let i = 0; i < R; i++) {
+      const x = X + (i + .5) * paint.step, z = Z + (j + .5) * paint.step, h = soil(x, z), slope = Math.hypot(soil(x + 1, z) - h, soil(x, z + 1) - h), k = j * R + i;
+      const wob = (grain(x * .45, z * .45) - .5) * 2.4;
+      c.copy(base).lerp(top, Math.max(0, Math.min(1, (h - 10) / 30) * .5));
+      let type = own, a = own ? 1 : 0;
+      const put = (col, t, q) => { if (q <= 0) return; q = Math.min(1, q); c.lerp(col, q); if (q > a * .5) { type = t; a = Math.max(a, q); } };
+      put(rock, GRAVEL, Math.min(.85, (h - 44) / 30)); put(dirt, DIRT, (slope - 0.42) * 2.2); put(rock, GRAVEL, (slope - 0.75) * 2.5);
+      if (h > 72) { c.lerp(snowy, Math.min(1, (h - 72) / 14) * (slope < 1.1 ? 1 : .35)); type = DIRT; a = Math.max(a, .6); }
+      const t = near(x, z, false).d + wob * .6, v = near(x, z).d + wob;
+      if (t < 2.6) put(path, DIRT, (2.6 - t) / 1.2);
+      if (v < 8) put(dirt, DIRT, (8 - v) / 3);
+      if (v < 5.6) put(shoulder, GRAVEL, (5.6 - v) / 1.2);
+      const w = river(x, z);
+      if (w && w.d + wob < 10) put(sand, DIRT, (10 - w.d - wob) / 2.5);
+      const l = lake(x, z); if (l && l.d + wob < 6) put(sand, DIRT, (6 - l.d - wob) / 4);
+      const n = c.getHex(THREE.SRGBColorSpace); rgb[0] = n >> 16 & 255; rgb[1] = n >> 8 & 255; rgb[2] = n & 255;
+      paint.col[k * 4] = rgb[0]; paint.col[k * 4 + 1] = rgb[1]; paint.col[k * 4 + 2] = rgb[2];
+      for (let q = 0; q < 4; q++) paint.wgt[k * 4 + q] = type === q + 1 ? 255 * a : 0;
+    }
   }
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.computeVertexNormals();
   // Normalen an den Kachelrändern aus der Höhe, sonst sieht man Nähte
   const n = g.attributes.normal, v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) { if (i % 150 === 149) yield; const x = p.getX(i), z = p.getZ(i); v.set(soil(x - 1, z) - soil(x + 1, z), 2, soil(x, z - 1) - soil(x, z + 1)).normalize(); n.setXYZ(i, v.x, v.y, v.z); }
-  const m = new THREE.Mesh(g, GROUND);
-  m.receiveShadow = true;
-  return m;
+  return g;
 }
 // Landstraße als Band, das dem Gelände folgt
-const ASPHALT = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-ASPHALT.onBeforeCompile = GROUND.onBeforeCompile;
+const ASPHALT = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 1, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+ASPHALT.onBeforeCompile = s => {
+  Object.assign(s.uniforms, { uMaps, uSnow, uWet });
+  s.vertexShader = 'attribute float edge; varying float vEdge; varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = edge; vW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+  s.fragmentShader = `uniform float uSnow; uniform float uWet; varying float vEdge; varying vec3 vW;\n${GLSL}\nfloat sRough = 0.8; vec2 sN = vec2(0.0);\n` + s.fragmentShader
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      vec4 tx = surf(vW.xz, 11.0, 4.0); float big = texture(uMaps, vec3(vW.xz / 19.0, 8.0)).r - 0.46, rag = texture(uMaps, vec3(vW.xz / 2.3, 13.0)).r;
+      // ausgefranster Rand, darunter liegt der Schotter des Bodens
+      if (vEdge > 0.9 + (rag - 0.5) * 0.24) discard;
+      diffuseColor.rgb *= mix(1.0, tx.r * 2.0, 0.9) * (1.0 + big * 0.55);
+      // blankgefahrene Spuren
+      float lane = smoothstep(0.16, 0.0, abs(abs(vEdge - 0.45) - 0.17));
+      diffuseColor.rgb *= 1.0 - lane * 0.13;
+      sN = tx.ba * 2.0 - 1.0; sRough = clamp(0.55 + tx.g * 0.45 - lane * 0.1, 0.1, 1.0);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.7, 0.75, 0.85), uSnow * smoothstep(0.0, 0.25, big + vEdge * 0.3 - lane * 0.2) * 0.85);
+      float pud = uWet * smoothstep(0.5, 0.55, texture(uMaps, vec3(vW.xz / 9.0 + 0.6, 8.0)).r + lane * 0.02);
+      diffuseColor.rgb *= 1.0 - uWet * 0.55 - pud * 0.2; sRough = mix(mix(sRough, sRough * 0.3, uWet), 0.02, pud); sN *= 1.0 - pud;`)
+    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = sRough;')
+    .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(sN.x, 0.0, sN.y, 0.0)).xyz * 0.8);');
+};
+ASPHALT.customProgramCacheKey = () => 'strasse';
 function road(cx, cz) {
   const segs = segmentsIn(cx, cz);
   if (!segs.length) return null;
-  const pos = [], col = [], c = new THREE.Color();
-  const quad = (p, q, r, s, color, lift) => {
+  const pos = [], col = [], edges = [], c = new THREE.Color();
+  const quad = (p, q, r, s, color, lift, e0 = 0, e1 = 0) => {
     c.set(color);
-    for (const [x, z] of [p, q, r, q, s, r]) { pos.push(x, height(x, z) + lift, z); col.push(c.r, c.g, c.b); }
+    for (const [[x, z], e] of [[p, e0], [q, e1], [r, e0], [q, e1], [s, e1], [r, e0]]) { pos.push(x, height(x, z) + lift, z); col.push(c.r, c.g, c.b); edges.push(e); }
   };
   for (const { a, b, k, edge } of segs) {
     // Querrichtung je Ende aus den Nachbarpunkten, sonst klaffen Lücken in Kurven
     const dir = n => { const p = edge.pts[Math.max(0, n - 1)], q = edge.pts[Math.min(edge.pts.length - 1, n + 1)], l = Math.hypot(q.x - p.x, q.z - p.z) || 1; return [-(q.z - p.z) / l, (q.x - p.x) / l]; };
     const na = dir(k - 1), nb = dir(k), A = o => [a.x + na[0] * o, a.z + na[1] * o], Bq = o => [b.x + nb[0] * o, b.z + nb[1] * o];
     const lanes = [-4, -2, 0, 2, 4];
-    for (let n = 0; n < 4; n++) quad(A(lanes[n]), A(lanes[n + 1]), Bq(lanes[n]), Bq(lanes[n + 1]), '#6d6a68', 0.07);
+    for (let n = 0; n < 4; n++) quad(A(lanes[n]), A(lanes[n + 1]), Bq(lanes[n]), Bq(lanes[n + 1]), '#67635f', 0.07, Math.abs(lanes[n]) / 4, Math.abs(lanes[n + 1]) / 4);
     const free = (o, reach, first) => {
       const [x, z] = [(A(o)[0] + Bq(o)[0]) / 2, (A(o)[1] + Bq(o)[1]) / 2], i = Math.floor(x / CHUNK), j = Math.floor(z / CHUNK);
       if (z - j * CHUNK < ROAD && hasRoad(i, j, 'top') || x - i * CHUNK < ROAD && hasRoad(i, j, 'left')) return false;
@@ -119,7 +118,7 @@ function road(cx, cz) {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('edge', new THREE.Float32BufferAttribute(edges, 1));
   const n = new Float32Array(pos.length); for (let i = 1; i < n.length; i += 3) n[i] = 1;
   g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
   const m = new THREE.Mesh(g, ASPHALT);
@@ -130,12 +129,15 @@ function road(cx, cz) {
 export const GLOW = new THREE.MeshBasicMaterial({ vertexColors: true });
 
 // Lichtkegel der Laternen auf dem Boden, nur nachts
-const POOL = new THREE.ShaderMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, uniforms: { uNight }, vertexShader: 'attribute vec3 tint; varying vec2 vU; varying vec3 vT; void main(){ vU = uv; vT = tint; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 vU; varying vec3 vT; uniform float uNight; void main(){ float d = length(vU); float k = smoothstep(1.0, 0.0, d); gl_FragColor = vec4(vT * k * k * uNight * 0.55, 1.0); }' });
+const POOL = new THREE.ShaderMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, uniforms: { uNight }, vertexShader: 'attribute vec3 tint; varying vec2 vU; varying vec3 vT; void main(){ vU = uv; vT = tint; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 vU; varying vec3 vT; uniform float uNight; void main(){ float d = length(vU); float k = smoothstep(1.0, 0.0, d); gl_FragColor = vec4(vT * k * k * uNight * 0.4, 1.0); }' });
 function pools(list) { const pos = [], uv = [], tint = [], idx = [], c = new THREE.Color(); for (const [x, y, z, r, col, wall] of list) { const b = pos.length / 3; c.set(col || '#ffce84'); for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { if (wall) pos.push(x + u * wall[0], y + v * wall[1], z); else pos.push(x + u * r, y, z + v * r); uv.push(u * (wall ? .72 : 1), v * (wall ? .72 : 1)); tint.push(c.r, c.g, c.b); } idx.push(b, b + 2, b + 1, b, b + 3, b + 2); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('tint', new THREE.Float32BufferAttribute(tint, 3)); g.setIndex(idx); const m = new THREE.Mesh(g, POOL); m.renderOrder = 2; return m; }
+
+// Grundfarbe je Kachelart
+const GROUNDS = { gunshop: '#a89a74', berg: '#7f9a52', downtown: '#b4b0a6', cityblock: '#a9a59c', cityshops: '#b0a99a', citypark: '#6fae48', rathaus: '#beb8aa', casino: '#a89a94', strip: '#9a8f98', mainstreet: '#b8b09c', bauland: '#8fae5a', villen: '#7fbf55', industrie: '#9a958a', klinik: '#a7b0a8', kirche: '#7fb552', diner: '#9a968c', dorf: '#8fb85a', saloon: '#a08a62', blocks: '#8f8c80', saegewerk: '#a08a5e', friend: '#93b85a', puff: '#9a6a78', park: '#8fbf55', wild: '#86b944', cabin: '#78ad42', camp: '#9fae5e', junk: '#b09468', forest: '#6f9f3c', field: '#a98f4a', lake: '#8fc25a', party: '#a9a35e', market: '#a7a9a0', home: '#93c058', plot: '#9cc75c', police: '#a7a9a0', baumarkt: '#b4aea2', farm: '#9a8a52', tanke: '#a3a79a', playground: '#8fbf55', bolz: '#86b552', suburb: '#79c458', mode: '#8fbf55', barber: '#8fbf55', slum: '#8a7a5c', hq: '#8a857a', schrott: '#8d7350' };
 
 export class Chunk {
   // leere Sammelstelle, auch fürs selbst Gebaute
-  static blank(r) { return Object.assign(Object.create(Chunk.prototype), { b: new Builder(), d: new Builder(), glow: new Builder(), tops: [], rooms: [], nat: [], gates: [], inst: [], wag: [], signs: new Signs(), pool: [], group: new THREE.Group(), boxes: [], circles: [], things: [], map: [], r }); }
+  static blank(r) { return Object.assign(Object.create(Chunk.prototype), { b: new Builder(), d: new Builder(), glow: new Builder(), tops: [], rooms: [], nat: [], gates: [], inst: [], wag: [], signs: new Signs(), pool: [], crops: [], group: new THREE.Group(), boxes: [], circles: [], things: [], map: [], r }); }
   // Fügt die gesammelten Formen als Netze in eine Gruppe ein; Haushüllen werden eigene Netze
   static *finishing(o, group) {
     const rects = o.gates.map(g => g.rect), parts = rects.length ? [o.b, o.d, o.glow].map(b => b.split(rects)) : null; yield;
@@ -151,7 +153,8 @@ export class Chunk {
     }
     group.add(single); yield;
     const built = o.inst.length ? houses(o.inst, group) : null; if (o.wag.length) wagons(o.wag, group); o.signs.meshes(group); if (o.pool?.length) group.add(pools(o.pool));
-    return { small, nature, merged, single, built };
+    const fruit = o.crops?.length ? cropMeshes(o.crops) : null; if (fruit) group.add(fruit);
+    return { small, nature, merged, single, built, fruit };
   }
   static finish(o, group) { const it = Chunk.finishing(o, group); let s; while (!(s = it.next()).done); return s.value; }
 
@@ -165,20 +168,22 @@ export class Chunk {
     this.boxes = []; this.circles = []; this.things = []; this.map = [];
     this.group = new THREE.Group();
     const b = this.b = new Builder(), flat = this.flat = new Builder();
-    this.d = new Builder(); this.glow = new Builder(); this.rooms = []; this.nat = []; this.gates = []; this.inst = []; this.wag = []; this.signs = new Signs(); this.pool = [];
+    this.d = new Builder(); this.glow = new Builder(); this.rooms = []; this.nat = []; this.gates = []; this.inst = []; this.wag = []; this.signs = new Signs(); this.pool = []; this.crops = [];
     const r = this.r = seeded(cx, cz);
     const X = this.X = cx * CHUNK, Z = this.Z = cz * CHUNK;
     // Orte liegen eben auf ihrer Höhe, die Natur folgt dem Gelände
     const spot = siteAt(cx, cz), hilly = this.hilly = !spot;
+    for (const [kind, x, z] of LANDMARKS) for (const [dx, dz, rad] of FOOT[kind]) if (Math.floor((x + dx) / CHUNK) === cx && Math.floor((z + dz) / CHUNK) === cz) this.circles.push([x + dx, z + dz, rad]);
     this.base = spot?.E || 0;
     this.group.position.y = this.base;
     if (hilly) b.lift = this.d.lift = this.glow.lift = flat.lift = height;
 
     const turf = GANGS[gangOf(cx, cz)], area = this.area = areaOf(cx, cz), bloom = this.bloom = spot ? hooks.bloom(cx, cz) : 60;
-    const ground = { gunshop: '#a89a74', berg: '#7f9a52', downtown: '#b4b0a6', cityblock: '#a9a59c', cityshops: '#b0a99a', citypark: '#6fae48', rathaus: '#beb8aa', casino: '#a89a94', strip: '#9a8f98', mainstreet: '#b8b09c', bauland: '#8fae5a', villen: '#7fbf55', industrie: '#9a958a', klinik: '#a7b0a8', kirche: '#7fb552', diner: '#9a968c', dorf: '#8fb85a', saloon: '#a08a62', blocks: '#8f8c80', saegewerk: '#a08a5e', friend: '#93b85a', puff: '#9a6a78', park: '#8fbf55', wild: '#86b944', cabin: '#78ad42', camp: '#9fae5e', junk: '#b09468', forest: '#6f9f3c', field: '#a98f4a', lake: '#8fc25a', party: '#a9a35e', market: '#a7a9a0', home: '#93c058', plot: '#9cc75c', police: '#a7a9a0', baumarkt: '#b4aea2', farm: '#9a8a52', tanke: '#a3a79a', playground: '#8fbf55', bolz: '#86b552', suburb: '#79c458', mode: '#8fbf55', barber: '#8fbf55', slum: '#8a7a5c', hq: '#8a857a', schrott: '#8d7350' }[this.kind] || '#8fae5a';
+    const ground = GROUNDS[this.kind] || '#8fae5a';
     this.cars = [];
-    if (hilly) this.group.add(yield* terrain(X, Z, ground));
-    else this.rect(ROAD, ROAD, CHUNK - ROAD, CHUNK - ROAD, 0, ground);
+    const paint = this.paint = new Paint(X, Z, hilly ? 64 : 128, ground);
+    this.urbanGround = ['city', 'town', 'village'].includes(spot?.type);
+    const land_ = hilly ? yield* terrain(paint, X, Z, ground) : null;
     yield;
     const top = hasRoad(cx, cz, 'top'), left = hasRoad(cx, cz, 'left');
     if (top || !hilly) this.rect(0, 0, CHUNK, ROAD, 0, top ? '#6d6a68' : ground);
@@ -256,7 +261,14 @@ export class Chunk {
     }
 
     yield;
-    this.group.add(flat.mesh(GROUND, false, true));
+    this.group.add(flat.mesh(MAT, false, true));
+    yield;
+    // Kontaktschatten unter Häusern, Bäumen und Sperrigem, dann der Boden selbst
+    this.blend(paint, cx, cz, ground);
+    { const own = new Set(this.cars.map(c => c.box)); for (const q of this.boxes) if (!own.has(q)) paint.shade(q[0], q[1], q[2], q[3], 1.3, .42); for (const [x, z, r] of this.circles) paint.shade(x - r, z - r, x + r, z + r, .7 + r * .5, .4, true); }
+    yield;
+    if (hilly) { const m = new THREE.Mesh(land_, groundMaterial(paint)); m.receiveShadow = true; m.userData.ground = true; this.group.add(m); }
+    else this.group.add(flatMesh(paint, X, Z, CHUNK, CHUNK));
     yield;
     Object.assign(this, yield* Chunk.finishing(this, this.group)); this.nav = this.rooms.map(m => m.door);
     for (const t of this.things) if (t.type === 'bottle') {
@@ -267,7 +279,13 @@ export class Chunk {
     for (const car of this.cars) { car.mesh = makeCar(car.color); car.mesh.position.set(car.x, 0, car.z); car.mesh.rotation.y = car.yaw; this.group.add(car.mesh); }
     this.b = this.d = this.glow = this.flat = this.nat = this.signs = null;
   }
-  rect(x, z, w, d, y, color, round) { this.flat.sheet(this.X + x + w / 2, y, this.Z + z + d / 2, w, d, color, round); }
+  // Große Flächen werden auf den Boden gemalt; Markierungen bleiben eigene, scharfe Teile
+  rect(x, z, w, d, y, color, round) {
+    if (color === '#8f8b82' && Math.min(w, d) < .1) return; // Plattenfugen liefert die Kachel selbst
+    if (['#e8d96a', '#e4e2d8', '#dedcd2', '#d8d4c8'].includes(color) || Math.min(w, d) < .45) return void this.flat.sheet(this.X + x + w / 2, y, this.Z + z + d / 2, w, d, color, round);
+    const type = typeOf(color), city = this.urbanGround;
+    this.paint.rect(this.X + x, this.Z + z, w, d, color, { round, type, rough: type === PAVE ? (city ? .04 : .2) : type === TAR ? (city ? .08 : .4) : type === GRASS ? .7 : city ? .25 : .7, soft: type === PAVE || type === TAR && city ? .08 : .3 });
+  }
   // Kiste mit Kollision (achsenparallel)
   solid(x, z, w, h, d, color, y = 0) {
     this.b.add('box', x, y + h / 2, z, w, h, d, color, 0, 0, 0, h > 2 && Math.min(w, d) > 1.6 ? (Math.max(w, d) > 23 ? RIBS : SIDING) : -1);
@@ -398,10 +416,8 @@ export class Chunk {
   // Gullys, Risse, Flickstellen, Strommasten
   streets() {
     const X = this.X, Z = this.Z, r = this.r;
-    for (let i = 0; i < 18; i++) {
-      const along = r.range(1, CHUNK - 1), across = r.range(0.8, ROAD - 0.8), h = i % 2;
-      this.flat.add('box', X + (h ? across : along), -0.045 + i * 0.0001, Z + (h ? along : across), r.range(0.06, 0.12), 0.1, r.range(0.8, 2.4), '#4a4745', 0, r() * 3);
-    }
+    // Teerflicken und Ölflecken auf den Ortsstraßen
+    for (let i = 0; i < 7; i++) { const along = r.range(2, CHUNK - 6), across = r.range(1, ROAD - 3), h = i % 2, w = r.range(.8, 3.6), d = r.range(.6, 1.8); this.paint.rect(X + (h ? across : along), Z + (h ? along : across), h ? d : w, h ? w : d, i < 4 ? '#54524f' : '#3f3c3a', { type: TAR, round: i >= 4, rough: .2, soft: .12, alpha: .75 }); }
     for (const [x, z] of [[24, 6.5], [6.5, 40]]) this.flat.add('cyl', X + x, -0.043, Z + z, 1.1, 0.1, 1.1, '#43403e').add('cyl', X + x, -0.04, Z + z, 0.7, 0.1, 0.7, '#57534f');
     for (let i = 0; i < 5; i++) this.flat.add('box', X + 1.4 + i * 1.5, -0.038, Z + ROAD + 0.4, 0.8, 0.1, 0.6, '#d8d4c8');
     const z = Z + ROAD + 0.8, cx = this.cx, cz = this.cz;
@@ -547,27 +563,45 @@ export class Chunk {
     this.bin(x + 5, z + 2);
     this.map.push([x - 3.5, z - 2, 7, 4, '#ffd21f']);
   }
-  // Getreide oder Mais in Reihen
-  *field() {
-    const r = this.r, corn = seeded(Math.floor(this.cx / 2) + 71, Math.floor(this.cz / 2))() < 0.4;
-    for (let dz = 3; dz < 62; dz += corn ? 2.8 : 2.2) {
-      yield;
-      const z = this.Z + dz;
-      for (let dx = 4; dx < 61; dx += 4) {
-        const x = this.X + dx;
-        if (this.blocked(x, z) || this.blocked(x + 2, z) || this.blocked(x - 2, z)) continue;
-        // die Reihen legen sich an den Hang, statt als Stufen in der Luft zu hängen
-        const tilt = this.b.lift ? Math.atan((this.b.lift(x + 2, z) - this.b.lift(x - 2, z)) / 4) : 0, long = 1 / Math.cos(tilt);
-        if (corn) for (let i = -1.5; i < 2; i += 1) {
-          const h = r.range(1.3, 1.8);
-          this.d.add('box', x + i, h / 2, z, 0.12, h, 0.12, '#5f8f32').add('box', x + i, h * 0.6, z, 0.75, 0.06, 0.16, '#74a63c', 0, r.range(-0.8, 0.8), 0.35).add('cone', x + i, h + 0.15, z, 0.24, 0.45, 0.24, '#d9c25a');
-          if (i === -0.5) this.b.add('box', x, 0.35, z, 4 * long, 0.7, 0.5, '#6f9a38', 0, 0, tilt);
-        } else {
-          this.b.add('box', x, 0.24, z, 4.05 * long, 0.48, 0.55, r.pick(['#d6b44a', '#cfa93f', '#dcbc55']), 0, 0, tilt);
-          for (let i = -1.5; i < 2; i += 1) this.d.add('box', x + i + r.range(-0.3, 0.3), 0.5 + r() * 0.12, z + r.range(-0.15, 0.15), r.range(0.6, 1), 0.2, r.range(0.35, 0.6), r.pick(['#e6c862', '#dbb950', '#efd67c']), 0, r.range(-0.5, 0.5), r.range(-0.12, 0.12));
-        }
+  // Kachelgrenzen ohne Straße: die Nachbarfarbe greift in unregelmäßigen Zungen herüber
+  blend(paint, cx, cz, ground) {
+    const X = this.X, Z = this.Z, r = seeded(cx * 7 + 3, cz * 5 + 1);
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      // Straßen decken ihre Grenze selbst ab
+      if (dx === -1 && hasRoad(cx, cz, 'left') || dx === 1 && hasRoad(cx + 1, cz, 'left') || dz === -1 && hasRoad(cx, cz, 'top') || dz === 1 && hasRoad(cx, cz + 1, 'top')) continue;
+      const other = GROUNDS[chunkKind(cx + dx, cz + dz)] || '#8fae5a';
+      if (other === ground) continue;
+      for (let t = 0; t < 64; t += 1.3) {
+        const deep = r.range(.8, 3.6), wide = r.range(1.6, 4);
+        const x = dx ? X + (dx > 0 ? 64 : 0) - deep : X + t - wide / 2, z = dz ? Z + (dz > 0 ? 64 : 0) - deep : Z + t - wide / 2;
+        paint.rect(x, z, dx ? deep * 2 : wide, dz ? deep * 2 : wide, other, { round: true, rough: .8, soft: .9, alpha: r.range(.45, .8) });
       }
     }
+  }
+  // eine Feldpflanze vormerken (wird als Instanz gezeichnet)
+  crop(kind, x, z, a = 0, h = 1, v = 1) { this.crops.push([kind, x, this.hilly ? height(x, z) : 0, z, a, h, v]); }
+  // Getreide, Mais oder Stoppelacker: leicht krumme Reihen mit Fahrspuren und Ackerrand
+  *field() {
+    const r = this.r, big = seeded(Math.floor(this.cx / 2) + 71, Math.floor(this.cz / 2)), k = big(), kind = k < .36 ? 'mais' : k < .9 ? 'weizen' : 'stoppel', X = this.X, Z = this.Z;
+    const gap = kind === 'mais' ? 1.3 : kind === 'weizen' ? .85 : 1.1, step = kind === 'mais' ? .62 : 1.0;
+    this.paint.rect(X + 2.5, Z + 2.5, 59, 59, kind === 'mais' ? '#7a5c3a' : kind === 'weizen' ? '#a8874a' : '#b49a62', { rough: .9, soft: .8 });
+    let row = 0;
+    for (let dz = 3.6; dz < 60.5; dz += gap, row++) {
+      yield;
+      // Traktorspur: zwei Reifenbreiten frei
+      if (row % 9 === 4) { for (let dx = 3; dx < 61; dx += 4) { const bend = (grain((X + dx) / 17, dz / 9) - .5) * 1.4; this.paint.rect(X + dx, Z + dz + bend - .35, 4.2, .34, '#6e5336', { rough: .2, alpha: .85 }); this.paint.rect(X + dx, Z + dz + bend + .4, 4.2, .34, '#6e5336', { rough: .2, alpha: .85 }); } dz += .35; continue; }
+      const from = 3.6 + grain(dz / 4, this.cz) * 1.8, to = 60.4 - grain(dz / 4 + 9, this.cx) * 1.8;
+      for (let dx = from; dx < to; dx += step) {
+        const x = X + dx + r.range(-.12, .12), z = Z + dz + (grain(x / 17, dz / 9) - .5) * 1.4 + r.range(-.07, .07), thin = grain(x / 7 + 3, z / 7);
+        if (thin < .2 || this.blocked(x, z)) continue;
+        const h = (.72 + thin * .5) * r.range(.9, 1.12);
+        this.crop(kind, x, z, r() < .5 ? r.range(-.2, .2) : Math.PI + r.range(-.2, .2), h, .84 + grain(x / 13, z / 13) * .34);
+      }
+    }
+    // Ackerrand: Unkraut und ein paar Zaunpfähle
+    for (let i = 0; i < 40; i++) { const e = i % 4, t = r.range(2, 62), q = r.range(.8, 2.6), x = X + (e === 0 ? q : e === 1 ? 64 - q : t), z = Z + (e === 2 ? q : e === 3 ? 64 - q : t); if (!this.blocked(x, z)) this.grow(r() < .8 ? 'Grass_Wispy_Tall' : 'Bush_Common', x, z, r.range(.35, .8)); }
+    for (let t = 3; t < 62; t += 3.4) for (const [x, z] of [[X + t, Z + 1.6], [X + 1.6, Z + t]]) if (!this.blocked(x, z) && r() < .92) this.d.add('box', x, .5, z, .13, r.range(.9, 1.15), .13, '#7a6248', r.range(-.08, .08), r() * 3, r.range(-.08, .08));
+    if (kind === 'stoppel') for (let i = 0; i < 6; i++) { const x = X + r.range(8, 56), z = Z + r.range(8, 56); if (!this.blocked(x, z)) { this.b.add('bale', x, .75, z, 1.5, 1.35, 1.5, '#d2b263', 0, r() * 3, 1.5708, STRAW); this.circles.push([x, z, .85]); } }
     if (r() < 0.35) { const x = this.X + r.range(10, 54), z = this.Z + r.range(10, 54); if (!this.blocked(x, z)) { this.b.add('box', x, 1.2, z, 0.14, 2.4, 0.14, '#6e543a').add('box', x, 1.7, z, 1.6, 0.12, 0.12, '#6e543a').add('box', x, 1.55, z, 0.7, 0.8, 0.3, '#a8473a').add('ball', x, 2.4, z, 0.45, 0.45, 0.45, '#e0b98a').add('cone', x, 2.75, z, 0.8, 0.35, 0.8, '#8a6a30'); this.circles.push([x, z, 0.3]); } }
   }
   // Wasser und Brücken
@@ -668,7 +702,7 @@ export class World {
         if (!this.chunks.has((cx + dx) + ',' + (cz + dz))) this.queue.push([cx + dx, cz + dz, dx * dx + dz * dz]);
       this.queue.sort((a, b) => a[2] - b[2]);
       for (const [k, c] of this.chunks) if (Math.abs(c.cx - cx) > VIEW + 1 || Math.abs(c.cz - cz) > VIEW + 1) {
-        this.scene.remove(c.group); c.group.traverse(o => { if (o.userData.sign) { o.material.map.dispose(); o.material.dispose(); } if (o.isInstancedMesh) o.dispose(); else if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); }); this.chunks.delete(k);
+        this.scene.remove(c.group); c.group.traverse(o => { if (o.userData.ground) dropGround(o); if (o.userData.sign) { o.material.map.dispose(); o.material.dispose(); } if (o.isInstancedMesh) o.dispose(); else if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); }); this.chunks.delete(k);
       }
     }
     // Pro Bild höchstens ein paar Millisekunden bauen, sonst hängt das Laufen
@@ -689,7 +723,7 @@ export class World {
   refresh(cx, cz) {
     const k = cx + ',' + cz, old = this.chunks.get(k);
     if (!old) return;
-    this.scene.remove(old.group); old.group.traverse(o => { if (o.userData.sign) { o.material.map.dispose(); o.material.dispose(); } if (o.isInstancedMesh) o.dispose(); else if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); });
+    this.scene.remove(old.group); old.group.traverse(o => { if (o.userData.ground) dropGround(o); if (o.userData.sign) { o.material.map.dispose(); o.material.dispose(); } if (o.isInstancedMesh) o.dispose(); else if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); });
     const c = new Chunk(cx, cz); this.chunks.set(k, c); this.scene.add(c.group);
     // steht man gerade in einem Haus dieser Kachel, bleibt dessen Hülle verborgen
     const r = this.inside && c.rooms.find(q => q.id === this.inside.room.id); if (r) { this.inside.room = r; r.hide.visible = false; }
@@ -743,6 +777,15 @@ export class World {
     return flat ? free : max;
   }
   // Nur zeichnen, was man sieht: Schatten und Kleinkram nur nah, weit Entferntes gar nicht
+  // Die nächsten Lichtquellen (Laternen, Türlampen, Schilder) rund um den Spieler
+  lamps(x, z, n) {
+    const list = [];
+    for (const c of this.chunks.values()) {
+      if (!c.pool || Math.abs(c.X + CHUNK / 2 - x) > CHUNK || Math.abs(c.Z + CHUNK / 2 - z) > CHUNK) continue;
+      for (const [px, py, pz, r, col] of c.pool) { if (!r) continue; const d = (px - x) ** 2 + (pz - z) ** 2; if (d < 900) list.push({ x: px, y: py + c.group.position.y, z: pz, r, col: col || '#ffce84', d }); }
+    }
+    return list.sort((a, b) => a.d - b.d).slice(0, n);
+  }
   detail(x, z) {
     for (const c of this.chunks.values()) {
       const d = Math.hypot(Math.max(c.X - x, 0, x - c.X - CHUNK), Math.max(c.Z - z, 0, z - c.Z - CHUNK)), mid = Math.hypot(c.X + 32 - x, c.Z + 32 - z), n = c.nature;
@@ -753,7 +796,8 @@ export class World {
       if (c.built) { c.built.near.visible = mid < this.lod * 1.1; c.built.far.visible = !c.built.near.visible; if (c.built.near.visible) for (const m of c.built.near.children) m.castShadow = d < 14; }
       if (c.merged) { c.single.visible = d < 3; c.merged.visible = d >= 3; }
       c.small.visible = mid < this.small;
-      if (n) { n.near.visible = mid < this.lod; for (const m of n.near.children) m.castShadow = mid < 34; n.far.visible = !n.near.visible; n.grass.visible = mid < this.lod * 0.9; n.rocks.visible = mid < this.small; }
+      if (c.fruit) { const part = d < 24 ? 1 : d < 60 ? .6 : .3; for (const m of c.fruit.children) m.count = Math.ceil(m.userData.full * part); }
+      if (n) { n.near.visible = mid < this.lod || d < 24; for (const m of n.near.children) m.castShadow = mid < 34; n.far.visible = !n.near.visible; n.grass.visible = mid < this.lod * 0.9; n.rocks.visible = mid < this.small; }
     }
   }
   lod = 44; small = 70; far = 140;

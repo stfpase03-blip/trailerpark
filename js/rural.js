@@ -1,5 +1,5 @@
 // Villen, Industrie, Wohnblocks, Klinik, Kirche, Diner, Dörfer, Hillbilly-Stadt, Sägewerk und Bauland
-import { TOWER, GLASS, METAL, SIDING, RIBS } from './util.js';
+import { TOWER, GLASS, METAL, SIDING, RIBS, STRAW } from './util.js';
 import { row, pavement, cars, lamp, CARC, TINTS } from './city.js';
 import { DECO } from './deco.js';
 import { hooks } from './world.js';
@@ -66,7 +66,8 @@ export const RURAL = {
     const { X, Z, r, d } = c, N = ['haus_1story_gableroof', 'haus_2story_gableroof', 'haus_1story', 'haus_2story'];
     [[21, 21, 0], [46, 21, 0], [21, 52, 2], [48, 52, 2]].forEach(([x, z, f], i) => { const s = f ? -1 : 1, n = r.pick(N), shop = i === 1 && (c.cx + c.cz) % 2 === 0 ? 'supermarkt' : i === 2 && (c.cx + c.cz) % 2 ? 'bar' : null, h = c.house(n, X + x, Z + z, f, { tint: r.pick(['#e8dcc0', '#d8c4a0', '#c4a88a', '#dcd8cc', '#c8a090']), type: shop || 'wohnung', floors: +n[5], public: !!shop, shop, free: true, name: shop ? 'Dorfladen' : 'Bauernhaus' }); if (shop) c.label(h, shop === 'bar' ? 'DORFKRUG' : 'DORFLADEN', shop === 'bar' ? 'Stammtisch jeden Tag' : 'Alles, was man braucht', shop === 'bar' ? '#ffb04a' : '#f2e3b8', 3.6, 3.45, shop === 'bar' ? 'neon' : 'holz');
       for (let k = 0; k < 5; k++) { d.add('box', X + x - 6 + k * 3, .5, Z + z + s * 9, .12, 1, .12, '#f1ede2'); if (k < 4 && k !== 1) for (const y of [.4, .8]) d.add('box', X + x - 4.5 + k * 3, y, Z + z + s * 9, 3, .1, .06, '#f1ede2'); } d.add('box', X + x + 7, .16, Z + z + s * 6, 3, .28, 2.2, '#6e4d33'); for (let k = 0; k < 12; k++) d.add('rock', X + x + 5.8 + (k % 6) * .5, .4, Z + z + s * 5.5 + (k > 5) * .9, .4, .4, .4, r.pick(['#4f9a3c', '#6fae42', '#c4632f'])); c.tree(X + x - 8, Z + z + s * 5, r.range(1, 1.3), false); });
-    c.b.add('cyl', X + 36, .5, Z + 36, 2, 1, 2, '#9a958a').add('box', X + 36, 2.3, Z + 36, 2.6, .12, 2, '#6a4a34', 0, 0, .3); for (const s of [-.9, .9]) c.cyl(X + 36 + s, Z + 36, .12, 2.3, '#6e4d33', true); c.circles.push([X + 36, Z + 36, 1.1]); for (let i = 0; i < 3; i++) { c.b.add('cyl', X + 56 + (i % 2) * 1.6, .75, Z + 34 + i * 1.5, 1.5, 1.5, 1.5, '#d9b95a', 0, r(), 1.57); } if (r() < .6) c.car(X + 33, Z + 24, r.pick(RUSTY)); cars(c, [[34, 50]]);
+    for (const [x, z] of [[10.4, 30], [34, 10.4], [52, 37]]) lamp(c, X + x, Z + z);
+    c.b.add('cyl', X + 36, .5, Z + 36, 2, 1, 2, '#9a958a').add('box', X + 36, 2.3, Z + 36, 2.6, .12, 2, '#6a4a34', 0, 0, .3); for (const s of [-.9, .9]) c.cyl(X + 36 + s, Z + 36, .12, 2.3, '#6e4d33', true); c.circles.push([X + 36, Z + 36, 1.1]); for (let i = 0; i < 3; i++) { c.b.add('bale', X + 56 + (i % 2) * 1.6, .75, Z + 34 + i * 1.5, 1.5, 1.35, 1.5, '#d2b263', 0, r(), 1.5708, STRAW); } if (r() < .6) c.car(X + 33, Z + 24, r.pick(RUSTY)); cars(c, [[34, 50]]);
   },
   saloon(c) {
     const { X, Z, r, b } = c; c.rect(9, 9, 55, 55, .02, '#a08a62'); const L = [['ZUM ROSTIGEN NAGEL', 'Saloon', 'saloon', '#8a5a3a'], ['KRAMLADEN KNOLLE', 'Alles außer neu', 'supermarkt', '#a89468'], ['WILD & WAFFEN', 'Felle · Fleisch · Flinten', 'waffen', '#7a7a5a'], ['BART AB', 'Barbier', 'barber', '#b0705a'], ['OMA BERTAS KÜCHE', 'Eintopf täglich', 'diner', '#9a6a5a']], k = Math.abs(c.cx * 2 + c.cz) % 5;

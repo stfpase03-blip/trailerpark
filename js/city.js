@@ -15,6 +15,7 @@ export function row(c, side, names, from, to, o = {}) {
     const [x, z] = side === 0 ? [m, 64 - 4.4] : side === 2 ? [73 - m, 9 + 5.6] : side === 1 ? [64 - 4.4, 73 - m] : [9 + 5.6, m];
     const shop = o.shops && r() < o.shops ? r.pick(o.kinds || ['baecker', 'apotheke', 'buch', 'elektro', 'supermarkt', 'bar', 'diner']) : null, floors = +n[5] || 1, S = shop && SHOPS[shop], title = shop && r.pick(S[0]);
     const h = c.house(n, X + x, Z + z, side, { tint, type: shop || (r() < .12 && floors > 1 && !o.homes ? 'buero' : 'wohnung'), floors, public: !!shop, shop, name: title || (floors > 2 ? 'Mietshaus' : 'Stadthaus') });
+    facade(c, X + x, Z + z, side, sizeOf(n), shop && !h.room.own ? S[2] : null);
     if (shop && !h.room.own) c.label(h, title, S[1], S[2], Math.min(4.2, w * .6), 3.45, S[3] || 'tafel');
     if (shop && r() < .7) { const t = w / 2 - .35, f = side, sn = [0, 1, 0, -1][f], cs = [1, 0, -1, 0][f], bx = X + x + t * cs + sn * 4.15, bz = Z + z - t * sn + cs * 4.15, y = 4.55; c.b.add('box', bx - sn * .1, y + .36, bz - cs * .1, sn ? 1.5 : .06, .06, cs ? 1.5 : .06, '#26282c').add('box', bx, y, bz, sn ? 1.24 : .1, .62, cs ? 1.24 : .1, '#26282c'); c.sign(bx + cs * .06, y, bz - sn * .06, ({ baecker: 'BÄCKER', apotheke: 'PILLEN', buch: 'BÜCHER', elektro: 'KABEL', supermarkt: 'OFFEN', bar: 'BIER', diner: 'ESSEN' })[shop] || 'OFFEN', '', 1.18, 'neon', ({ apotheke: '#7dff8a', bar: '#ffb04a', diner: '#ff5a6a', elektro: '#5fd0ff' })[shop] || '#ffd23a', (f + 1) % 4 * Math.PI / 2); } // Ausleger quer zur Straße
     at += w + .12;
@@ -23,6 +24,43 @@ export function row(c, side, names, from, to, o = {}) {
 const widths = {}, offs = { haus_2story_double: -.6, haus_4story: -.6 };
 for (const n of ['haus_1story_sign', 'haus_2story_2', 'haus_2story_balcony', 'haus_2story_center', 'haus_2story_columns', 'haus_2story_double', 'haus_2story_sign', 'haus_2story_stairs', 'haus_2story_wide', 'haus_2story', 'haus_2story_gableroof', 'haus_3story_balcony', 'haus_3story_small', 'haus_4story_center', 'haus_4story', 'haus_4story_wide_2doors', 'haus_4story_wide_2doors_roof', 'haus_2story_wide_2doors', 'haus_6story_stack']) widths[n] = sizeOf(n)[0];
 export const HIGH = ['haus_4story_center', 'haus_4story', 'haus_6story_stack', 'haus_3story_small', 'haus_3story_balcony'], MID = ['haus_2story_balcony', 'haus_2story_center', 'haus_2story_double', 'haus_3story_balcony', 'haus_2story_columns', 'haus_2story_stairs'], SHOPROW = ['haus_2story_sign', 'haus_1story_sign', 'haus_2story_2', 'haus_2story_wide'];
+
+// Was die Fassaden plastisch macht: Fallrohr, Klimageräte, Markise, Feuerleiter, Schornstein und Antennen
+function facade(c, x, z, side, size, awning) {
+  const { b, d, r } = c, [w, high] = size, sn = [0, 1, 0, -1][side], cs = [1, 0, -1, 0][side], ry = side * Math.PI / 2, F = 3.56;
+  // u: entlang der Fassade, out: aus der Wand heraus
+  const add = (to, shape, u, y, out, du, h, dp, color, kind, tilt = 0) => to.add(shape, x + u * cs + sn * out, y, z - u * sn + cs * out, sn ? dp : du, h, sn ? du : dp, color, cs * tilt, 0, -sn * tilt, kind);
+  const top = Math.min(high, 26);
+  if (r() < .7) { const u = (r() < .5 ? -1 : 1) * (w / 2 - .14); add(d, 'cyl', u, top / 2, F + .08, .12, top - .3, .12, '#6a7278', METAL); add(d, 'box', u, top - .2, F + .1, .26, .22, .2, '#6a7278', METAL); }
+  for (let y = 4.9; y < top - 1.2; y += 3.2) if (r() < .28) { const u = r.range(-w / 2 + .8, w / 2 - .8); add(d, 'box', u, y - .5, F + .18, .78, .52, .34, '#d8d8d2', METAL); add(d, 'box', u - .1, y - .5, F + .36, .42, .42, .03, '#4a4e54', METAL); add(d, 'box', u, y - .8, F + .16, .7, .05, .3, '#55585e', METAL); }
+  if (awning && r() < .75) {
+    const aw = Math.min(w - .5, 4.6), col = r.pick(['#a8392f', '#2f6a4a', '#2f4a7a', '#c08a2a']), n = Math.max(4, Math.round(aw / .42));
+    for (let i = 0; i < n; i++) { const u = -aw / 2 + (i + .5) * aw / n, cc = i % 2 ? '#e8e2d2' : col; add(d, 'box', u, 2.78, F + .48, aw / n, .05, 1.02, cc, 14, .34); add(d, 'box', u, 2.52, F + .96, aw / n * .9, .18, .03, cc, 14); }
+  }
+  // Feuerleiter an hohen Häusern
+  if (high > 9 && high < 20 && r() < .4) {
+    const u = (r() < .5 ? -1 : 1) * Math.max(0, w / 2 - 1.3);
+    for (let y = 4.3; y < high - 1.5; y += 3.2) { add(d, 'box', u, y, F + .42, 1.9, .06, .8, '#2e2f33', METAL); add(d, 'box', u, y + .95, F + .8, 1.9, .05, .05, '#2e2f33', METAL); for (let k = -4; k <= 4; k++) add(d, 'box', u + k * .23, y + .48, F + .8, .03, .95, .03, '#2e2f33', METAL); for (let k = 0; k < 9; k++) add(d, 'box', u - .7 + k * .17, y + .35 + k * .34, F + .34, .3, .04, .42, '#38393e', METAL); }
+  }
+  // Dach: Schornstein, Lüfter, Antenne
+  if (r() < .8) add(b, 'box', r.range(-w / 3, w / 3), high + .35, -r.range(.3, 1.8), .6, 1.1, .6, '#8a5a48', 10);
+  if (r() < .5) add(d, 'box', r.range(-w / 3, w / 3), high + .25, r.range(-1, 1), 1.1, .5, .8, '#9aa0a4', METAL);
+  if (r() < .4) { const u = r.range(-w / 3, w / 3); add(d, 'cyl', u, high + .8, 0, .05, 1.8, .05, '#4a4e54', METAL); for (const y of [1.2, 1.5]) add(d, 'box', u, high + y, 0, .7, .03, .03, '#4a4e54', METAL); }
+}
+
+// Gehwegmöbel in kleinen Gruppen: Bank mit Kübel, Zeitungskästen, Fahrradbügel, Verteilerkasten, Poller
+function clutter(c) {
+  const { X, Z, r, d } = c;
+  // entlang beider Straßenkanten; t läuft die Kante entlang
+  for (const along of [true, false]) for (const t of [19, 30, 43, 57]) {
+    const k = r() * 6 | 0, at = (u, v) => along ? [X + u, Z + v] : [X + v, Z + u], box = (u, y, v, lu, h, lv, col, kind) => { const [x, z] = at(u, v); d.add('box', x, y, z, along ? lu : lv, h, along ? lv : lu, col, 0, 0, 0, kind); }, hit = (u, v, rad) => { const [x, z] = at(u, v); c.circles.push([x, z, rad]); };
+    if (k === 0) { box(t, .48, 10.35, 1.7, .07, .5, '#8a5a34', 1); box(t, .82, 10.58, 1.7, .35, .06, '#8a5a34', 1); for (const s of [-.75, .75]) box(t + s, .24, 10.35, .08, .48, .5, '#33363c', METAL); hit(t - .5, 10.4, .4); hit(t + .5, 10.4, .4); box(t + 1.5, .3, 10.35, .7, .6, .7, '#8a8780', 11); const [x, z] = at(t + 1.5, 10.35); d.add('ball', x, .85, z, .8, .7, .8, '#3f7f38'); hit(t + 1.5, 10.35, .45); }
+    else if (k === 1) { for (const [u, col] of [[0, '#2f5f9a'], [.55, '#c4392f'], [1.1, '#d8a02a']]) { box(t + u, .55, 9.75, .45, 1.1, .4, col, METAL); box(t + u, .86, 9.54, .32, .28, .02, '#d8dce0', 8); } hit(t + .55, 9.75, .7); }
+    else if (k === 2) { for (let i = 0; i < 4; i++) { const [x, z] = at(t + i * .6, 9.8); d.add('torus', x, .42, z, .85, .85, .5, '#8d9499', 0, along ? Math.PI / 2 : 0, 0, METAL); } hit(t + .4, 9.8, .45); hit(t + 1.4, 9.8, .45); }
+    else if (k === 3) { box(t, .68, 10.6, 1.1, 1.36, .42, '#7a8288', METAL); box(t, .68, 10.38, .02, 1.2, .01, '#3a4046'); box(t + .25, .9, 10.38, .3, .2, .01, '#ffd23a'); hit(t, 10.6, .55); }
+    else if (k === 4) for (let i = 0; i < 3; i++) { const [x, z] = at(t + i * 1.2, 9.45); d.add('cyl', x, .42, z, .18, .84, .18, '#3a4048', 0, 0, 0, METAL).add('ball', x, .86, z, .2, .14, .2, '#c8ccd0'); hit(t + i * 1.2, 9.45, .12); }
+  }
+}
 
 // Pflaster, Bordstein, Laternen, Bäume, Hydranten, Mülleimer
 export function pavement(c, color = '#a9a59c') {
@@ -33,6 +71,7 @@ export function pavement(c, color = '#a9a59c') {
   for (const [x, z] of [[10.3, 24], [10.3, 48], [26, 10.3], [50, 10.3]]) lamp(c, X + x, Z + z);
   for (const [x, z] of [[10.6, 34], [38, 10.6]]) { c.cyl(X + x, Z + z, .6, .95, '#4a5a52', true); c.thing('trash', X + x, Z + z, 1.5); }
   c.cyl(X + 10.4, Z + 14, .34, .8, '#c4392f', true); d.add('ball', X + 10.4, .82, Z + 14, .36, .3, .36, '#c4392f');
+  clutter(c);
 }
 export function lamp(c, x, z) { c.pool.push([x + .7, .055, z, 6.5]); c.cyl(x, z, .16, 4.6, '#3a4048', true); c.b.add('box', x + .5, 4.6, z, 1.2, .1, .16, '#3a4048'); c.glow.add('box', x + .95, 4.52, z, .5, .08, .24, '#ffe7a8'); }
 export const cars = (c, list) => { for (const [x, z] of list) if (c.r() < .75) c.car(c.X + x, c.Z + z, c.r.pick(CARC)); };
