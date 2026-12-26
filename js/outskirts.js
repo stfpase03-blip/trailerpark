@@ -25,7 +25,7 @@ const P = {
     for (let i = 0; i < 3; i++) c.thing('scrap', X + 50, Z + 52 + i * 3, 2);
   },
   tanke(c) {
-    const X = c.X, Z = c.Z, b = c.b, d = c.d, r = c.r;
+    const X = c.X, Z = c.Z, b = c.b, d = c.d, r = c.r; c.pool.push([X + 25, .06, Z + 35.5, 12, '#eaf4ff'], [X + 44, .06, Z + 27, 7, '#fff0c0']); c.glow.add('box', X + 21, 4.46, Z + 35.5, 1.6, .06, 6, '#f4faff').add('box', X + 29, 4.46, Z + 35.5, 1.6, .06, 6, '#f4faff');
     c.rect(12, 12, 48, 34, 0.03, '#8d8a85');
     c.solid(X + 44, Z + 20, 14, 3.8, 8, '#f4f1e6');
     b.add('box', X + 44, 4.0, Z + 20, 14.6, 0.5, 8.6, '#1f9a8a').add('box', X + 44, 1.6, Z + 24.05, 9, 2.2, 0.08, '#2f4a60');

@@ -34,7 +34,7 @@ export function pavement(c, color = '#a9a59c') {
   for (const [x, z] of [[10.6, 34], [38, 10.6]]) { c.cyl(X + x, Z + z, .6, .95, '#4a5a52', true); c.thing('trash', X + x, Z + z, 1.5); }
   c.cyl(X + 10.4, Z + 14, .34, .8, '#c4392f', true); d.add('ball', X + 10.4, .82, Z + 14, .36, .3, .36, '#c4392f');
 }
-export function lamp(c, x, z) { c.cyl(x, z, .16, 4.6, '#3a4048', true); c.b.add('box', x + .5, 4.6, z, 1.2, .1, .16, '#3a4048'); c.glow.add('box', x + .95, 4.52, z, .5, .08, .24, '#ffe7a8'); }
+export function lamp(c, x, z) { c.pool.push([x + .7, .055, z, 6.5]); c.cyl(x, z, .16, 4.6, '#3a4048', true); c.b.add('box', x + .5, 4.6, z, 1.2, .1, .16, '#3a4048'); c.glow.add('box', x + .95, 4.52, z, .5, .08, .24, '#ffe7a8'); }
 export const cars = (c, list) => { for (const [x, z] of list) if (c.r() < .75) c.car(c.X + x, c.Z + z, c.r.pick(CARC)); };
 // Glasturm: wenige Dreiecke, aber hoch hinaus. Unten ein begehbares Foyer
 export function tower(c, x, z, w, dp, h, color, name, type = 'buero') {
@@ -73,7 +73,10 @@ export const CITY = {
     const { X, Z, r, b } = c; c.rect(9, 9, 55, 55, .02, '#6fae48'); c.rect(34.5, 9, 4, 55, .035, '#c9b48a'); c.rect(9, 34.5, 55, 4, .036, '#c9b48a');
     for (let i = 0; i < 26; i++) { const x = r.range(13, 61), z = r.range(13, 61); if (Math.abs(x - 36.5) > 4 && Math.abs(z - 36.5) > 4) c.tree(X + x, Z + z, r.range(.85, 1.35), r() < .2); }
     for (const [x, z, f] of [[32, 30, 1], [41, 30, 1], [32, 43, -1], [41, 43, -1]]) { b.add('box', X + x, .5, Z + z, 2.4, .1, .6, '#8a5a34').add('box', X + x, .85, Z + z - f * .3, 2.4, .5, .08, '#8a5a34'); c.boxes.push([X + x - 1.2, Z + z - .35, X + x + 1.2, Z + z + .35]); }
-    b.add('box', X + 36.5, .8, Z + 36.5, 2, 1.6, 2, '#c9c5ba').add('cyl', X + 36.5, 2.6, Z + 36.5, .7, 2.2, .7, '#5f8f7a', 0, 0, 0, METAL).add('ball', X + 36.5, 3.9, Z + 36.5, .6, .7, .6, '#5f8f7a', 0, 0, 0, METAL).add('box', X + 36.9, 3.2, Z + 36.8, .2, 1.1, .2, '#5f8f7a', -.9, 0, 0, METAL); c.boxes.push([X + 35.5, Z + 35.5, X + 37.5, Z + 37.5]);
+    b.add('box', X + 36.5, .8, Z + 36.5, 2, 1.6, 2, '#c9c5ba').add('box', X + 36.5, 1.68, Z + 36.5, 2.3, .16, 2.3, '#b8b2a4').add('box', X + 36.5, .12, Z + 36.5, 2.6, .24, 2.6, '#b8b2a4'); { // Denkmal des Stadtgründers mit Dose und Vokuhila
+      const m = (k, x, y, z, a, h, t, rx = 0, rz = 0) => b.add(k, X + 36.5 + x, 1.76 + y, Z + 36.5 + z, a, h, t, '#5f8f7a', rx, 0, rz, METAL); for (const q of [-1, 1]) { m('cyl', q * .2, .5, q * .06, .27, 1.05, .3, q * -.08, q * .06); m('ball', q * .22, .08, q * .06 + .1, .26, .18, .48); } m('ball', 0, 1.1, 0, .72, .5, .5); m('ball', 0, 1.42, .06, .82, .72, .62); m('ball', 0, 1.78, 0, .98, .42, .46); m('cyl', 0, 2.03, 0, .2, .2, .2); m('ball', 0, 2.27, .03, .4, .5, .44); m('ball', 0, 2.32, -.08, .46, .44, .4); m('ball', 0, 2.02, -.2, .38, .46, .14);
+      m('cyl', .62, 2.02, .04, .2, .62, .2, 0, -.75); m('cyl', .82, 2.52, .08, .17, .6, .17, 0, .1); m('ball', .8, 2.84, .08, .2, .2, .2); b.add('cyl', X + 37.3, 4.74, Z + 36.58, .17, .3, .17, '#c8a040', 0, 0, 0, METAL); m('cyl', -.58, 1.52, .04, .2, .6, .2, 0, -.2); m('cyl', -.5, 1.12, .16, .17, .5, .17, -.5, .35); m('ball', -.4, .96, .28, .2, .2, .2); }
+    c.sign(X + 36.5, .95, Z + 37.56, 'UNSER GRÜNDER', 'Er war durstig', 1.6, 'blech', '#4a5a52'); c.boxes.push([X + 35.5, Z + 35.5, X + 37.5, Z + 37.5]);
     for (let i = 0; i < 60; i++) c.grow(r() < .3 ? 'Flower_3_Group' : 'Grass_Common_Short', X + r.range(10, 63), Z + r.range(10, 63), r.range(.35, .6));
     for (const [x, z] of [[33, 14], [33, 58], [14, 33], [58, 33]]) lamp(c, X + x, Z + z);
   },

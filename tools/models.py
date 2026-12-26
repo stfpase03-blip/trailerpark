@@ -1,4 +1,4 @@
-# Packt die Rohmodelle aus dem Zweig "material" (als JSON, siehe tools/README.md) in kleine Dateien fürs Handy.
+# Packt die Rohmodelle aus dem Zweig "material" (als JSON) in kleine Dateien fürs Handy.
 # Aufruf: python3 tools/models.py <roh-ordner>
 import sys, json, glob, os, numpy as np
 import fast_simplification as fs

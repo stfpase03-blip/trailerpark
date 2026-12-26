@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { roadside, mailbox } from './roadside.js';
-import { Builder, seeded, MAT, uDetail, SIDING, RIBS, GLASS, uSnow, uAutumn } from './util.js';
+import { Builder, seeded, MAT, uDetail, SIDING, RIBS, GLASS, uSnow, uAutumn, uNight } from './util.js';
 import { DECO, YARD } from './deco.js';
 import { PLACES, scatter } from './outskirts.js';
 import { blob, ribbon, pond } from './water.js';
@@ -129,9 +129,13 @@ function road(cx, cz) {
 // Fenster und Lampen: tagsüber dezent, nachts hell
 export const GLOW = new THREE.MeshBasicMaterial({ vertexColors: true });
 
+// Lichtkegel der Laternen auf dem Boden, nur nachts
+const POOL = new THREE.ShaderMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, uniforms: { uNight }, vertexShader: 'attribute vec3 tint; varying vec2 vU; varying vec3 vT; void main(){ vU = uv; vT = tint; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 vU; varying vec3 vT; uniform float uNight; void main(){ float d = length(vU); float k = smoothstep(1.0, 0.0, d); gl_FragColor = vec4(vT * k * k * uNight * 0.55, 1.0); }' });
+function pools(list) { const pos = [], uv = [], tint = [], idx = [], c = new THREE.Color(); for (const [x, y, z, r, col, wall] of list) { const b = pos.length / 3; c.set(col || '#ffce84'); for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { if (wall) pos.push(x + u * wall[0], y + v * wall[1], z); else pos.push(x + u * r, y, z + v * r); uv.push(u * (wall ? .72 : 1), v * (wall ? .72 : 1)); tint.push(c.r, c.g, c.b); } idx.push(b, b + 2, b + 1, b, b + 3, b + 2); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('tint', new THREE.Float32BufferAttribute(tint, 3)); g.setIndex(idx); const m = new THREE.Mesh(g, POOL); m.renderOrder = 2; return m; }
+
 export class Chunk {
   // leere Sammelstelle, auch fürs selbst Gebaute
-  static blank(r) { return Object.assign(Object.create(Chunk.prototype), { b: new Builder(), d: new Builder(), glow: new Builder(), tops: [], rooms: [], nat: [], gates: [], inst: [], wag: [], signs: new Signs(), group: new THREE.Group(), boxes: [], circles: [], things: [], map: [], r }); }
+  static blank(r) { return Object.assign(Object.create(Chunk.prototype), { b: new Builder(), d: new Builder(), glow: new Builder(), tops: [], rooms: [], nat: [], gates: [], inst: [], wag: [], signs: new Signs(), pool: [], group: new THREE.Group(), boxes: [], circles: [], things: [], map: [], r }); }
   // Fügt die gesammelten Formen als Netze in eine Gruppe ein; Haushüllen werden eigene Netze
   static *finishing(o, group) {
     const rects = o.gates.map(g => g.rect), parts = rects.length ? [o.b, o.d, o.glow].map(b => b.split(rects)) : null; yield;
@@ -146,7 +150,7 @@ export class Chunk {
       if (rects.length > 1) { merged = new THREE.Group(); merged.add(all.mesh()); if (shine.count) merged.add(shine.mesh(GLOW, false, false)); group.add(merged); single.visible = false; }
     }
     group.add(single); yield;
-    const built = o.inst.length ? houses(o.inst, group) : null; if (o.wag.length) wagons(o.wag, group); o.signs.meshes(group);
+    const built = o.inst.length ? houses(o.inst, group) : null; if (o.wag.length) wagons(o.wag, group); o.signs.meshes(group); if (o.pool?.length) group.add(pools(o.pool));
     return { small, nature, merged, single, built };
   }
   static finish(o, group) { const it = Chunk.finishing(o, group); let s; while (!(s = it.next()).done); return s.value; }
@@ -161,7 +165,7 @@ export class Chunk {
     this.boxes = []; this.circles = []; this.things = []; this.map = [];
     this.group = new THREE.Group();
     const b = this.b = new Builder(), flat = this.flat = new Builder();
-    this.d = new Builder(); this.glow = new Builder(); this.rooms = []; this.nat = []; this.gates = []; this.inst = []; this.wag = []; this.signs = new Signs();
+    this.d = new Builder(); this.glow = new Builder(); this.rooms = []; this.nat = []; this.gates = []; this.inst = []; this.wag = []; this.signs = new Signs(); this.pool = [];
     const r = this.r = seeded(cx, cz);
     const X = this.X = cx * CHUNK, Z = this.Z = cz * CHUNK;
     // Orte liegen eben auf ihrer Höhe, die Natur folgt dem Gelände
@@ -171,7 +175,7 @@ export class Chunk {
     if (hilly) b.lift = this.d.lift = this.glow.lift = flat.lift = height;
 
     const turf = GANGS[gangOf(cx, cz)], area = this.area = areaOf(cx, cz), bloom = this.bloom = spot ? hooks.bloom(cx, cz) : 60;
-    const ground = { berg: '#7f9a52', downtown: '#b4b0a6', cityblock: '#a9a59c', cityshops: '#b0a99a', citypark: '#6fae48', rathaus: '#beb8aa', casino: '#a89a94', strip: '#9a8f98', mainstreet: '#b8b09c', bauland: '#8fae5a', villen: '#7fbf55', industrie: '#9a958a', klinik: '#a7b0a8', kirche: '#7fb552', diner: '#9a968c', dorf: '#8fb85a', saloon: '#a08a62', blocks: '#8f8c80', saegewerk: '#a08a5e', friend: '#93b85a', puff: '#9a6a78', park: '#8fbf55', wild: '#86b944', cabin: '#78ad42', camp: '#9fae5e', junk: '#b09468', forest: '#6f9f3c', field: '#a98f4a', lake: '#8fc25a', party: '#a9a35e', market: '#a7a9a0', home: '#93c058', plot: '#9cc75c', police: '#a7a9a0', baumarkt: '#b4aea2', farm: '#9a8a52', tanke: '#a3a79a', playground: '#8fbf55', bolz: '#86b552', suburb: '#79c458', mode: '#8fbf55', barber: '#8fbf55', slum: '#8a7a5c', hq: '#8a857a', schrott: '#8d7350' }[this.kind];
+    const ground = { gunshop: '#a89a74', berg: '#7f9a52', downtown: '#b4b0a6', cityblock: '#a9a59c', cityshops: '#b0a99a', citypark: '#6fae48', rathaus: '#beb8aa', casino: '#a89a94', strip: '#9a8f98', mainstreet: '#b8b09c', bauland: '#8fae5a', villen: '#7fbf55', industrie: '#9a958a', klinik: '#a7b0a8', kirche: '#7fb552', diner: '#9a968c', dorf: '#8fb85a', saloon: '#a08a62', blocks: '#8f8c80', saegewerk: '#a08a5e', friend: '#93b85a', puff: '#9a6a78', park: '#8fbf55', wild: '#86b944', cabin: '#78ad42', camp: '#9fae5e', junk: '#b09468', forest: '#6f9f3c', field: '#a98f4a', lake: '#8fc25a', party: '#a9a35e', market: '#a7a9a0', home: '#93c058', plot: '#9cc75c', police: '#a7a9a0', baumarkt: '#b4aea2', farm: '#9a8a52', tanke: '#a3a79a', playground: '#8fbf55', bolz: '#86b552', suburb: '#79c458', mode: '#8fbf55', barber: '#8fbf55', slum: '#8a7a5c', hq: '#8a857a', schrott: '#8d7350' }[this.kind] || '#8fae5a';
     this.cars = [];
     if (hilly) this.group.add(yield* terrain(X, Z, ground));
     else this.rect(ROAD, ROAD, CHUNK - ROAD, CHUNK - ROAD, 0, ground);
@@ -232,7 +236,7 @@ export class Chunk {
     // Findlinge zum Steine klopfen
     if (['junk', 'party', 'cabin', 'berg'].includes(this.kind)) for (let i = r() * 3 | 0; i >= 0; i--) this.rock(X + r.range(11, 15), Z + r.range(12, 60));
     // Laterne am Straßenrand
-    if (!hilly && (top || left) && !CITY[this.kind]) { this.cyl(X + ROAD + 0.6, Z + ROAD + 0.6, 0.22, 5, '#565b60', true); this.glow.add('ball', X + ROAD + 0.6, 5.1, Z + ROAD + 0.6, 0.6, 0.4, 0.6, '#fff0a0'); }
+    if (!hilly && (top || left) && !CITY[this.kind]) { this.cyl(X + ROAD + 0.6, Z + ROAD + 0.6, 0.22, 5, '#565b60', true); this.glow.add('ball', X + ROAD + 0.6, 5.1, Z + ROAD + 0.6, 0.6, 0.4, 0.6, '#fff0a0'); this.pool.push([X + ROAD + .6, .055, Z + ROAD + .6, 7.5]); }
     if (!hilly && (top || left)) this.streets();
     if (['junk', 'market', 'party', 'farm', 'playground', 'slum', 'saegewerk'].includes(this.kind)) scatter(this);
     yield;
@@ -314,15 +318,16 @@ export class Chunk {
   // Farbe je nach Zustand des Viertels: verkommen wird grau, aufgeblüht kräftiger
   weather(c) { const q = new THREE.Color(c), l = (q.r + q.g + q.b) / 3, k = this.bloom < 50 ? (50 - this.bloom) / 70 : 0; q.lerp(new THREE.Color(l * .7, l * .68, l * .62), k); if (this.bloom > 60) q.multiplyScalar(1 + (this.bloom - 60) / 260); return '#' + q.getHexString(); }
   label(h, text, sub = '', color = '#f2e3b8', w = 3.6, y = 3.45, style = 'tafel') {
-    const f = h.room.face, sn = [0, 1, 0, -1][f], cs = [1, 0, -1, 0][f], dx = h.room.door; this.signs.add(h.room.cx + dx * cs + sn * 3.62, y, h.room.cz - dx * sn + cs * 3.62, w, f * Math.PI / 2, cell(text, sub, color, style)); h.room.title = text;
+    const f = h.room.face, sn = [0, 1, 0, -1][f], cs = [1, 0, -1, 0][f], dx = h.room.door; this.signs.add(h.room.cx + dx * cs + sn * 3.62, y, h.room.cz - dx * sn + cs * 3.62, w, f * Math.PI / 2, cell(text, sub, color, style)); if (style === 'neon') this.pool.push([h.room.cx + dx * cs + sn * 5.4, .06, h.room.cz - dx * sn + cs * 5.4, 4.2, color]); h.room.title = text;
   }
-  shell(x, z, w, d, face, o, fn, text, color) { fn(); o = { bare: true, ...o }; const t = face % 2; this.boxes.push([x - (t ? d : w) / 2, z - (t ? w : d) / 2, x + (t ? d : w) / 2, z + (t ? w : d) / 2]); this.map.push([x - (t ? d : w) / 2, z - (t ? w : d) / 2, t ? d : w, t ? w : d, '#c9b48a']); const room = this.enterable(x, z, w, d, face, o); if (text) { const sn = [0, 1, 0, -1][face], cs = [1, 0, -1, 0][face]; this.signs.add(x + sn * (d / 2 + .3), 4.05, z + cs * (d / 2 + .3), Math.min(6.4, w * .7), face * Math.PI / 2, cell(text, '', color || '#f4f1e6', color ? 'neon' : 'tafel')); room.title = text; } return room; }
+  shell(x, z, w, d, face, o, fn, text, color) { fn(); o = { bare: true, ...o }; const t = face % 2; this.boxes.push([x - (t ? d : w) / 2, z - (t ? w : d) / 2, x + (t ? d : w) / 2, z + (t ? w : d) / 2]); this.map.push([x - (t ? d : w) / 2, z - (t ? w : d) / 2, t ? d : w, t ? w : d, '#c9b48a']); const room = this.enterable(x, z, w, d, face, o); if (text) { const sn = [0, 1, 0, -1][face], cs = [1, 0, -1, 0][face]; this.signs.add(x + sn * (d / 2 + .3), 4.05, z + cs * (d / 2 + .3), Math.min(6.4, w * .7), face * Math.PI / 2, cell(text, '', color || '#f4f1e6', color ? 'neon' : 'tafel')); this.pool.push([x + sn * (d / 2 + 3.4), .06, z + cs * (d / 2 + 3.4), 6, color || '#ffe0a8']); room.title = text; } return room; }
   sign(x, y, z, text, sub, w = 4.2, style = 'holz', color, ry = 0) { this.signs.add(x, y, z, w, ry, cell(text, sub, color, style), true); }
   hider(h) { return hideWagon(h); }
   // Wohnwagen aus dem Paket: Länge entlang x, Tür nach face (1: +z, -1: -z)
   wagon(name, x, z, ry, size, tint) { const h = { name, x, y: 0, z, ry, size, tint }; this.wag.push(h); return h; }
   mobile(x, z, face, o = {}) {
     const len = o.len || 13.2, h = this.wagon('mobile-home-trailer', x, z, face > 0 ? 0 : Math.PI, [len, 4.05, 6.6], this.weather(o.tint || '#ffffff')), cz = z - face * .6; this.boxes.push([x - len / 2 + .3, cz - 2.45, x + len / 2 - .3, cz + 2.45], [x - 1.3, Math.min(cz, z + face * 2.6), x + 1.5, Math.max(cz, z + face * 2.6)]);
+    { const k = len / 19.2, f = cz + face * 2.52; for (const q of [-5.2, 5.2]) if (this.r() < .75) for (let i = 0; i < 2; i++) this.pool.push([x + q * k * face, 2.12, f, 0, this.r() < .15 ? '#8ab8ff' : '#ffc46a', [.72, .62]]); this.pool.push([x, .06, z + face * 4.2, 4.2, '#ffcf8a']); this.glow.add('ball', x + face * 1.1, 2.75, f + face * .05, .16, .16, .16, '#ffe7a8'); }
     this.map.push([x - len / 2, cz - 2.4, len, 4.8, '#d8d0b8']); const room = this.enterable(x, cz, len - .7, 4.75, face > 0 ? 0 : 2, { type: 'trailer', name: 'Trailer', y: .74, ceil: 2.5, free: true, free2: true, step: 3.2, ...o }); room.hide = hideWagon(h); if (o.name !== 'Dein Trailer') this.mailbox(x + 2.6, z + face * 4.4, face, this.r.pick(['#c9cdd2', '#2f5f9a', '#5a6a4a', '#b8463a'])); return room;
   }
   trailer(x, z, color, face, len = 10) { this.mobile(x, z, face, { len: Math.max(11, len + 1.5), tint: '#ffffff' }); }

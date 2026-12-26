@@ -58,7 +58,7 @@ function home(c, x, z, len, face, gang) {
   if (r() < 0.4) d.add('box', x + len / 2 + 0.3, 1.7, z + 0.6, 0.5, 0.55, 0.8, '#d8d8d0');
   if (r() < 0.5) d.add('cyl', x + len / 2 - 0.6, 0.55, f + face * 0.4, 0.5, 0.9, 0.5, '#e8e4da').add('ball', x + len / 2 - 0.6, 1.0, f + face * 0.4, 0.5, 0.3, 0.5, '#e8e4da');
   for (let i = r() * 4 | 0; i > 0; i--) d.add('box', x + r.range(-len / 2 + 0.8, len / 2 - 0.8), r.range(3.17, 3.22), z + face * r.range(0.6, 1.4), r.range(0.6, 2), 0.04, r.range(0.4, 1), '#96643f', face * 0.15);
-  c.map.push([x - len / 2, z - W / 2, len, W, wall]);
+  c.map.push([x - len / 2, z - W / 2, len, W, wall]); c.pool.push([door, .06, f + face * 2, 4, '#ffcf8a']);
   c.enterable(x, z, len, W, face > 0 ? 0 : 2, { type: 'trailer', name: 'Trailer', door: (door - x) * face, y: .5, ceil: 2.35, free: true, step: 2.35, pad: .5 });
 }
 
@@ -141,6 +141,7 @@ export function homeCamp(c) {
   const w = c.wagon('mobile-home-trailer', X + HOME.x, Z + HOME.z, 0, [HOME.len, HOME.high, HOME.deep], OUTSIDE[h.paint][2]), cz = Z + HOME.z - .8, hx = X + HOME.x;
   c.boxes.push([hx - HOME.len / 2 + .35, cz - 3.1, hx + HOME.len / 2 - .35, cz + 3.1], [hx - 2, cz + 2, hx + 2.2, cz + 4.4]); c.map.push([hx - HOME.len / 2, cz - 3, HOME.len, 6, '#ffd21f']);
   const room = c.enterable(hx, cz, HOME.W + .3, HOME.D + .3, 0, { type: 'eigen', name: 'Dein Trailer', y: HOME.y, ceil: 2.7, free: true, free2: true, step: 4.4 + .4 - 0, special: 'home' }); room.own = true; room.home = true; room.hide = { get visible() { return true; }, set visible(v) { this.w ||= c.hider(w); this.w.visible = v; } };
+  for (const q of [-5.2, 5.2]) for (let i = 0; i < 2; i++) c.pool.push([hx + q, 2.42, cz + 3.14, 0, '#ffc46a', [.95, .78]]); c.pool.push([hx, .07, cz + 6.2, 6, '#ffcf8a']); c.glow.add('ball', hx + 1.3, 3.0, cz + 3.2, .18, .18, .18, '#ffe7a8');
   if (h.porch) { const big = h.porch > 1, wd = big ? 9 : 6, zz = cz + 4.75; for (let i = 0; i < 7; i++) if (Math.abs(i - 3) > 3 || true) for (const s of [-1, 1]) c.b.add('box', hx + s * (wd / 4 + 1.15), .72, zz - 1.55 + i * .42, wd / 2 - 1.2, .09, .38, i % 2 ? '#a8804f' : '#96704a'); for (const s of [-1, 1]) { c.boxes.push([Math.min(hx + s * 2, hx + s * (wd / 2 + .6)), zz - 1.8, Math.max(hx + s * 2, hx + s * (wd / 2 + .6)), zz + 1.3]); for (let i = 0; i < 6; i++) c.d.add('box', hx + s * (2.3 + i * (wd / 2 - 1.9) / 5), 1.2, zz + 1.2, .07, .9, .07, '#f1ede2'); c.d.add('box', hx + s * (wd / 4 + 1.15), 1.66, zz + 1.2, wd / 2 - 1.1, .08, .1, '#f1ede2'); }
     if (big) { c.b.add('box', hx, 3.75, zz - .2, wd + 1.4, .1, 3.6, '#8d9499', .1, 0, 0, RIBS); for (const s of [-1, 1]) c.cyl(hx + s * (wd / 2 + .4), zz + 1.3, .16, 3.6, '#6e4d33', true); c.b.add('box', hx + 3.4, 1.1, zz, 1.5, .1, .6, '#8a5a34').add('box', hx + 3.4, 1.4, zz - .3, 1.5, .5, .08, '#8a5a34'); for (let i = 0; i < 12; i++) c.glow.add('ball', hx - wd / 2 + i * wd / 11, 3.45, zz + 1.4, .14, .18, .14, ['#ffd23a', '#ff6a5a', '#7dff8a', '#6ac8ff'][i % 4]); } }
   c.kiosk(X + 55, Z + 59); c.bin(X + 48.5, Z + 24); c.bin(X + 48.5, Z + 22.6); c.toilet(X + 60, Z + 40); c.fire(X + 60, Z + 30); c.sofa(X + 60.5, Z + 26.6, 1); c.b.add('box', X + 31, .55, Z + 47.6, .1, 1.1, .1, '#6e4d33').add('box', X + 31, 1.25, Z + 47.6, .3, .3, .5, '#3a5a9a');

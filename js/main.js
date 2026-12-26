@@ -31,7 +31,8 @@ import { makePeople } from './people.js';
 import { makeHorizon } from './horizon.js';
 import { makeWeather } from './weather.js';
 import { makeTraffic } from './traffic.js';
-import { makeDistricts, districtOf, districtAt, DISTRICTS, placeName } from './district.js';
+import { makeDiary } from './diary.js';
+import { makeDistricts, districtOf, districtAt, DISTRICTS, placeName, townOf } from './district.js';
 import { when, daylight, LENGTHS, SKIES, SEASONS, seasonOf, isOpen, hoursText, DAY, MONTH } from './calendar.js';
 import { WORLD } from './layout.js';
 import { ANIMALS } from './models.js';
@@ -119,7 +120,7 @@ const ITEMS = {
 const SHOP = ['bier', 'korn', 'kippe', 'roh', 'chips', 'cola'];
 const SUPPLY = { samen: { n: 'Krautsamen', i: '🌱', p: 6 }, sporen: { n: 'Wackelsporen', i: '🫙', p: 5 }, zucker: { n: 'Zucker & Hefe', i: '🧂', p: 3 } };
 const fresh = () => ({
-  hp: 100, food: 80, drink: 80, fun: 50, high: 0, energy: 90, money: 60, home: freshHome(), x: 36, z: 33, time: 450, props: {}, land: { garten: { items: [{ k: 'grill', x: 24, z: 34, r: 0, id: 'g1' }, { k: 'flamingo', x: 28, z: 31, r: 0, id: 'g2' }, { k: 'zwerg', x: 44, z: 30, r: 0, id: 'g3' }, { k: 'bank', x: 47, z: 33, r: 2, id: 'g4' }] } }, areas: {}, fin: { in: {}, out: {} }, loan: null, cop: null, pol: { inf: {}, office: {}, laws: {}, till: {}, run: null, talk: 0 }, firm: null, bought: {}, peace: {}, turf: {}, racket: {}, hostage: null, license: false, tips: {},
+  hp: 100, food: 80, drink: 80, fun: 50, high: 0, energy: 90, money: 60, home: freshHome(), x: 36, z: 33, time: 450, props: {}, land: { garten: { items: [{ k: 'grill', x: 24, z: 34, r: 0, id: 'g1' }, { k: 'flamingo', x: 28, z: 31, r: 0, id: 'g2' }, { k: 'zwerg', x: 44, z: 30, r: 0, id: 'g3' }, { k: 'bank', x: 47, z: 33, r: 2, id: 'g4' }] } }, areas: {}, fin: { in: {}, out: {} }, loan: null, dates: [], cop: null, pol: { inf: {}, office: {}, laws: {}, till: {}, run: null, talk: 0 }, firm: null, bought: {}, peace: {}, turf: {}, racket: {}, hostage: null, license: false, tips: {},
   res: { holz: 12, stein: 4, schrott: 4 }, xp: 0, job: null, 
   inv: { kippe: 5, bier: 5, roh: 2 }, goods: {}, supply: {}, gear: {}, gang: null, outfit: 0,
   stats: { bottles: 0, ko: 0, grill: 0, drugs: 0, dist: 0 }, quest: 0, crew: [], crewName: CREW_NAMES[0], crewColor: CREW_COLORS[0], saga: { step: 0, active: false, down: 0, site: null },
@@ -435,6 +436,7 @@ hooks.bloom = id => 50; hooks.bloomAt = (cx, cz) => districts.bloom(districtOf(c
 const biz = makeBiz({ missions: () => saga.list(), extra: () => S.hostage ? line('🪢', S.hostage.name, 'ist dein „Gast“', 'st:hostage', 'Ansehen') : '', world, npcs, player, say, toast, spawnNPC, removeNPC, P, state: () => S, add: (k, v) => add(k, v), openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), addWanted: wantedUp, story: { xp: v => story.xp(v) }, fade: t => fade(t) });
 const saga = makeSaga({ scene, route: at => { closeMenu(); setRoute('pin', at); toast('📍 Navi ist an.'); }, npcs, player, say, toast, spawnNPC, removeNPC, P, state: () => S, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), story: { xp: v => story.xp(v) }, save: () => save(), takeCar: () => { exitCar(); sellNearest(); }, ownCar: () => P.car === truck });
 const story = makeStory({ saga: () => saga.marker(), npcs, player, scene, world, say, toast, sfx, spawnNPC, removeNPC, state: () => S, add: (k, v) => add(k, v), openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu() });
+const diary = makeDiary({ state: () => S, player, eco, districts, toast, inside: () => !!inside.now, doors: (a, b) => people.doors(a, b), town: p => townOf(districtAt(p)), openMenu: (t, h) => openMenu(t, h), route: at => { closeMenu(); setRoute('pin', at); toast('📍 Navi ist an.'); }, add: (k, v) => add(k, v), skip: m => skip(m), wanted: wantedUp, xp: v => story.xp(v), save: () => save() });
 const under = makeUnderworld({ npcs, player, scene, world, say, toast, spawnNPC, removeNPC, animate, P, story, state: () => S, inside: () => inside.now, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), addWanted: v => wantedUp(v), peace: g => gangs.peace(g), dress: () => dress(), gunRows: () => arms.shopRows('guns'), nearCar: () => !!((P.car && P.car !== truck) || nearParked()), sellCar: () => { const t = nearParked(); if (P.car === truck) exitCar(); else if (P.car) { exitCar(); return sellNearest(); } if (t) { world.takeCar(t); freeCar(t.car.mesh); return true; } return false; } });
 const nearParked = () => world.loose.things.find(t => !t.car.mesh.userData.own && Math.hypot(t.x - player.position.x, t.z - player.position.z) < 14);
 function sellNearest() { const t = nearParked(); if (!t) return false; world.takeCar(t); freeCar(t.car.mesh); return true; }
@@ -809,12 +811,12 @@ function chat(n) {
 // ---------- Handy und Befehle ----------
 function phone() {
   const d = inTown(), ruf = districts.ruf(d); openMenu('📱 Dein Handy', `<p>📍 <b>${placeName(player.position)}</b> · ${when(S.time).dayName}, ${when(S.time).clock}</p>` + bar('Zustand hier', districts.bloom(d)) + bar('Dein Ruf hier', 50 + ruf / 2) +
-    line('🏢', 'Immobilien', 'Häuser, Mieter, Läden, Land, Bank', 'eco:list', 'Öffnen') + line('👥', 'Deine Leute', 'Anheuern, einteilen, Missionen', 'me:crew', 'Öffnen') + line('🏴', 'Gangs und Gebiete', 'Frieden, Angriff, eigene Gebiete', 'gang:menu', 'Öffnen') + line('🏢', S.firm ? S.firm.n : 'Firma', S.firm ? 'Chefetage' : 'im Rathaus oder hier gründen', 'job:firm', 'Öffnen') + line('🤫', 'Einfluss kaufen', 'Polizei, Richter, Zeitung', 'job:influence', 'Öffnen') + line('🪢', 'Entführung', S.hostage ? S.hostage.name : 'niemand da', 'st:hostage', 'Öffnen', !S.hostage) + line('📊', 'Viertel', 'Wie geht es den Orten?', 'me:places', 'Ansehen'));
+    line('📅', 'Kalender', S.dates?.some(q => !q.ok) ? '<b style="color:#ffd21f">Neue Einladung!</b>' : 'Termine, Wahltag, Monatsende', 'date:menu', 'Öffnen') + line('🏢', 'Immobilien', 'Häuser, Mieter, Läden, Land, Bank', 'eco:list', 'Öffnen') + line('👥', 'Deine Leute', 'Anheuern, einteilen, Missionen', 'me:crew', 'Öffnen') + line('🏴', 'Gangs und Gebiete', 'Frieden, Angriff, eigene Gebiete', 'gang:menu', 'Öffnen') + line('🏢', S.firm ? S.firm.n : 'Firma', S.firm ? 'Chefetage' : 'im Rathaus oder hier gründen', 'job:firm', 'Öffnen') + line('🤫', 'Einfluss kaufen', 'Polizei, Richter, Zeitung', 'job:influence', 'Öffnen') + line('🪢', 'Entführung', S.hostage ? S.hostage.name : 'niemand da', 'st:hostage', 'Öffnen', !S.hostage) + line('📊', 'Viertel', 'Wie geht es den Orten?', 'me:places', 'Ansehen'));
 }
 function places() { openMenu('📊 Viertel und Orte', Object.entries(DISTRICTS).filter(([, d]) => d.t !== 'gang' && d.t !== 'land').map(([k, d]) => `<p><b>${d.n}</b></p>` + bar('Zustand', districts.bloom(k)) + bar('Ruf', 50 + districts.ruf(k) / 2)).join('')); }
 function command(cmd) {
   const a = cmd.split(':'), [area, ...rest] = a;
-  if (area === 'eco') return eco.button(rest); if (area === 'st') return street.button(rest); if (area === 'job') return careers.button(rest); if (area === 'gang') return gangs.button(rest);
+  if (area === 'eco') return eco.button(rest); if (area === 'st') return street.button(rest); if (area === 'job') return careers.button(rest); if (area === 'gang') return gangs.button(rest); if (area === 'date') return diary.button(rest);
   const [what, x, y] = rest;
   if (what === 'crew') return biz.crewMenu(); if (what === 'phone') return phone(); if (what === 'places') return places(); if (what === 'floor') { closeMenu(); return inside.toFloor(+x); }
   if (what === 'sleep') { const m = +x || 1440; closeMenu(); skip(m); S.energy = clamp(S.energy + m / 4.4, 0, 100); S.hp = clamp(S.hp + m / 5, 0, 100); add('high', -100); add('food', -m / 34); add('drink', -m / 40); for (const k in fx) fx[k] = 0; wanted = Math.max(0, wanted - m / 90); toast(`😴 Aufgewacht um ${when(S.time).clock}. Spielstand gespeichert.`); return save(); }
@@ -1302,7 +1304,7 @@ function update(dt) {
   wanted = Math.max(0, wanted - dt * 0.08 * (careers.bought('polizei') ? 3 : 1));
   arms.update(dt); arms.pose();
 
-  updateBuild(); grow(dt); careers.update(dt); street.update(dt); gangs.update(dt); hunt.update(dt); traffic.update(dt); people.update(dt); inside.update(dt, sunk, scene.background); tips(dt);
+  updateBuild(); grow(dt); careers.update(dt); street.update(dt); gangs.update(dt); diary.update(dt); hunt.update(dt); traffic.update(dt); people.update(dt); inside.update(dt, sunk, scene.background); tips(dt);
   if (P.car && !inside.now) traffic.push(p, 1.3);
   { const bx = world.moving.boxes; bx.length = 0; for (const c of traffic.cars) if (Math.hypot(c.x - p.x, c.z - p.z) < 14 && !P.car) { const h = c.d % 2 === 0; bx.push([c.x - (h ? 2 : .9), c.z - (h ? .9 : 2), c.x + (h ? 2 : .9), c.z + (h ? .9 : 2)]); } }
   under.update(dt);
@@ -1408,7 +1410,7 @@ function hud(dt) {
   const icon = arms.label(); if ($('bPunch').dataset.icon !== icon) { $('bPunch').dataset.icon = icon; $('bPunch').innerHTML = icon; }
   $('bWeapon').hidden = !(running && arms.has() && !building && !menuOpen && !P.ride && !P.car);
   if (!P.car && !P.ride) pedal.gas = pedal.brake = false;
-  { const w = when(S.time); $('clock').innerHTML = `<b>${w.clock}</b> ${SKIES[weather.kind][0]} ${w.dayName.slice(0, 2)}, ${w.dom}. ${w.monthName.length > 5 ? w.monthName.slice(0, 3) + '.' : w.monthName}`; $('m_energy').style.width = S.energy + '%'; $('m_wanted').textContent = wanted >= .8 ? '🚨'.repeat(Math.min(5, Math.ceil(wanted / 1.6))) : S.cop?.duty ? '👮 im Dienst' : ''; }
+  { const w = when(S.time); $('clock').innerHTML = `<b>${w.clock}</b> ${SKIES[weather.kind][0]} ${w.dayName.slice(0, 2)}, ${w.dom}. ${w.monthName.length > 5 ? w.monthName.slice(0, 3) + '.' : w.monthName}`; $('m_energy').style.width = S.energy + '%'; document.body.classList.toggle('hunted', wanted >= .8 || !!S.cop?.duty); $('m_wanted').textContent = wanted >= .8 ? '🚨'.repeat(Math.min(5, Math.ceil(wanted / 1.6))) : S.cop?.duty ? '👮 im Dienst' : ''; }
   $('money').textContent = euro(S.money) + (S.gang ? ` · ${GANGS[S.gang.id].i}` : '');
   $('fx').textContent = Object.keys(fx).filter(k => fx[k] > 0).map(k => `${DRUGS[k].i}${Math.ceil(fx[k])}s`).join(' ');
   $('res').textContent = Object.entries(RES).map(([k, r]) => r.i + S.res[k]).join(' ');
@@ -1473,5 +1475,5 @@ function persist() {
 setInterval(persist, 5000);
 addEventListener('pagehide', persist);
 window.claude?.hot?.snapshot(() => ({ running, S: { ...S, x: player.position.x, z: player.position.z } }));
-if (location.hostname === 'localhost') window.__game = { saga, npcs, spawnNPC, player, P, dress, openTailor, inside, eco, careers, street, gangs, people, hunt, traffic, land, districts, weather, target, act, skip, command, startBuild, stopBuild, place, get building() { return building; }, removeNPC, enterCar, exitCar, setMode: m => { building.mode = m; }, saveNow: persist, load, closeMenu, menu: () => menuOpen, getS: () => S, truck, arms, ambience, under, stolen, story, moped, openDealer, dealerAt, getWanted: () => wanted, setDay: v => { S.time = Math.floor(S.time / DAY) * DAY + v * DAY; }, life, setCam: (y, pi, d) => { if (y === null) { camPitch = 0.42; camDist = 8.5; } else { camYaw = y; camPitch = pi; camDist = d; } }, jump, bigMap, openMap, startBuild, place, stopBuild, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, P, fx, player, npcs, world, act, punch, consume, openInv, openShop, openGrill, closeMenu, chunkKind };
+if (location.hostname === 'localhost') window.__game = { diary, saga, npcs, spawnNPC, player, P, dress, openTailor, inside, eco, careers, street, gangs, people, hunt, traffic, land, districts, weather, target, act, skip, command, startBuild, stopBuild, place, get building() { return building; }, removeNPC, enterCar, exitCar, setMode: m => { building.mode = m; }, saveNow: persist, load, closeMenu, menu: () => menuOpen, getS: () => S, truck, arms, ambience, under, stolen, story, moped, openDealer, dealerAt, getWanted: () => wanted, setDay: v => { S.time = Math.floor(S.time / DAY) * DAY + v * DAY; }, life, setCam: (y, pi, d) => { if (y === null) { camPitch = 0.42; camDist = 8.5; } else { camYaw = y; camPitch = pi; camDist = d; } }, jump, bigMap, openMap, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, fx, world, punch, consume, openInv, openShop, openGrill, chunkKind };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
