@@ -111,7 +111,8 @@ const look = c => {
   C.set(c); C.getHSL(HSL, THREE.SRGBColorSpace);
   const h = HSL.h * 360, { s, l } = HSL;
   const kind = h > 75 && h < 150 && s > 0.25 && l < 0.48 ? LEAF : h > 14 && h < 46 && s > 0.12 && s < 0.62 && l < 0.62 ? WOOD : s < 0.13 && l > 0.2 && l < 0.86 ? METAL : PAINT;
-  colors.set(c, v = [C.r, C.g, C.b, kind]); return v;
+  const up = 0.03 * (1 - Math.min(1, Math.max(C.r, C.g, C.b) * 5)); // fast Schwarzes aufhellen, sonst verschluckt das Licht jede Form
+  colors.set(c, v = [C.r + up, C.g + up, C.b + up * 1.15, kind]); return v;
 };
 
 // Sammelt viele Formen in EINE Geometrie (ein Zeichenaufruf, wichtig fürs Handy)
