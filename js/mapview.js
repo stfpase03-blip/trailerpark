@@ -1,4 +1,5 @@
 // Große Karte: die Welt ist berechenbar, also kann man auch Unbesuchtes zeigen
+import { streetName } from './roadside.js';
 import { CHUNK, ROAD, chunkKind } from './world.js';
 import { dealerAt } from './drugs.js';
 import { seeded } from './util.js';
@@ -37,10 +38,6 @@ export const KINDS = {
   playground: { c: '#d8c48c', i: '🛝', n: 'Spielplatz' },
   bolz: { c: '#6f9a45', i: '⚽', n: 'Bolzplatz' },
 };
-
-const A = ['Pfand', 'Dosen', 'Jogginghosen', 'Grill', 'Kippen', 'Gartenzwerg', 'Wellblech', 'Mettwurst', 'Sperrmüll', 'Flamingo', 'Bierkasten', 'Schrott'];
-const B = ['weg', 'gasse', 'ring', 'allee', 'platz', 'kamp', 'winkel', 'acker'];
-const street = (cx, cz) => A[Math.abs(cx * 7 + cz * 13) % A.length] + B[Math.abs(cx * 3 + cz * 5) % B.length];
 
 // Ecken der Flächen verrutscht, damit die Karte nicht wie Karopapier aussieht (an Straßen bleiben sie gerade)
 function corner(i, j) {
@@ -136,7 +133,7 @@ export class BigMap {
         g.fill();
       }
       if (kind !== 'forest') for (const [x, v, bw, bh, col] of info.shapes(cx, cz)) { g.fillStyle = col; g.fillRect(sx(x), sy(v), bw * z, bh * z); g.strokeStyle = '#0005'; g.lineWidth = 1; g.strokeRect(sx(x), sy(v), bw * z, bh * z); }
-      if (z > 1.3 && hasRoad(cx, cz, 'top')) { g.fillStyle = '#ffffffcc'; g.font = `700 ${Math.min(13, 6 * z)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(street(cx, cz), X + s / 2, Y + ROAD * z / 2); }
+      if (z > 1.3 && hasRoad(cx, cz, 'top')) { g.fillStyle = '#ffffffcc'; g.font = `700 ${Math.min(13, 6 * z)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(streetName(cz, 0), X + s / 2, Y + ROAD * z / 2); }
       // weit herausgezoomt nur noch die wichtigen Orte
       if (k.i && (z > 0.55 || ['plot', 'police', 'rathaus', 'casino', 'klinik', 'home', 'bauland', 'saloon'].includes(kind))) {
         // Flecken nur einmal beschriften, Symbole nicht in Reih und Glied

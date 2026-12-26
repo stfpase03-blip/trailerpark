@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Builder, seeded, MAT, uDetail, SIDING, RIBS } from './util.js';
+import { roadside, mailbox } from './roadside.js';
+import { Builder, seeded, MAT, uDetail, SIDING, RIBS, GLASS } from './util.js';
 import { DECO, YARD } from './deco.js';
 import { PLACES, scatter } from './outskirts.js';
 import { blob, ribbon, pond } from './water.js';
@@ -193,6 +194,7 @@ export class Chunk {
       if (!(this.kind === 'home' && z - Z < 48) && !(['home', 'camp'].includes(this.kind) && i % 2)) this.litter(x, z);
     }
 
+    { const st = siteAt(cx, cz); if (st?.grid) roadside(this, top, left, hasRoad(cx + 1, cz, 'left'), hasRoad(cx, cz + 1, 'top'), st.type === 'city' ? 'city' : st.type); }
     if (this.kind === 'home') homeCamp(this);
     else if (this.kind === 'camp') yield* camp(this);
     else if (CITY[this.kind]) CITY[this.kind](this);
@@ -277,10 +279,13 @@ export class Chunk {
     const r = this.r, b = this.b, k = r();
     if (k < 0.28) b.add('cyl', x, 0.07, z, 0.14, 0.3, 0.14, r.pick(['#d8342c', '#c7ccd1', '#2b62c4']), Math.PI / 2, r() * 6);
     else if (k < 0.55) b.add('box', x, 0.03, z, r.range(0.2, 0.5), 0.05, r.range(0.2, 0.4), r.pick(['#e8e6da', '#c49a62', '#d9534f']), 0, r() * 6);
-    else if (k < 0.66) b.add('ball', x, 0.25, z, r.range(0.6, 0.9), 0.6, r.range(0.6, 0.9), r.pick(['#1f2226', '#2c3440', '#3b5d8a']));
+    else if (k < 0.66) this.sack(x, z, r.range(.8, 1.15), r.pick(['#1f2226', '#2c3440', '#3b5d8a']));
     else if (k < 0.8) b.add('rock', x, 0.08, z, 0.3, 0.2, 0.3, '#8b857a');
     else for (let i = 0; i < 3; i++) b.add('cone', x + i * 0.14, 0.25, z + r.range(-0.1, 0.1), 0.12, r.range(0.3, 0.6), 0.12, '#5c8f35');
   }
+  // Müllsack: unten breit, oben zugeknotet
+  sack(x, z, k = 1, c = '#1f2226') { const b = this.b, a = this.r() * 6; b.add('ball', x, .2 * k, z, .78 * k, .46 * k, .66 * k, c, 0, a).add('ball', x + .06 * k, .36 * k, z - .04, .54 * k, .42 * k, .5 * k, c, 0, a + 1).add('cone', x + .07 * k, .6 * k, z - .04, .2 * k, .2 * k, .2 * k, c, .2, 0, .15).add('cyl', x + .08 * k, .66 * k, z - .04, .1 * k, .04, .1 * k, '#c4392f').add('cone', x + .1 * k, .72 * k, z - .04, .22 * k, .12 * k, .2 * k, c, Math.PI); }
+  mailbox(x, z, face, color) { mailbox(this, x, z, face, color); }
   tire(x, z, y = 0.14) { this.b.add('torus', x, y, z, 1.1, 1.1, 1.1, '#222428', Math.PI / 2); }
   // Macht ein gebautes Haus betretbar. Mitte, Breite, Tiefe, Blickrichtung (0:+z 1:+x 2:-z 3:-x)
   enterable(x, z, w, d, face, o) {
@@ -288,8 +293,14 @@ export class Chunk {
     const at = (px, pz) => [px * cs + pz * sn + x, pz * cs - px * sn + z];
     const room = { id, name: o.name || 'Haus', type: own?.use ? hooks.type(own, o.type) : o.type, base0: o.type, w: w - .3, d: d - .3, cx: x, cz: z, face, y: o.y || .05, base: this.base, door, floors: o.floors || 1, ceil: o.ceil, free: !!o.free, blind: !!o.blind, public: !!o.public, own: !!own, box: [x - a, z - c, x + a, z + c], shop: own?.use ? (hooks.demand(own) ? hooks.type(own) : null) : o.shop, shop0: o.shop, step: o.step || .95, sell: o.sell !== false, biz: o.biz, special: o.special, kind: this.kind, area: this.area, hide: { visible: true } };
     const [wx, wz] = at(door, d / 2 + (o.step ? o.step - .15 : .75)); this.rooms.push(room); this.thing('door', wx, wz, 1.55, { room, id: 'door:' + id });
+    if (!o.bare && ['wohnung', 'werkstatt', 'hq', 'puff', 'buero', 'scheune', 'lager'].includes(o.type)) this.panes(room, at, w, d);
     if (!o.free2) this.gates.push({ rect: [x - a - (o.pad ?? 1.3), z - c - (o.pad ?? 1.3), x + a + (o.pad ?? 1.3), z + c + (o.pad ?? 1.3)], room });
     return room;
+  }
+  // Fenster hinten und an den Seiten, genau dort, wo sie auch drinnen sind
+  panes(room, at, w, d) {
+    const L = -room.w / 2, R = room.w / 2, g = room.face % 2, one = (px, pz, len, y, side) => { const [x, z] = at(px, pz), t = side ? !g : g, put = (l, h, dy, th, c, k, da = 0) => { const [ax, az] = side ? at(px, pz + da) : at(px + da, pz); this.d.add('box', ax, y + 1.55 + dy, az, t ? th : l, h, t ? l : th, c, 0, 0, 0, k); }; put(len, 1.2, 0, .06, '#3c5a70', GLASS); for (const s of [-1, 1]) { put(.1, 1.36, 0, .14, '#efeae0', 0, s * len / 2); put(len + .1, .09, s * .64, .14, '#efeae0', 0); } put(.05, 1.2, 0, .1, '#efeae0', 0); put(len + .3, .07, -.7, .26, '#d8d2c4', 0); };
+    for (let f = 0; f < Math.min(room.floors, 6); f++) { const y = room.y + f * 3.1; if (!room.blind && room.type !== 'lager') for (let x = L + 1.3; x < R - .8; x += 2.6) one(x, -d / 2 - .03, 1.25, y); if (room.free) for (const s of [-1, 1]) one(s * (w / 2 + .03), 0, 1.1, y, true); }
   }
   // Fertiges Haus aus dem Paket: Mitte der Hauswände, Blickrichtung
   house(name, x, z, face, o = {}) {
@@ -304,14 +315,14 @@ export class Chunk {
   label(h, text, sub = '', color = '#f2e3b8', w = 3.6, y = 3.45, style = 'tafel') {
     const f = h.room.face, sn = [0, 1, 0, -1][f], cs = [1, 0, -1, 0][f], dx = h.room.door; this.signs.add(h.room.cx + dx * cs + sn * 3.62, y, h.room.cz - dx * sn + cs * 3.62, w, f * Math.PI / 2, cell(text, sub, color, style)); h.room.title = text;
   }
-  shell(x, z, w, d, face, o, fn, text, color) { fn(); const t = face % 2; this.boxes.push([x - (t ? d : w) / 2, z - (t ? w : d) / 2, x + (t ? d : w) / 2, z + (t ? w : d) / 2]); this.map.push([x - (t ? d : w) / 2, z - (t ? w : d) / 2, t ? d : w, t ? w : d, '#c9b48a']); const room = this.enterable(x, z, w, d, face, o); if (text) { const sn = [0, 1, 0, -1][face], cs = [1, 0, -1, 0][face]; this.signs.add(x + sn * (d / 2 + .3), 4.05, z + cs * (d / 2 + .3), Math.min(6.4, w * .7), face * Math.PI / 2, cell(text, '', color || '#f4f1e6', color ? 'neon' : 'tafel')); room.title = text; } return room; }
+  shell(x, z, w, d, face, o, fn, text, color) { fn(); o = { bare: true, ...o }; const t = face % 2; this.boxes.push([x - (t ? d : w) / 2, z - (t ? w : d) / 2, x + (t ? d : w) / 2, z + (t ? w : d) / 2]); this.map.push([x - (t ? d : w) / 2, z - (t ? w : d) / 2, t ? d : w, t ? w : d, '#c9b48a']); const room = this.enterable(x, z, w, d, face, o); if (text) { const sn = [0, 1, 0, -1][face], cs = [1, 0, -1, 0][face]; this.signs.add(x + sn * (d / 2 + .3), 4.05, z + cs * (d / 2 + .3), Math.min(6.4, w * .7), face * Math.PI / 2, cell(text, '', color || '#f4f1e6', color ? 'neon' : 'tafel')); room.title = text; } return room; }
   sign(x, y, z, text, sub, w = 4.2, style = 'holz', color, ry = 0) { this.signs.add(x, y, z, w, ry, cell(text, sub, color, style), true); }
   hider(h) { return hideWagon(h); }
   // Wohnwagen aus dem Paket: Länge entlang x, Tür nach face (1: +z, -1: -z)
   wagon(name, x, z, ry, size, tint) { const h = { name, x, y: 0, z, ry, size, tint }; this.wag.push(h); return h; }
   mobile(x, z, face, o = {}) {
     const len = o.len || 13.2, h = this.wagon('mobile-home-trailer', x, z, face > 0 ? 0 : Math.PI, [len, 4.05, 6.6], this.weather(o.tint || '#ffffff')), cz = z - face * .6; this.boxes.push([x - len / 2 + .3, cz - 2.45, x + len / 2 - .3, cz + 2.45], [x - 1.3, Math.min(cz, z + face * 2.6), x + 1.5, Math.max(cz, z + face * 2.6)]);
-    this.map.push([x - len / 2, cz - 2.4, len, 4.8, '#d8d0b8']); const room = this.enterable(x, cz, len - .7, 4.75, face > 0 ? 0 : 2, { type: 'trailer', name: 'Trailer', y: .74, ceil: 2.5, free: true, free2: true, step: 3.2, ...o }); room.hide = hideWagon(h); return room;
+    this.map.push([x - len / 2, cz - 2.4, len, 4.8, '#d8d0b8']); const room = this.enterable(x, cz, len - .7, 4.75, face > 0 ? 0 : 2, { type: 'trailer', name: 'Trailer', y: .74, ceil: 2.5, free: true, free2: true, step: 3.2, ...o }); room.hide = hideWagon(h); if (o.name !== 'Dein Trailer') this.mailbox(x + 2.6, z + face * 4.4, face, this.r.pick(['#c9cdd2', '#2f5f9a', '#5a6a4a', '#b8463a'])); return room;
   }
   trailer(x, z, color, face, len = 10) { this.mobile(x, z, face, { len: Math.max(11, len + 1.5), tint: '#ffffff' }); }
   car(x, z, color) {
@@ -571,7 +582,8 @@ export class Chunk {
     }
   }
   // Viertel verkommt: Müllsäcke, Sperrmüll, kaputte Karren, Schmierereien. Blüht es auf: Blumenkübel, Wimpel, Bänke
-  shabby() { const r = this.r, X = this.X, Z = this.Z; for (let i = 0; i < 26; i++) { const e = r() < .5, x = X + (e ? r.range(9.6, 12.2) : r.range(12, 62)), z = Z + (e ? r.range(12, 62) : r.range(9.6, 12.2)); this.d.add('ball', x, .32, z, r.range(.5, .95), .65, r.range(.5, .95), r.pick(['#22242a', '#2f3a55', '#3a3a3a'])); if (i % 5 === 0) this.d.add('box', x + 1, .4, z + .4, 1.1, .7, .7, r.pick(['#8c5a45', '#c4b48a', '#7a8088']), 0, r() * 3, .2); } }
+  shabby() { const r = this.r, X = this.X, Z = this.Z; for (let i = 0; i < 9; i++) { const e = r() < .6, x = X + (e ? r.range(10, 12.2) : r.range(14, 60)), z = Z + (e ? r.range(14, 60) : r.range(10, 12.2)), n = 1 + (r() * 3 | 0); for (let k = 0; k < n; k++) this.sack(x + r.range(-.7, .7), z + r.range(-.7, .7), r.range(.8, 1.2), r.pick(['#22242a', '#2f3a55', '#3a3a3a', '#2a3a2c']));
+      if (i % 3 === 0) { const c = r.pick(['#8c5a45', '#c4b48a', '#7a8088', '#5f6f4a']), a = r() * 3, k = r(); if (k < .4) this.d.add('box', x + 1.2, .3, z, 1.9, .3, .9, c, 0, a, .06).add('box', x + 1.2, .62, z - .1, 1.9, .24, .9, c, .3, a, .1); else if (k < .7) { this.tire(x + 1.1, z, .14); this.tire(x + 1.15, z + .05, .4); } else this.d.add('box', x + 1.1, .42, z, .72, .8, .7, '#d8d8d4', 0, a, .04).add('cyl', x + 1.1, .84, z, .4, .04, .4, '#8d9499', 0, a); } } }
   pretty() { const r = this.r, X = this.X, Z = this.Z, flower = ['#ff6a8a', '#ffd23a', '#ffffff', '#b06aff', '#ff8a3a']; for (const k of [18, 30, 42, 54]) for (const [x, z] of [[X + k, Z + 10.2], [X + 10.2, Z + k]]) { this.d.add('box', x, .28, z, 1.1, .5, .6, '#8a5a34'); for (let i = 0; i < 6; i++) this.d.add('ball', x - .4 + i * .16, .62 + (i % 2) * .08, z + (i % 3 - 1) * .13, .2, .2, .2, i % 3 ? r.pick(flower) : '#4f9a3c'); } }
   // Gebirge: karge Tannen, Felsblöcke, Geröll
   *berg() {

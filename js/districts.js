@@ -16,7 +16,7 @@ function house(c, x, z, color, roof, face) {
     for (let i = 0; i < 6; i++) d.add('rock', x + s - 1 + i * 0.4, 1.25, f + face * 0.2, 0.28, 0.26, 0.28, i % 2 ? '#e8483a' : '#ff85b0');
   }
   c.map.push([x - w / 2, z - dp / 2, w, dp, color]);
-  c.enterable(x, z, w, dp, face > 0 ? 0 : 2, { type: 'wohnung', name: 'Einfamilienhaus', free: true });
+  c.enterable(x, z, w, dp, face > 0 ? 0 : 2, { type: 'wohnung', name: 'Einfamilienhaus', free: true }); c.mailbox(x + 2.6, z + face * (dp / 2 + 5), face, c.r.pick(['#c9cdd2', '#3a4048', '#8a3a2a']));
 }
 const hedge = (c, x, z, w, dp) => { c.solid(x, z, w, 0.9, dp, '#3f7f38'); };
 

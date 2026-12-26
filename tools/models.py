@@ -3,6 +3,9 @@
 import sys, json, glob, os, numpy as np
 import fast_simplification as fs
 from scipy.spatial import cKDTree
+from shapely.geometry import Polygon
+from shapely.ops import unary_union
+import mapbox_earcut as ec
 RAW = sys.argv[1]; HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAINT, WOOD, METAL, LEAF, SIDING, RIBS, GLOSS, WALL, GLASS = range(9)
 HOUSE = {'Main': ('#ffffff', WALL), 'Bricks': ('#b4b4b4', WALL), 'Light': ('#efe9da', PAINT), 'Dark': ('#565b61', METAL), 'RoofBricks': ('#8a4536', RIBS), 'Wood': ('#8a5a34', WOOD),
@@ -25,6 +28,30 @@ def simplify(P, F, target):
     if len(F2) <= target or len(F2) < 12: return u, F2
     p, f = fs.simplify(u.astype(np.float32), F2.astype(np.int32), target_reduction=float(1 - target / len(F2)))
     return p, f
+def far(T, mat, small=.5, tol=.12):
+    """Fernansicht: ebene Flächen zusammenfassen, Kleinkram weglassen"""
+    n = np.cross(T[:,1]-T[:,0], T[:,2]-T[:,0]); L = np.linalg.norm(n,axis=1); ok = L>1e-7; T=T[ok]; n=n[ok]/L[ok,None]; mat=mat[ok]
+    groups={}
+    for i in range(len(T)):
+        k=(mat[i],*np.round(n[i]*12).astype(int),int(round(float(n[i]@T[i].mean(0))/.07))); groups.setdefault(k,[]).append(i)
+    out=[]
+    for k,ids in groups.items():
+        N=n[ids].mean(0); N/=np.linalg.norm(N); u=np.cross(N,[0,1,0]) if abs(N[1])<.9 else np.cross(N,[1,0,0]); u/=np.linalg.norm(u); v=np.cross(N,u); d=float(np.mean(T[ids].reshape(-1,3)@N))
+        ps=[]
+        for i in ids:
+            p=Polygon(np.stack([T[i]@u,T[i]@v],1)); 
+            if p.area>1e-6: ps.append(p.buffer(.004,join_style=2))
+        if not ps: continue
+        U=unary_union(ps); U=U.buffer(.05,join_style=2).buffer(-.05,join_style=2).simplify(tol)
+        for g in getattr(U,'geoms',[U]):
+            if g.is_empty or g.area<small: continue
+            w=g.minimum_rotated_rectangle; b=g.bounds; thin=g.area/max(b[2]-b[0],b[3]-b[1])
+            if thin<.16: continue
+            rings=[np.array(g.exterior.coords)[:-1]]+[np.array(r.coords)[:-1] for r in g.interiors if Polygon(r).area>.35]
+            V=np.concatenate(rings); ends=np.cumsum([len(r) for r in rings]).astype(np.uint32); idx=ec.triangulate_float64(V,ends).reshape(-1,3)
+            P=V[:,:1]*u+V[:,1:]*v+N*d; t=P[idx]; q=np.cross(t[:,1]-t[:,0],t[:,2]-t[:,0]); f=(q@N)<0; t[f]=t[f][:,::-1]
+            out.append((g.area,len(t),t,np.repeat(N[None],len(t)*3,0).reshape(-1,3,3),np.full(len(t),k[0])))
+    return np.concatenate([o[2] for o in out]),np.concatenate([o[3] for o in out]),np.concatenate([o[4] for o in out])
 def pack(pos, nor, mat, table, limit=None, low=None):
     """pos (n*3,3) lose Dreiecke; mat je Dreieck; table[mat] = (farbe, art)"""
     out = {}
@@ -47,7 +74,8 @@ def pack(pos, nor, mat, table, limit=None, low=None):
         return np.clip(np.concatenate(a), lo, lo + size), np.concatenate(b), np.concatenate(c)
     if limit and len(T) > limit: t, n, m = reduced(limit / len(T)); out['hi'] = store(t, n, m)
     else: out['hi'] = store(T, nor.reshape(-1, 3, 3), mat)
-    if low: t, n, m = reduced(low); out['lo'] = store(t, n, m)
+    if low == 'eben': t, n, m = far(T, mat); t = np.clip(t, lo, lo + size); out['lo'] = store(t, n, m)
+    elif low: t, n, m = reduced(low); out['lo'] = store(t, n, m)
     out['min'] = [round(float(v), 4) for v in lo]; out['size'] = [round(float(v), 4) for v in size]
     return out
 load = lambda f: json.load(open(f))
@@ -62,7 +90,7 @@ for f in sorted(glob.glob(RAW + '/m_*.json')):
     if grp == 'gebaeude-umfaerbbar':
         P, N, M, tab = joined(load(f)); name = 'haus_' + name.replace('_Mat', '').lower()
         P *= .033
-        models[name] = pack(P, N, M, [HOUSE[t[0]] for t in tab], low=.13)
+        models[name] = pack(P, N, M, [HOUSE[t[0]] for t in tab], low='eben')
     elif grp == 'moebel' and sub != 'serie-einfach' and sub != 'saeulen':
         P, N, M, tab = joined(load(f)); name = {'serie-detailreich': 'fein_'}.get(sub, '') + name.lower()
         if max(P.max(0) - P.min(0)) <= 0: continue

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { makeCar } from './vehicles.js';
 import { hasRoad, siteAt } from './layout.js';
 import { play } from './audio.js';
+import { runLights, isRed } from './roadside.js';
 import { pick, rnd } from './util.js';
 
 const C = 64, MID = 4.5, LANE = 2.1, COLORS = ['#2f5f9a', '#d8d8d8', '#1c1c22', '#9a2f2f', '#4a6a4a', '#d8a02a', '#7a7f86', '#e8e4da', 'taxi', 'taxi', '#5a3a6a'];
@@ -20,21 +21,23 @@ export function makeTraffic({ scene, player, P, npcs, state, hit, max }) {
     const [dx, dz] = D[d]; c.yaw = Math.atan2(dx, dz); c.mesh = makeCar(pick(COLORS)); scene.add(c.mesh); cars.push(c);
   }
   const remove = c => { scene.remove(c.mesh); cars.splice(cars.indexOf(c), 1); };
-  let t = 0;
+  let t = 0, time = 0;
   function update(dt) {
+    time += dt; runLights(time);
     if ((t -= dt) < 0) { t = .4; if (cars.length < max()) spawn(); }
     const p = player.position;
     for (const c of [...cars]) {
       const away = Math.hypot(c.x - p.x, c.z - p.z); if (away > 130) { remove(c); continue; }
       const [dx, dz] = D[c.d], ahead = (x, z, w = 1.9) => { const a = (x - c.x) * dx + (z - c.z) * dz, q = Math.abs((x - c.x) * dz - (z - c.z) * dx); return a > 0 && a < 4 + c.v * 1.1 && q < w ? a : 99; };
       let gap = ahead(p.x, p.z, 2.1); for (const o of cars) if (o !== c) gap = Math.min(gap, ahead(o.x, o.z, 1.6)); for (const n of npcs) if (!n.ko && n.obj.visible && away < 60) gap = Math.min(gap, ahead(n.obj.position.x, n.obj.position.z, 1.3));
+      if (c.s > C - 24 && c.s < C - 8 && !c.turn && isRed(c.d % 2) && town(c.i + dx, c.j + dz)?.type === 'city' && open(c.i + dx, c.j + dz, 0) + open(c.i + dx, c.j + dz, 1) + open(c.i + dx, c.j + dz, 2) + open(c.i + dx, c.j + dz, 3) > 2) { gap = Math.min(gap, C - 8.6 - c.s + 4); c.wait = 0; }
       const want = gap < 5 ? 0 : gap < 13 ? c.top * (gap - 5) / 9 : c.top; c.v += (want - c.v) * Math.min(1, dt * (want < c.v ? 4 : .9));
       if (gap < 5) { c.wait = (c.wait || 0) + dt; if (c.wait > 3 && away < 25) { c.wait = -4; play('car_horn', { at: { x: c.x, y: 0, z: c.z }, vol: .5 }); } } else c.wait = 0;
       if (away < 2.1 && c.v > 3 && !P.car && !P.ride && (c.hurt || 0) <= 0) { c.hurt = 2; hit(c); c.v = 0; } c.hurt = (c.hurt || 0) - dt;
       c.s += c.v * dt;
       if (c.s > C - 7) { // Kreuzung: geradeaus lieber als abbiegen, nie wenden
         const i = c.i + dx, j = c.j + dz, ways = [c.d, c.d, (c.d + 1) % 4, (c.d + 3) % 4].filter(d => open(i, j, d) && town(i, j)); if (!ways.length) { remove(c); continue; }
-        const from = [c.x, c.z]; c.i = i; c.j = j; c.d = pick(ways); c.s = c.d === (c.d) ? 7 : 7; const o = { ...c }; place(o); c.turn = { a: from, b: [o.x, o.z], t: 0, k: Math.max(4, Math.hypot(o.x - from[0], o.z - from[1])) };
+        const from = [c.x, c.z]; c.i = i; c.j = j; c.d = pick(ways); c.s = 7; const o = { ...c }; place(o); c.turn = { a: from, b: [o.x, o.z], t: 0, k: Math.max(4, Math.hypot(o.x - from[0], o.z - from[1])) };
       }
       const px = c.x, pz = c.z;
       if (c.turn) { const q = c.turn; q.t += Math.max(2.5, c.v * .7) * dt / q.k; const k = Math.min(1, q.t), [ex, ez] = D[c.d]; c.s = 7; const mid = [q.b[0] - ex * q.k * .45, q.b[1] - ez * q.k * .45], u = 1 - k; c.x = u * u * q.a[0] + 2 * u * k * mid[0] + k * k * q.b[0]; c.z = u * u * q.a[1] + 2 * u * k * mid[1] + k * k * q.b[1]; if (k >= 1) c.turn = null; } else place(c);

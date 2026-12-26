@@ -5,8 +5,9 @@ const P = {
     for (let i = 0; i < 13; i++) {
       const z = 14 + i * 2.6;
       c.rect(12, z - 0.7, 34, 1.4, 0.04, '#7a5533');
-      const crop = i < 5 ? ['#e2bd4a', 1.0] : i < 9 ? ['#4f9a3c', 0.55] : ['#c4632f', 0.4];
-      for (let x = 13; x < 45; x += 1.15) if (r() < 0.9) d.add('cone', X + x, crop[1] / 2, Z + z + r.range(-0.2, 0.2), 0.45, crop[1] * r.range(0.7, 1.15), 0.45, crop[0]);
+      
+      if (i < 5) { b.add('box', X + 29, .3, Z + z, 33, .6, .7, '#cfa93f'); for (let x = 13; x < 45; x += .8) d.add('box', X + x + r.range(-.3, .3), .66 + r() * .12, Z + z + r.range(-.2, .2), r.range(.5, .9), .22, r.range(.4, .65), r.pick(['#e6c862', '#dbb950', '#efd67c']), r.range(-.12, .12), r() * 3, r.range(-.12, .12)); }
+      else for (let x = 13; x < 45; x += 1.15) if (r() < 0.92) { const px = X + x, pz = Z + z + r.range(-.12, .12), k = r.range(.8, 1.15); if (i < 9) { d.add('ball', px, .2 * k, pz, .5 * k, .4 * k, .5 * k, '#7fb95a'); for (let q = 0; q < 5; q++) { const w = q * 1.26 + x; d.add('ball', px + Math.cos(w) * .27 * k, .16 * k, pz + Math.sin(w) * .27 * k, .42 * k, .1, .34 * k, q % 2 ? '#4f9a3c' : '#5fa848', Math.sin(w) * .7, 0, -Math.cos(w) * .7); } } else { d.add('ball', px, .22 * k, pz, .5 * k, .4 * k, .5 * k, r.pick(['#d8702a', '#e08434', '#c4602a'])).add('cyl', px, .44 * k, pz, .06, .14, .06, '#5f7f32'); if (r() < .6) d.add('ball', px + .35, .1, pz + .2, .4, .08, .32, '#4f8a3c', .2, x); } }
     }
     // Scheune, Silo, Traktor
     c.solid(X + 55, Z + 20, 11, 5, 9, '#a8432f');

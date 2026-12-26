@@ -1354,7 +1354,7 @@ function environment(dt) {
   uNight.value = clamp(1.15 - light * 1.7, 0, 1);
   uSky.value.copy(scene.background).multiplyScalar(0.25 + light * 0.75);
   signLight(.08 + uNight.value * .62);
-  hemi.intensity = indoors ? 1.35 : 0.72 + light * 0.78 + grey * .15; sun.intensity = indoors ? 1.1 : (0.5 + light * 2.7) * (1 - grey * .78);
+  hemi.intensity = indoors ? 1.35 : 1.15 + light * 0.38 + grey * .15; sun.intensity = indoors ? 1.1 : (0.85 + light * 2.35) * (1 - grey * .7);
   if (light < 0.12) sun.color.copy(MOON); else sun.color.copy(SUNDAY).lerp(SUNLOW, dusk);
   const sh = height(p.x, p.z);
   { const a = clamp((when(S.time).h - 5.5) / 15, .12, .88) * Math.PI; sun.position.set(p.x + Math.cos(a) * 30, sh + 16 + Math.sin(a) * 22, p.z + 17); } sun.target.position.set(p.x, sh, p.z);
