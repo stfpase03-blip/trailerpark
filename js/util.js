@@ -256,6 +256,6 @@ MAT.onBeforeCompile = s => {
       else if (kind < 5.5) diffuseColor.rgb *= 0.88 + tx.r * 0.24;
       if (kind == 4.0) { float p = vDet.y / 0.27, w = fwidth(p), f = fract(p); diffuseColor.rgb *= mix(1.0, 0.72 + 0.28 * smoothstep(0.0, 0.1 + w, f) + 0.05 * (1.0 - f), clamp(1.3 - w * 2.5, 0.0, 1.0)); }
       if (kind == 5.0) { float p = vDet.x / 0.3, w = fwidth(p); diffuseColor.rgb *= mix(0.93, 0.8 + 0.26 * abs(sin(p * 3.14159)), clamp(1.3 - w * 2.5, 0.0, 1.0)); }`)
-    .replace('#include <specularmap_fragment>', 'float specularStrength = kind == 6.0 ? 1.5 : kind == 1.0 ? 0.1 : kind == 3.0 ? 0.04 : kind == 2.0 || kind == 5.0 ? 0.5 : 0.28;')
+    .replace('#include <specularmap_fragment>', 'float specularStrength = kind == 6.0 ? 1.5 : kind == 1.0 ? 0.05 : kind == 3.0 ? 0.02 : 0.1;')
     .replace('#include <opaque_fragment>', RIM('(kind == 6.0 ? 0.45 : 0.04) + diffuseColor.rgb * 0.3'));
 };
