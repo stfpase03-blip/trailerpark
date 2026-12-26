@@ -4,8 +4,23 @@
 Die Dateien sind Originale. Vor dem Einbau fürs Handy Texturen verkleinern (z. B. 512 px, wie in tools/nature.py).
 
 ## Herkunft
-- Fast alles stammt von Quaternius (https://quaternius.com), nur fahrzeuge-kenney/ von Kenney (https://kenney.nl). natur/ und figuren/: CC0, Lizenzdatei liegt bei.
-- Alle übrigen Ordner: aus den Original-Paketen von Quaternius in seinem Google Drive (Ultimate Textured Building, Ultimate Animated Animals, Ultimate House Interior, Furniture 2017 und 2019, Realistic Car, Posed Background Characters). Beim Gebäudepaket liegt CC0 bei (gebaeude/LIZENZ.txt). Seine Pakete sind auf opengameart.org als CC0 gelistet.
+- Fast alles stammt von Quaternius (https://quaternius.com), außer fahrzeuge-kenney/ (Kenney, https://kenney.nl) und wohnwagen/ (mint.gg). natur/ und figuren/: CC0, Lizenzdatei liegt bei.
+- Alle übrigen Quaternius-Ordner: aus den Original-Paketen von Quaternius in seinem Google Drive (Ultimate Textured Building, Ultimate Animated Animals, Ultimate House Interior, Furniture 2017 und 2019, Realistic Car, Posed Background Characters). Beim Gebäudepaket liegt CC0 bei (gebaeude/LIZENZ.txt). Seine Pakete sind auf opengameart.org als CC0 gelistet.
+
+## wohnwagen/ (GLB, von mint.gg, CC0, KI-generiert)
+Schon fürs Handy verkleinert: je rund 5.500 Dreiecke (open-utility-trailer 7.700), Texturen 512 px, etwa 0,4 bis 0,6 MB. Einheit ist Meter (Größen geschätzt), Boden bei y=0, Mitte im Ursprung. Übersicht: `wohnwagen/VORSCHAU.png`.
+Jedes Modell ist ein einziges Teil: Räder drehen sich nicht, Türen gehen nicht auf, kein Innenraum vorgesehen. Lkw und Auflieger sind fest verbunden. Für fahrbare Autos besser fahrzeuge-kenney/ nehmen.
+
+- mobile-home-trailer: Mobile Home mit Holztreppe, das typische Trailerpark-Haus (10 m)
+- travel-trailer-camper: weißer Wohnwagen (5,5 m)
+- silver-retro-camper-trailer: silberner Retro-Wohnwagen (5 m)
+- teardrop-camper-trailer: kleiner runder Wohnwagen (3,5 m)
+- rv-motorhome: großes Wohnmobil (7 m)
+- single-cab-pickup-truck: weißer Pick-up (5 m)
+- semi-truck-with-trailer: roter Lkw mit Anhänger (13 m)
+- open-utility-trailer: offener Anhänger (3,5 m), Gitter an den Seiten sind schon im Original etwas ausgefranst
+
+Quelle: https://mint.gg/free-3d-models/ + Dateiname ohne .glb
 
 ## gebaeude/ (FBX, ohne Animation)
 Zahl vorne = Stockwerke. Varianten mit `_Base` sind leer, ohne Türen und Fenster, zum Selbstgestalten mit gebaeude-teile/.
