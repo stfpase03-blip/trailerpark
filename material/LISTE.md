@@ -4,7 +4,7 @@
 Die Dateien sind Originale. Vor dem Einbau fürs Handy Texturen verkleinern (z. B. 512 px, wie in tools/nature.py).
 
 ## Herkunft
-- Alles stammt von Quaternius (https://quaternius.com). natur/ und figuren/: CC0, Lizenzdatei liegt bei.
+- Fast alles stammt von Quaternius (https://quaternius.com), nur fahrzeuge-kenney/ von Kenney (https://kenney.nl). natur/ und figuren/: CC0, Lizenzdatei liegt bei.
 - Alle übrigen Ordner: aus den Original-Paketen von Quaternius in seinem Google Drive (Ultimate Textured Building, Ultimate Animated Animals, Ultimate House Interior, Furniture 2017 und 2019, Realistic Car, Posed Background Characters). Beim Gebäudepaket liegt CC0 bei (gebaeude/LIZENZ.txt). Seine Pakete sind auf opengameart.org als CC0 gelistet.
 
 ## gebaeude/ (FBX, ohne Animation)
@@ -50,6 +50,13 @@ Gleiche Form wie das Haus ohne `_Mat` in gebaeude/. Hier hat jedes Bauteil ein e
 ## fahrzeuge/ (FBX, Farben im Material)
 
 Cop, NormalCar1, NormalCar2, SUV, SportsCar, SportsCar2, Taxi
+
+## fahrzeuge-kenney/ (GLB, Kenney Car Kit 2.0, CC0)
+Comic-Stil, rundlicher als fahrzeuge/ von Quaternius. Möglichst nicht beide Stile nebeneinander mischen. Räder sind eigene Teile und können sich drehen. Alle nutzen `Textures/colormap.png`, der Ordner muss daneben liegen.
+
+Fahrzeuge: ambulance, delivery, delivery-flat, firetruck, garbage-truck, hatchback-sports, police, race, race-future, sedan, sedan-sports, suv, suv-luxury, taxi, tractor, tractor-police, tractor-shovel, truck, truck-flat, van
+
+Kleinteile und Trümmer: box, cone, cone-flat, debris-bolt, debris-bumper, debris-door, debris-door-window, debris-drivetrain, debris-drivetrain-axle, debris-nut, debris-plate-a, debris-plate-b, debris-plate-small-a, debris-plate-small-b, debris-spoiler-a, debris-spoiler-b, debris-tire, wheel-dark, wheel-default, wheel-racing, wheel-tractor-back, wheel-tractor-dark-back, wheel-tractor-dark-front, wheel-tractor-front, wheel-truck
 
 ## menschen-posen/ (FBX, feste Posen ohne Skelett-Animation, gut als Passanten im Hintergrund)
 Frisuren einzeln in menschen-posen/frisuren.
