@@ -10,7 +10,7 @@ Die Dateien sind Originale. Vor dem Einbau fürs Handy Texturen verkleinern (z. 
 ## gebaeude/ (FBX, ohne Animation)
 Zahl vorne = Stockwerke. Zu manchen gibt es eine Variante mit `_Base`.
 
-1Story, 1Story_Base, 1Story_GableRoof, 1Story_GableRoof_Base, 1Story_RoundRoof, 1Story_RoundRoof_Base, 1Story_Sign, 1Story_Sign_Base, 2Story, 2Story_2, 2Story_Balcony, 2Story_Base, 2Story_Center, 2Story_Columns, 2Story_Double, 2Story_GableRoof, 2Story_RoundRoof, 2Story_Sidehouse, 2Story_Sign, 2Story_Slim, 2Story_Stairs, 2Story_Wide, 2Story_Wide_2Doors, 3Story_Balcony, 3Story_Slim, 3Story_Small, 4Story, 4Story_Center, 4Story_Wide_2Doors, 4Story_Wide_2Doors_Roof, 6Story_Stack
+1Story, 1Story_Base, 1Story_GableRoof, 1Story_GableRoof_Base, 1Story_RoundRoof, 1Story_RoundRoof_Base, 1Story_Sign, 1Story_Sign_Base, 2Story, 2Story_2, 2Story_Balcony, 2Story_Base, 2Story_Center, 2Story_Center_Base, 2Story_Columns, 2Story_Columns_Base, 2Story_Double, 2Story_GableRoof, 2Story_GableRoof_Base, 2Story_RoundRoof, 2Story_RoundRoof_Base, 2Story_Sidehouse, 2Story_Sidehouse_Base, 2Story_Sign, 2Story_Sign_Base, 2Story_Slim, 2Story_Slim_Base, 2Story_Stairs, 2Story_Wide, 2Story_Wide_2Doors, 2Story_Wide_2Doors_Base, 2Story_Wide_Base, 3Story_Balcony, 3Story_Slim, 3Story_Small, 4Story, 4Story_Center, 4Story_Wide_2Doors, 4Story_Wide_2Doors_Roof, 6Story_Stack
 
 ## gebaeude-teile/ (FBX)
 Türen, Fenster, Schilder, Balkon, Treppen, Rohre, Klimageräte, Ziegel.
