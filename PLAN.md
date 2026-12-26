@@ -33,14 +33,14 @@ Aufgabenliste zum Abhaken. `[x]` = gebaut und im Browser geprüft, `[~]` = gebau
 - [x] 22 Aufträge, Sounds, Stimmen an die neue Welt angepasst; Einführung Schritt für Schritt
 - [~] 23 Geschwindigkeit, Knopfgrößen, deutsche Texte (Texte und Knöpfe geprüft; Geschwindigkeit nur im Testbrowser gemessen, nicht auf einem echten iPhone)
 - [x] 24 Automatische Prüfungen und Durchspielen
-- [ ] 25 Veröffentlicht und dort geprüft
+- [x] 25 Veröffentlicht und dort geprüft (Seite geöffnet, gestartet, keine Fehlermeldung)
 
 - [x] 26 Kalender mit Einladungen und Terminen
 - [x] 27 Verkehr auf Landstraßen, Ampeln, Straßenschilder, Briefkästen, Parkplätze, Laternenlicht
 
 ## Prüfungen (Testbrowser in Handygröße, 26.12.2026)
 - Türen: von jeder Kachelart bis zu 2 Orte mit je bis zu 7 Häusern, bis zu 3 Etagen: rein, alles Benutzbare erreichbar, wieder raus. Nicht jedes einzelne Haus der Karte.
-- Kamera: 896 echte Bilder außen, dazu Stichproben in jedem getesteten Raum, keine in einer Wand
+- Kamera: 896 berechnete Kamerastellungen außen, dazu Stichproben in jedem getesteten Raum, keine in einer Wand
 - Bauen: jedes Gebäude und jedes Dekostück gesetzt, umgenutzt, versetzt, verkauft; alle Möbel, Wände, Böden, Außenfarben, Veranden
 - Geld: Kaufen, Vermieten, Mahnen, Laden, Kredit, vier Monatsabrechnungen mit stimmender Summe
 - Aufträge: alle 56 festen und 40 zufällige durchgespielt, dabei zum Ziel gesprungen statt gefahren; Gegner per Test umgehauen

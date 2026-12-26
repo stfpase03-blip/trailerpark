@@ -185,6 +185,7 @@ h1{font-size:clamp(40px,12vw,78px);line-height:.95;color:#ffd21f;-webkit-text-st
   <div><h1>TRAILER<br>PARK</h1><p>Das Trailerpark-Leben. Dreckig, laut, grenzenlos.</p></div>
   <div><button id="start" disabled>Lädt…</button><p><button id="reset" hidden>🗑️ Neues Spiel</button></p><p>Ab 18 · Alles erfunden, nichts nachmachen</p></div>
 </div>
+<script>if (!document.createElement('canvas').getContext('webgl2')) document.getElementById('start').textContent = 'Dieser Browser kann keine 3D-Grafik';</script>
 <script type="module" src="js/main.js"></script>
 <script>navigator.serviceWorker?.register('sw.js').catch(() => {});</script>
 </body>
