@@ -80,7 +80,7 @@ export function makeBiz(ctx) {
       const spot = { key, x: base.x + (selling ? i % 2 * 3 : i * 2.5 - 4), z: base.z + (follow ? 2.5 : i * 1.5), selling, follow };
       const old = npcs.find(n => n.spot?.key === key);
       if (old) { old.spot = spot; old.follow = follow; if (!follow && old.state === 'fight' && old.target !== P) old.state = 'idle'; return; }
-      if (Math.hypot(p.x - spot.x, p.z - spot.z) > 75) return;
+      if (Math.hypot(p.x - spot.x, p.z - spot.z) > 75 || ctx.away(key)) return;
       const n = spawnNPC(spot.x, spot.z, 'crew', spot, { ...m.look, ...uniform(S().crewColor) }, { female: m.female, voice: m.voice });
       n.follow = follow; n.name = m.name; n.idle = i % 2 ? 'Idle_FoldArms_Loop' : 'Idle_Talking_Loop'; n.hp = 90; n.wait = 1;
     });
@@ -138,7 +138,7 @@ export function makeBiz(ctx) {
       const k = Object.keys(m.ware).find(k => m.ware[k] > 0);
       if (job(m) !== 'sell' || !k || Math.random() > 0.5) continue;
       if (Math.random() < 0.04) { m.ware = {}; toast(`🚓 ${m.name} wurde gefilzt. Die Ware ist weg.`); continue; }
-      if (!npcs.some(n => n.spot?.key === 'crew:' + m.id && n.obj.position.distanceTo(player.position) < 60)) sell(m, k);
+      if (!ctx.away('crew:' + m.id) && !npcs.some(n => n.spot?.key === 'crew:' + m.id && n.obj.position.distanceTo(player.position) < 60)) sell(m, k);
     }
   }
 
@@ -146,7 +146,7 @@ export function makeBiz(ctx) {
   // Frauen vor dem Haus: alle erwachsen, in normalen Klamotten
   const LADIES = [['Chantal', 27, 'f1'], ['Mandy', 34, 'f2'], ['Jacqueline', 41, 'f3'], ['Peggy', 29, 'f2'], ['Doreen', 38, 'f1']];
   function lady(key, age, x, z, name, voice, i) {
-    if (npcs.some(n => n.spot?.key === key)) return;
+    if (npcs.some(n => n.spot?.key === key) || ctx.away(key)) return;
     const look = femaleLook({ ...randomLook(), build: i % 2 ? 'normal' : 'slim' });
     const w = spawnNPC(x, z, 'worker', { key, age, x, z }, { ...look, tank: false, shorts: false }, { female: true, voice });
     w.name = name; w.idle = i % 2 ? 'Idle_Talking_Loop' : 'Idle_FoldArms_Loop'; w.hp = 200;

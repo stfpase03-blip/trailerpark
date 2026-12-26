@@ -289,7 +289,7 @@ export function makeWeapons(ctx) {
     if ((tick -= dt) > 0) return; tick = 0.5;
     // Wachen vor der Polizeistation
     const p = player.position;
-    for (const c of world.near(p.x, p.z)) for (const t of c.things) if (t.type === 'police' && !npcs.some(n => n.spot?.key === 'cop:' + t.id)) {
+    for (const c of world.near(p.x, p.z)) for (const t of c.things) if (t.type === 'police' && !npcs.some(n => n.spot?.key === 'cop:' + t.id) && !ctx.away('cop:' + t.id)) {
       const n = spawnNPC(t.x + 3, t.z + 3, 'bulle', { key: 'cop:' + t.id, x: t.x + 3, z: t.z + 3 }); n.patrol = true; n.brave = true;
     }
   }

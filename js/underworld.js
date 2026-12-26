@@ -191,7 +191,7 @@ export function makeUnderworld(ctx) {
     if (z !== turf && !ctx.inside?.()) { turf = z; const g = GANGS[z]; if (g) toast(`${g.i} Revier: ${g.n}`); }
     if (bikes.length < 2 && Math.random() < 0.08) addBike();
     // Boss und Hehler stehen an ihren Plätzen
-    for (const c of world.near(player.position.x, player.position.z)) for (const th of c.things) if ((th.type === 'boss' || th.type === 'fence') && !npcs.some(n => n.spot?.key === th.id)) {
+    for (const c of world.near(player.position.x, player.position.z)) for (const th of c.things) if ((th.type === 'boss' || th.type === 'fence') && !npcs.some(n => n.spot?.key === th.id) && !ctx.away(th.id)) {
       const g = th.gang && GANGS[th.gang];
       const n = spawnNPC(th.x, th.z, th.type, { key: th.id, x: th.x, z: th.z, gang: th.gang, name: g ? `Boss (${g.i})` : 'Schrott-Ede' }, g ? { ...UNIFORM[th.gang], uniform: true, build: 'wide', beard: true, shades: true } : { shirt: '#6a7a3a', pants: '#4a3a2a', build: 'belly', style: 'cap', tank: false });
       n.name = n.spot.name; n.hp = 160; n.brave = true; n.idle = 'Idle_FoldArms_Loop';

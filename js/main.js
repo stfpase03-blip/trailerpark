@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { World, CHUNK, chunkKind, GLOW, stolen, hooks, uSnow, uAutumn } from './world.js';
 import { Life } from './life.js';
 import { startConsume } from './consume.js';
-import { DRUGS, dealerAt, priceOf } from './drugs.js';
+import { DRUGS, dealerAt, priceOf, useDealerBook } from './drugs.js';
 import { makeMoped, rollMoped, ride } from './moped.js';
 import { uTime } from './water.js';
 import { stamp, updateWind } from './wind.js';
@@ -22,6 +22,7 @@ import { makeBiz, CREW_NAMES, CREW_COLORS } from './biz.js';
 import { L } from './lines.js';
 import { GANGS, UNIFORM, hasRoad, regionOf } from './zones.js';
 import { FURN, FURN_CATS, WALLS, FLOORS, OUTSIDE, PORCH, PLAN, HOME, freshHome, whyNot, fillHome, foot } from './home.js';
+import { makeBodies } from './bodies.js';
 import { makeProps } from './props.js';
 import { makeDoors } from './doors.js';
 import { makeInside } from './inside.js';
@@ -226,7 +227,7 @@ function populate(dt) {
   const cx = Math.floor(px / CHUNK), cz = Math.floor(pz / CHUNK);
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
     const spot = dealerAt(cx + a, cz + b); if (spot && (when(S.time).h > 5 && when(S.time).h < 10)) continue;
-    if (spot && Math.hypot(spot.x - px, spot.z - pz) < 90 && !npcs.some(n => n.spot?.key === spot.key)) {
+    if (spot && Math.hypot(spot.x - px, spot.z - pz) < 90 && !bodies.away(spot.key) && !npcs.some(n => n.spot?.key === spot.key) && (clock < 8 || !bodies.seen(spot.x, spot.z))) {
       const d = spawnNPC(spot.x, spot.z, 'dealer', spot); d.hp = 90; d.idle = 'Idle_FoldArms_Loop';
     }
   }
@@ -238,8 +239,9 @@ function populate(dt) {
     if (b) { a.state = b.state = 'fight'; a.target = b; b.target = a; say(a.obj, pick(L.angry)); }
   }
 }
-function knockOut(n, byPlayer) {
-  n.ko = true; n.state = 'ko'; n.t = byPlayer ? 25 : 9; n.speed = 0;
+function knockOut(n, byPlayer, from = byPlayer ? player.position : n.target === P ? player.position : n.target?.obj?.position) {
+  if (n.ko) return;
+  bodies.down(n, { from });
   if (byPlayer) {
     n.lootable = true;
     S.stats.ko++; story.xp(5);
@@ -260,11 +262,11 @@ function searchPockets(n) {
   save();
 }
 // Mit dem Auto drüber: platt wie ein Pfannkuchen, da ist auch nichts mehr zu holen
-const flatten = (n, on) => n.obj.userData.body.scale.set(on ? 1.5 : 1.12, on ? 0.2 : 1.12, on ? 1.5 : 1.12);
+const flatten = () => {}; // überfahrene Leute liegen als Körper da, nicht als Pfannkuchen
 function runOver(n) {
   const p = n.obj.position;
-  n.ko = true; n.state = 'ko'; n.speed = 0; n.lootable = false; n.flat = true; n.consume = null;
-  n.t = ['bewohner', 'gang', 'bulle', 'owner'].includes(n.role) && !n.quest ? 20 : 8; // wichtige Leute stehen wieder auf
+  if (n.ko) return;
+  n.flat = true; n.lootable = false; bodies.down(n, { flat: true, from: player.position, speed: Math.abs(P.vel || 0) });
   flatten(n, true); n.lag = 9; // sofort neu stellen, damit die Figur liegt
   S.stats.ko++; story.xp(5); play('body', { at: p, vol: 0.9 });
   for (let i = 0; i < 6; i++) puff(p.x + rnd(-0.6, 0.6), height(p.x, p.z) + 0.25, p.z + rnd(-0.6, 0.6), '#b9a582', 0.5, 0.7, 0.9);
@@ -311,14 +313,10 @@ function updateNPC(n, dt) {
   n.cool -= dt; n.t -= dt; n.speed = 0;
   if (inside.now ? !n.inside && !companion(n) : n.inside) { n.obj.visible = false; if (inside.now && n.state === 'fight' && n.target === P && Math.hypot(p.x - player.position.x, p.z - player.position.z) < 13) { n.wait2 = (n.wait2 || 0) + dt; if (n.wait2 > 1.5) { n.wait2 = 0; n.inside = true; const d = inside.doorOf(inside.now.room).in; p.x = d.x; p.z = d.z; } } if (inside.now && companion(n)) return; return; }
   if (inside.now && companion(n) && !n.inside) { n.inside = true; } else if (!inside.now && companion(n)) n.inside = false;
-  if (companion(n) && seatCompanion(n, dt)) return;
-  if (n.state === 'ko') {
-    if (n.t <= 0) {
-      if (n.flat && ['bewohner', 'gang', 'bulle', 'owner'].includes(n.role) && !n.quest) return removeNPC(n);
-      if (n.flat) flatten(n, false);
-      n.flat = n.lootable = false; n.ko = false; n.state = 'idle'; n.hp = 35; n.t = 2; say(n.obj, L.wake[0]);
-    }
-  }
+  if (n.dead) n.state = 'ko';
+  if (!n.ko && companion(n) && seatCompanion(n, dt)) return;
+  if (n.state === 'ko') { if (n.slide) bodies.slide(n, dt); }
+  else if (n.state === 'gaffen' || n.state === 'help') bodies.witness(n, dt);
   else if (n.state === 'fight') {
     const isP = n.target === P, tp = isP ? player.position : n.target?.obj.position;
     const d = tp ? p.distanceTo(tp) : 99;
@@ -345,7 +343,7 @@ function updateNPC(n, dt) {
   } else if (n.role === 'mate') saga.follow(n);
   else if (n.path && n.state !== 'flee' && people.follow(n, dt)) { if (!npcs.includes(n)) return; }
   else if (!['dealer', 'boss', 'fence', 'crew', 'friend', 'worker', 'gast'].includes(n.role)) {
-    if (n.state === 'flee') { n.yaw = Math.atan2(p.x - player.position.x, p.z - player.position.z); n.speed = n.pace || 4.4; if (n.t <= 0) n.state = 'idle'; }
+    if (n.state === 'flee') { const from = n.from || player.position; n.yaw = Math.atan2(p.x - from.x, p.z - from.z); n.speed = n.pace || 4.4; if (n.t <= 0) { n.state = 'idle'; n.from = null; } }
     else if (n.state === 'walk') { n.speed = 1.6; if (n.t <= 0) { n.state = 'idle'; n.t = rnd(1, 5); } }
     else if (n.t <= 0) {
       n.state = 'walk'; n.t = rnd(2, 7); n.yaw += rnd(-2.5, 2.5); n.idle = pick(IDLES);
@@ -408,16 +406,16 @@ const careers = makeCareers({ state: () => S, npcs, player, P, toast, districts,
 let duty = null;
 const gangs = makeGangs({ state: () => S, npcs, player, P, toast, districts, eco, spawnNPC, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), redraw, kind: chunkKind, xp: v => story.xp(v) });
 const street = makeStreet({ state: () => S, npcs, player, P, say, toast, sfx, ITEMS, districts, eco, gangs, inside: () => !!inside.now, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), misdeed, send: (g, n) => gangs.send(g, n), xp: v => story.xp(v), save: () => save(), add: (k, v) => add(k, v), skip: m => skip(m), removeNPC, describe: n => people.describe(n), chat: n => chat(n), carNear: () => !!P.car || !!nearParked() || Math.hypot(truck.position.x - player.position.x, truck.position.z - player.position.z) < 14, laws: () => careers.laws(DISTRICTS[inTown()].t === 'city' ? 'city' : ['town', 'rost'].includes(inTown()) ? inTown() : 'umland'), turfCheck: () => under.turfCheck(), special: (k, r) => special(k, r) });
-const inside = makeInside({ scene, world, player, P, npcs, glow: GLOW, time: () => S.time, spawnNPC, removeNPC, person: (q, room) => people.staff(q, room), resident: (room, f) => people.resident(room, f), mine: room => !!S.props[room.id] || room.home, finish: room => room.home ? { fill: fillHome(S.home, stageOf), plan: PLAN, paint: WALLS[S.home.wall][2], ground: FLOORS[S.home.floor][2] } : null, later: (t, f) => later(t, f), collide: (p, r) => world.collide(p, r), entered: r => entered(r), left: r => left(r) });
+const inside = makeInside({ away: k => bodies.away(k), scene, world, player, P, npcs, glow: GLOW, time: () => S.time, spawnNPC, removeNPC, person: (q, room) => people.staff(q, room), resident: (room, f) => people.resident(room, f), mine: room => !!S.props[room.id] || room.home, finish: room => room.home ? { fill: fillHome(S.home, stageOf), plan: PLAN, paint: WALLS[S.home.wall][2], ground: FLOORS[S.home.floor][2] } : null, later: (t, f) => later(t, f), collide: (p, r) => world.collide(p, r), entered: r => entered(r), left: r => left(r) });
 const people = makePeople({ npcs, player, world, spawnNPC, removeNPC, under: { ambient: p => under.ambient(p) }, districts, state: () => S, inside: () => !!inside.now, storm: () => weather.rain, max: () => touch ? 20 : 30 });
 const hunt = makeHunt({ scene, player, P, toast, has: ANIMALS, goods: GOODS, state: () => S, inside: () => !!inside.now, hurt: d => hurt(d), xp: v => story.xp(v), save: () => save(), ranger: () => { const p = player.position, n = spawnNPC(p.x + 14, p.z + 9, 'owner', null, { shirt: '#3f6a3a', pants: '#4a3a24', style: 'hat', beard: true }); n.name = 'Förster Tannert'; n.state = 'fight'; n.target = P; n.brave = true; toast('🌲 Der Förster! Wilderei mag er gar nicht.'); misdeed(1); } });
 const traffic = makeTraffic({ scene, player, P, npcs, state: () => S, max: () => inside.now ? 0 : Math.round((touch ? 11 : 15) * (when(S.time).h < 5 ? .3 : when(S.time).h > 22 ? .5 : 1)), hit: c => { hurt(26); toast('🚗 Augen auf im Straßenverkehr!'); } });
 hooks.bloom = id => 50; hooks.bloomAt = (cx, cz) => districts.bloom(districtOf(cx, cz)); hooks.prop = id => S.props[id]; hooks.covers = (x, z) => land.covers(x, z); hooks.sign = p => USES[p.use]?.sign; hooks.type = p => USES[p.use].room; hooks.demand = p => !!USES[p.use].dem; hooks.owned = id => !!S.land[id]; hooks.price = id => eco.landPrice(id); hooks.home = () => S.home;
-const biz = makeBiz({ missions: () => saga.list(), extra: () => S.hostage ? line('🪢', S.hostage.name, 'ist dein „Gast“', 'st:hostage', 'Ansehen') : '', world, npcs, player, say, toast, spawnNPC, removeNPC, P, state: () => S, add: (k, v) => add(k, v), openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), misdeed, story: { xp: v => story.xp(v) }, fade: t => fade(t) });
-const saga = makeSaga({ scene, route: at => { closeMenu(); setRoute('pin', at); toast('📍 Navi ist an.'); }, npcs, player, say, toast, spawnNPC, removeNPC, P, state: () => S, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), story: { xp: v => story.xp(v) }, save: () => save(), takeCar: () => { exitCar(); sellNearest(); }, ownCar: () => P.car === truck });
+const biz = makeBiz({ away: k => bodies.away(k), missions: () => saga.list(), extra: () => S.hostage ? line('🪢', S.hostage.name, 'ist dein „Gast“', 'st:hostage', 'Ansehen') : '', world, npcs, player, say, toast, spawnNPC, removeNPC, P, state: () => S, add: (k, v) => add(k, v), openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), misdeed, story: { xp: v => story.xp(v) }, fade: t => fade(t) });
+const saga = makeSaga({ away: k => bodies.away(k), scene, route: at => { closeMenu(); setRoute('pin', at); toast('📍 Navi ist an.'); }, npcs, player, say, toast, spawnNPC, removeNPC, P, state: () => S, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), story: { xp: v => story.xp(v) }, save: () => save(), takeCar: () => { exitCar(); sellNearest(); }, ownCar: () => P.car === truck });
 const story = makeStory({ saga: () => saga.marker(), npcs, player, scene, world, say, toast, sfx, spawnNPC, removeNPC, state: () => S, add: (k, v) => add(k, v), openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu() });
 const diary = makeDiary({ state: () => S, player, eco, districts, toast, inside: () => !!inside.now, doors: (a, b) => people.doors(a, b), town: p => townOf(districtAt(p)), openMenu: (t, h) => openMenu(t, h), route: at => { closeMenu(); setRoute('pin', at); toast('📍 Navi ist an.'); }, add: (k, v) => add(k, v), skip: m => skip(m), misdeed, xp: v => story.xp(v), save: () => save() });
-const under = makeUnderworld({ npcs, player, scene, world, say, toast, spawnNPC, removeNPC, animate, P, story, state: () => S, inside: () => inside.now, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), misdeed, peace: g => gangs.peace(g), dress: () => dress(), gunRows: () => arms.shopRows('guns'), nearCar: () => !!((P.car && P.car !== truck) || nearParked()), sellCar: () => { const t = nearParked(); if (P.car === truck) exitCar(); else if (P.car) { exitCar(); return sellNearest(); } if (t) { world.takeCar(t); freeCar(t.car.mesh); return true; } return false; } });
+const under = makeUnderworld({ away: k => bodies.away(k), npcs, player, scene, world, say, toast, spawnNPC, removeNPC, animate, P, story, state: () => S, inside: () => inside.now, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), misdeed, peace: g => gangs.peace(g), dress: () => dress(), gunRows: () => arms.shopRows('guns'), nearCar: () => !!((P.car && P.car !== truck) || nearParked()), sellCar: () => { const t = nearParked(); if (P.car === truck) exitCar(); else if (P.car) { exitCar(); return sellNearest(); } if (t) { world.takeCar(t); freeCar(t.car.mesh); return true; } return false; } });
 const nearParked = () => world.loose.things.find(t => !t.car.mesh.userData.own && Math.hypot(t.x - player.position.x, t.z - player.position.z) < 14);
 function sellNearest() { const t = nearParked(); if (!t) return false; world.takeCar(t); freeCar(t.car.mesh); return true; }
 
@@ -481,7 +479,7 @@ function punch() {
   else if (best.brave) { if (best.state !== 'fight') say(best.obj, pick(L.angry)); best.state = 'fight'; best.target = P; }
   else { best.state = 'flee'; best.t = 5; say(best.obj, pick(L.scared)); }
 }
-const arms = makeWeapons({ scene, camera, world, npcs, player, P, say, toast, spawnNPC, removeNPC, state: () => S, knockOut: (n, me) => knockOut(n, me), hurt: (d, n) => hurt(d, n), shake: v => { shake = v; }, route: (a, b) => b, game: hunt.herd, hunt, floor: p => floorAt(p), under: { hitBy: n => under.hitBy(n) } });
+const arms = makeWeapons({ away: k => bodies.away(k), scene, camera, world, npcs, player, P, say, toast, spawnNPC, removeNPC, state: () => S, knockOut: (n, me) => knockOut(n, me), hurt: (d, n) => hurt(d, n), shake: v => { shake = v; }, route: (a, b) => b, game: hunt.herd, hunt, floor: p => floorAt(p), under: { hitBy: n => under.hitBy(n) } });
 function hurt(dmg, from) {
   if (P.ko) return;
   S.hp -= dmg * (fx.schmerz > 0 ? 0.35 : 1); shake = 0.35; standUp(); P.hit = 0.4;
@@ -528,6 +526,8 @@ function wearOff(k) {
 }
 const timers = [];
 const later = (t, fn) => timers.push({ t, fn });
+const bodies = makeBodies({ npcs, player, camera, state: () => S, spawnNPC: (...a) => spawnNPC(...a), removeNPC: n => removeNPC(n), say: (o, l) => say(o, l), flatten: (n, on) => flatten(n, on), inside: () => !!inside.now, far: () => level.far, ground: (x, z) => height(x, z), world });
+useDealerBook(() => S.dealers ||= {}, (x, z) => { const q = new THREE.Vector3(x, 0, z); world.collide(q, .5); return Math.abs(q.x - x) + Math.abs(q.z - z) < .05 && !world.inWater(x, z); });
 const props = makeProps({ world, player, ground: (x, z) => height(x, z), puff: (...a) => puff(...a), shake: v => { shake = Math.max(shake, v); } });
 // Wer gerade etwas umfahren oder umrennen kann
 function smashers() {
@@ -1270,7 +1270,7 @@ function update(dt) {
     if (look.id === null && iy < 0.3) if (opt.follow !== 0) camYaw += Math.atan2(Math.sin(P.yaw - camYaw), Math.cos(P.yaw - camYaw)) * dt * 0.5;
   }
   if (!menuOpen && !P.ko && !building) doors.update(dt, walkDir);
-  props.update(dt, smashers());
+  props.update(dt, smashers()); bodies.update(dt);
   if (!inside.now) { p.x = clamp(p.x, WORLD.x0 * 64 + 90, (WORLD.x1 + 1) * 64 - 90); p.z = clamp(p.z, WORLD.z0 * 64 + 90, (WORLD.z1 + 1) * 64 - 90); }
   world.update(p.x, p.z); if (!inside.now) refreshStale(); land.update(dt, p.x, p.z);
   P.sit = !!sitting;
@@ -1511,5 +1511,5 @@ function persist() {
 setInterval(persist, 5000);
 addEventListener('pagehide', persist);
 window.claude?.hot?.snapshot(() => ({ running, S: { ...S, x: player.position.x, z: player.position.z } }));
-if (location.hostname === 'localhost') window.__game = { props, doors, grass, post, level: () => level, diary, saga, npcs, spawnNPC, player, P, dress, openTailor, inside, eco, careers, street, gangs, people, hunt, traffic, land, districts, weather, target, act, skip, command, startBuild, stopBuild, place, get building() { return building; }, removeNPC, enterCar, exitCar, setMode: m => { building.mode = m; }, saveNow: persist, load, closeMenu, menu: () => menuOpen, getS: () => S, truck, arms, ambience, under, stolen, story, moped, openDealer, dealerAt, setDay: v => { S.time = Math.floor(S.time / DAY) * DAY + v * DAY; }, life, setCam: (y, pi, d) => { if (y === null) { camPitch = 0.42; camDist = 8.5; } else { camYaw = y; camPitch = pi; camDist = d; } }, jump, bigMap, openMap, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, fx, world, punch, consume, openInv, openShop, openGrill, chunkKind };
+if (location.hostname === 'localhost') window.__game = { bodies, knockOut, runOver, props, doors, grass, post, level: () => level, diary, saga, npcs, spawnNPC, player, P, dress, openTailor, inside, eco, careers, street, gangs, people, hunt, traffic, land, districts, weather, target, act, skip, command, startBuild, stopBuild, place, get building() { return building; }, removeNPC, enterCar, exitCar, setMode: m => { building.mode = m; }, saveNow: persist, load, closeMenu, menu: () => menuOpen, getS: () => S, truck, arms, ambience, under, stolen, story, moped, openDealer, dealerAt, setDay: v => { S.time = Math.floor(S.time / DAY) * DAY + v * DAY; }, life, setCam: (y, pi, d) => { if (y === null) { camPitch = 0.42; camDist = 8.5; } else { camYaw = y; camPitch = pi; camDist = d; } }, jump, bigMap, openMap, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, fx, world, punch, consume, openInv, openShop, openGrill, chunkKind };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});

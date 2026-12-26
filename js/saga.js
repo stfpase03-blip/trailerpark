@@ -133,9 +133,9 @@ export function makeSaga(ctx) {
     for (const id of Object.keys(FRIENDS)) {
       const h = home(id), there = npcs.find(n => n.role === 'friend' && n.spot.id === id);
       if (id === with_) { if (there) removeNPC(there); }
-      else if (!there && dist(h) < 80) person(id, 'friend', h.x, h.z);
+      else if (!there && dist(h) < 80 && !ctx.away('friend:' + id)) person(id, 'friend', h.x, h.z);
     }
-    if (with_ && !mate) mate = person(with_, 'mate', player.position.x - 2, player.position.z - 2);
+    if (with_ && !mate && !ctx.away('friend:' + with_)) mate = person(with_, 'mate', player.position.x - 2, player.position.z - 2);
     if (crate && !(a && c.kind === 'holen' && !s.down)) dropCrate();
     if (!a) return;
     if (c.kind === 'ueberfall' && s.site) {

@@ -130,7 +130,7 @@ export function makeInside(ctx) {
     const busyAt = ['bar', 'saloon', 'strip', 'casino'].includes(type) ? (h > 19 || h < 3 ? .95 : .35) : type === 'diner' ? (h > 6 && h < 9 || h > 11 && h < 14 || h > 17 && h < 20 ? .9 : .3) : .6;
     for (const q of now.staff) { if (['clerk', 'dancer'].includes(q.kind) && !open) continue; if (q.kind === 'guest' && (!open || r() > busyAt)) continue; const n = ctx.person(q, room); if (!n) continue; n.inside = true; n.post = q; n.floorY = base(q); people.push(n); }
     // Bewohner fremder Wohnungen
-    if (['wohnung', 'trailer'].includes(type) && !room.own && !ctx.mine(room)) { const p = ctx.resident(room, floor); if (p && (h < 7.5 || h > 17.5 ? r() < .85 : r() < .3)) { const d = doorOf(room), n = ctx.spawnNPC(room.cx + (r() - .5) * 1.2, room.cz + .4, 'owner', null, p.look, p.fix); n.name = p.name; n.inside = true; n.home = room.id; n.idle = h < 6 || h > 23 ? 'Idle_Loop' : 'Idle_FoldArms_Loop'; people.push(n); } }
+    if (['wohnung', 'trailer'].includes(type) && !room.own && !ctx.mine(room) && !ctx.away('res:' + room.id)) { const p = ctx.resident(room, floor); if (p && (h < 7.5 || h > 17.5 ? r() < .85 : r() < .3)) { const d = doorOf(room), n = ctx.spawnNPC(room.cx + (r() - .5) * 1.2, room.cz + .4, 'owner', null, p.look, p.fix); n.name = p.name; n.inside = true; n.home = room.id; n.idle = h < 6 || h > 23 ? 'Idle_Loop' : 'Idle_FoldArms_Loop'; people.push(n); } }
   }
   const base = q => q.y || 0;
 
