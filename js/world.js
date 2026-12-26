@@ -88,8 +88,8 @@ ASPHALT.onBeforeCompile = s => {
       diffuseColor.rgb *= 1.0 - lane * 0.13;
       sN = tx.ba * 2.0 - 1.0; sRough = clamp(0.55 + tx.g * 0.45 - lane * 0.1, 0.1, 1.0);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.7, 0.75, 0.85), uSnow * smoothstep(0.0, 0.25, big + vEdge * 0.3 - lane * 0.2) * 0.85);
-      float pud = uWet * smoothstep(0.5, 0.55, texture(uMaps, vec3(vW.xz / 9.0 + 0.6, 8.0)).r + lane * 0.02);
-      diffuseColor.rgb *= 1.0 - uWet * 0.55 - pud * 0.2; sRough = mix(mix(sRough, sRough * 0.3, uWet), 0.02, pud); sN *= 1.0 - pud;`)
+      float pud = uWet * puddle(vW.xz + lane * 0.6);
+      diffuseColor.rgb *= 1.0 - uWet * 0.45; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.245, 0.31), pud * 0.8); sRough = mix(mix(sRough, sRough * 0.3, uWet), 0.02, pud); sN *= 1.0 - pud;`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = sRough;')
     .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(sN.x, 0.0, sN.y, 0.0)).xyz * 0.8);');
 };

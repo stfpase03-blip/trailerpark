@@ -46,17 +46,17 @@ function hazed(mat, U, extra) {
 
 export function makeHorizon(scene) {
   const S = 32, nx = (WORLD.x1 - WORLD.x0 + 1) * 2, nz = (WORLD.z1 - WORLD.z0 + 1) * 2, X = WORLD.x0 * CHUNK, Z = WORLD.z0 * CHUNK, pos = [], col = [], idx = [], c = new THREE.Color(), COL = { forest: '#35561f', field: '#a8883c', wild: '#647c32', berg: '#6a7452' }, rock = new THREE.Color('#7f7d74'), snow = new THREE.Color('#eef2f6'), r0 = seeded(7, 3);
-  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = X + i * S, z = Z + j * S, h = ground(x, z), k = chunkKind(Math.floor(x / 64), Math.floor(z / 64)), wet = river(x, z)?.d < 8 || lake(x, z)?.d < 0; c.set(wet ? '#3f6a80' : COL[k] || (siteAt(Math.floor(x / 64), Math.floor(z / 64))?.type === 'city' ? '#77746e' : '#76784e')); const e = 8, slope = Math.hypot(ground(x + e, z) - h, ground(x, z + e) - h) / e; if (!wet) c.lerp(rock, Math.min(.9, Math.max(0, (h - 40) / 34) + Math.max(0, slope - .5))); if (h > 74) c.lerp(snow, Math.min(1, (h - 74) / 14)); const sh = (.82 + Math.max(-.3, Math.min(.35, (ground(x + e, z + e) - h) / e * -.7))) * (.86 + r0() * .28); pos.push(x, h - 2.2 + (k === 'forest' && !wet ? 3 + r0() * 4 : 0), z); col.push(c.r * sh, c.g * sh, c.b * sh); }
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = X + i * S, z = Z + j * S, h = ground(x, z), k = chunkKind(Math.floor(x / 64), Math.floor(z / 64)), wet = river(x, z)?.d < 8 || lake(x, z)?.d < 0; c.set(wet ? '#3f6a80' : COL[k] || (siteAt(Math.floor(x / 64), Math.floor(z / 64))?.type === 'city' ? '#77746e' : '#76784e')); const e = 8, slope = Math.hypot(ground(x + e, z) - h, ground(x, z + e) - h) / e; if (!wet) c.lerp(rock, Math.min(.9, Math.max(0, (h - 40) / 34) + Math.max(0, slope - .5))); if (h > 90) c.lerp(snow, Math.min(1, (h - 90) / 14)); const sh = (.82 + Math.max(-.3, Math.min(.35, (ground(x + e, z + e) - h) / e * -.7))) * (.86 + r0() * .28); pos.push(x, h - 2.2 + (k === 'forest' && !wet ? 3 + r0() * 4 : 0), z); col.push(c.r * sh, c.g * sh, c.b * sh); }
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i; idx.push(a, a + nx + 1, a + 1, a + 1, a + nx + 1, a + nx + 2); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
   const U = { uHole: { value: 120 }, uSkyC: { value: new THREE.Color() }, uAt: { value: new THREE.Vector2() }, uFar: { value: 1100 }, uLit: { value: new THREE.Color(1, 1, 1) }, uSnowF: { value: 0 }, uFog: { value: 0 } };
-  const haze = (extra = '') => ({ uniforms: U, vertexShader: 'attribute vec3 color; varying vec3 vC; varying vec3 vP; void main(){ vC = color; vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: `uniform float uHole; uniform vec3 uSkyC; uniform vec2 uAt; uniform float uFar; uniform vec3 uLit; uniform float uSnowF; uniform float uFog; varying vec3 vC; varying vec3 vP; void main(){ float d = distance(vP.xz, uAt); if (d < uHole) discard; vec3 c = mix(vC, vec3(0.88, 0.91, 0.95), uSnowF * 0.75) * uLit; ${extra} float f = clamp(0.22 + (d - 100.0) / uFar, 0.0, 0.9); f = mix(f, 0.96, uFog); f = max(f, 0.6 * exp(-max(vP.y - 2.0, 0.0) / 22.0) * smoothstep(100.0, 500.0, d)); gl_FragColor = vec4(mix(c, uSkyC, f), 1.0); \n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n }` });
+  const haze = (extra = '') => ({ uniforms: U, vertexShader: 'attribute vec3 color; varying vec3 vC; varying vec3 vP; void main(){ vC = color; vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: `uniform float uHole; uniform vec3 uSkyC; uniform vec2 uAt; uniform float uFar; uniform vec3 uLit; uniform float uSnowF; uniform float uFog; varying vec3 vC; varying vec3 vP; void main(){ float d = distance(vP.xz, uAt); if (d < uHole) discard; vec3 c = mix(vC, vec3(0.88, 0.91, 0.95), uSnowF * 0.75) * uLit; ${extra} float f = clamp(0.22 + (d - 100.0) / uFar, 0.0, 0.9); f = mix(f, 0.96, uFog); f = max(f, 0.6 * exp(-max(vP.y - 2.0, 0.0) / 22.0) * smoothstep(100.0, 500.0, d)); gl_FragColor = vec4(mix(c, uSkyC * mix(vec3(0.58, 0.74, 0.96), vec3(1.0), uFog), f), 1.0); \n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n }` });
   const land = new THREE.Mesh(g, new THREE.ShaderMaterial(haze())); land.frustumCulled = false; land.renderOrder = -1; scene.add(land);
 
   // Drei Bergketten hintereinander: Wald unten, Fels, Schnee oben; nach Norden höher
   const ranges = new THREE.Group(); scene.add(ranges);
   const R = { uSkyC: U.uSkyC, uLit: U.uLit, uSnowF: U.uSnowF, uFog: U.uFog };
-  [[1350, 105, .42, 1], [1750, 170, .6, 2], [2250, 250, .76, 3]].forEach(([rad, high, fade, seed]) => {
+  [[1350, 105, .22, 1], [1750, 170, .44, 2], [2250, 250, .64, 3]].forEach(([rad, high, fade, seed]) => {
     const N = 360, V = 7, p = [], h = [], ix = [], wave = (a, f, o) => Math.sin(a * f + o) * .5 + .5;
     const rs = seeded(seed, 11), off = Array.from({ length: 6 }, () => rs() * 6.28);
     for (let i = 0; i <= N; i++) {
@@ -70,10 +70,10 @@ export function makeHorizon(scene) {
       void main(){ float h = vI.x, n = vI.y;
         vec3 c = vec3(0.035, 0.075, 0.035) * (0.7 + n * 0.6);
         c = mix(c, vec3(0.17, 0.155, 0.14) * (0.6 + n * 0.8), smoothstep(0.22, 0.42, h + (n - 0.5) * 0.24));
-        c = mix(c, vec3(0.72, 0.77, 0.85), smoothstep(0.6, 0.66, h + (n - 0.5) * 0.3 + uSnowF * 0.3));
+        c = mix(c, vec3(0.62, 0.68, 0.8), smoothstep(0.74, 0.8, h + (n - 0.5) * 0.34 + uSnowF * 0.3));
         c *= uLit;
         float f = mix(uFade, 0.98, uFog); f = mix(1.0, f, smoothstep(-0.02, 0.2, h) * 0.55 + 0.45);
-        gl_FragColor = vec4(mix(c, uSkyC, f), 1.0);
+        gl_FragColor = vec4(mix(c, uSkyC * mix(vec3(0.5, 0.66, 0.95), vec3(1.0), uFog), f), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` });

@@ -30,7 +30,7 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
 // ---------- Farbdrehbuch: Schlüsselbilder über den Sonnenstand (negativ = Nacht) ----------
 const K = (s, o) => ({ s, ...o, zenith: new THREE.Color(o.zenith), horizon: new THREE.Color(o.horizon), sun: new THREE.Color(o.sun), sky: new THREE.Color(o.sky), ground: new THREE.Color(o.ground), shadow: new THREE.Color(o.shadow) });
 const KEYS = [
-  K(-.55, { zenith: '#04091a', horizon: '#121c38', sun: '#8aa6f4', sunI: .72, sky: '#46609e', ground: '#20202a', hemiI: .74, env: .5, exposure: 1.05, sat: .92, con: 1.06, shadow: '#e6ecff' }),
+  K(-.55, { zenith: '#04091a', horizon: '#121c38', sun: '#8aa6f4', sunI: .95, sky: '#5872b0', ground: '#2a2a36', hemiI: 1.02, env: .55, exposure: 1.14, sat: .92, con: 1.06, shadow: '#e6ecff' }),
   K(-.16, { zenith: '#12204a', horizon: '#46507e', sun: '#8a7ab8', sunI: .45, sky: '#6a7cc0', ground: '#2c2630', hemiI: .85, env: .65, exposure: 1.12, sat: .98, con: 1.05, shadow: '#e4e8ff' }),
   K(.1, { zenith: '#40649e', horizon: '#f0a46c', sun: '#ff9038', sunI: 2.9, sky: '#8ea2d8', ground: '#7a5238', hemiI: .62, env: .55, exposure: 1.02, sat: 1.1, con: 1.07, shadow: '#e2e4ff' }),
   K(.42, { zenith: '#3f7cc8', horizon: '#d4d2c4', sun: '#ffd29a', sunI: 3.0, sky: '#a8c4f0', ground: '#7a6a4c', hemiI: .66, env: .55, exposure: .94, sat: 1.06, con: 1.06, shadow: '#eceefc' }),

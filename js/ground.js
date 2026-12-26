@@ -118,9 +118,9 @@ float sRough = 0.9; vec2 sN = vec2(0.0);
       // Regen: dunkler, glänzend, Pfützen in den Senken
       float hard = ka + kp + kv * 0.6 + kd * 0.7;
       diffuseColor.rgb *= 1.0 - uWet * (0.3 + 0.26 * hard);
-      float pud = uWet * hard * smoothstep(0.49, 0.54, texture(uMaps, vec3(vW.xz / 9.0 + 0.6, 8.0)).r - (ta.r - 0.5) * 0.02);
+      float pud = uWet * min(hard, 1.0) * puddle(vW.xz);
       sRough = mix(mix(sRough, sRough * 0.45, uWet), 0.02, pud); sN *= 1.0 - pud;
-      diffuseColor.rgb *= 1.0 - pud * 0.45;`)
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.245, 0.31), pud * 0.8);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = sRough;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(sN.x, 0.0, sN.y, 0.0)).xyz * 0.9);');
   };

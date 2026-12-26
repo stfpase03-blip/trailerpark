@@ -58,3 +58,20 @@ Aufgabenliste zum Abhaken. `[x]` = gebaut und im Browser geprüft, `[~]` = gebau
 - Laden: Lichtband über der Kühlwand, Preisleisten, Werbezettel
 - Kneipe: Theke mit Kassetten, Messinglampen, Zapfhähne, Kreidetafel
 - Werkstatt: Auto auf der Hebebühne ohne Räder, Grube mit gelbem Rand, Ölkanister
+
+## Grafik-Umbau (26.12.2026)
+Stil und Werte: `STIL.md`.
+
+- [x] 28 Eigene Oberflächentexturen und physikalisch rechnende Materialien
+- [x] 29 Lichtstimmungen je Uhrzeit und Wetter, neuer Himmel, Dunst, Umgebungslicht, echte Laternen
+- [x] 30 Boden mit weichen Übergängen, Kontaktschatten, dichtes Gras im Wind
+- [x] 31 Felder mit Weizen, Mais, Stoppeln, Fahrspuren, Zäunen; runde Heuballen
+- [x] 32 Gestaffelte Berge und Wahrzeichen
+- [x] 33 Innenräume: Ecken- und Möbelschatten, Sonnenflecken, Bilder und Alltagskram, höhere Kamera
+- [x] 34 Stadt: Fallrohre, Klimageräte, Markisen, Feuerleitern, Schornsteine, Gehwegmöbel, Fensterlicht
+- [x] 35 Rauch, Vögel, Motten, Laub, Staub, Nachhall in Räumen
+- [x] 36 HUD dezent mit eigenen Symbolen
+- [~] 37 Geschwindigkeit: nur im Testbrowser ohne Grafikchip geprüft, nicht auf einem echten iPhone
+
+Nicht umgesetzt: KTX2-Kompression (es gibt kaum Bilddateien), Occlusion Culling, Bildschirm-AO (dafür eingebackene Schatten),
+neue CC0-Modelle aus `material`, Wäsche im Wind, flackernde Neonröhren, neue Geräuschschichten (nur Nachhall ergänzt).

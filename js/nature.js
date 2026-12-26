@@ -11,7 +11,7 @@ const tex = file => textures[file] ||= Object.assign(loader.load(base + file), {
 // Spieler im Sichtfeld der Kamera: was davor steht, wird durchsichtig
 export const uHero = { value: new THREE.Vector3(0, 0, -10) };
 // Wind in den Blättern und ein Verlauf von unten dunkel nach oben hell
-function material(o, { sway = 0, low = 1, high = 1, height = 1, turn = 0, snow = 0 }) {
+function material(o, { sway = 0, low = 1, high = 1, height = 1, turn = 0, snow = 0, tall = false }) {
   const m = new THREE.MeshLambertMaterial(o);
   m.onBeforeCompile = s => {
     s.uniforms.uTime = uTime; s.uniforms.uHero = uHero; s.uniforms.uSnow = uSnow; s.uniforms.uAutumn = uAutumn;
@@ -22,25 +22,30 @@ function material(o, { sway = 0, low = 1, high = 1, height = 1, turn = 0, snow =
       vTone = fract(sin(ph * 3.7) * 437.5);
       transformed.x += sin(uTime * 1.7 + ph + position.y * 0.8) * ${sway.toFixed(3)} * vH;
       transformed.z += cos(uTime * 1.3 + ph + position.x) * ${(sway * 0.6).toFixed(3)} * vH;
+      #endif`)
+      // Steht die Kamera in einer Baumkrone, verschwindet der ganze Baum statt angeschnittener Äste
+      .replace('#include <project_vertex>', `#include <project_vertex>
+      #ifdef USE_INSTANCING
+      if (${tall} && distance(cameraPosition.xz, (modelMatrix * instanceMatrix[3]).xz) < 6.5) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
       #endif`);
     s.fragmentShader = 'uniform vec3 uHero; uniform float uSnow; uniform float uAutumn; varying float vH; varying float vTone;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       float t = dot(-vViewPosition, uHero) / dot(uHero, uHero);
       float nah = length(vViewPosition), dit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-      if (nah < 3.0 + dit * 3.0) discard;
-      if (t > 0.0 && t < 0.93 && length(-vViewPosition - uHero * t) < 2.6 && dit < 0.82) discard;
+      if (nah < 6.0) discard;
+      if (t > 0.0 && t < 0.93 && length(-vViewPosition - uHero * t) < 2.6 && (t < 0.6 || dit < 0.82)) discard;
       diffuseColor.rgb *= mix(${low.toFixed(2)}, ${high.toFixed(2)}, vH);
       float grau = dot(diffuseColor.rgb, vec3(0.35, 0.5, 0.15));
       diffuseColor.rgb = mix(diffuseColor.rgb, grau * 1.3 * mix(mix(vec3(2.6, 0.75, 0.2), vec3(2.3, 1.25, 0.2), smoothstep(0.0, 0.55, vTone)), vec3(1.5, 1.25, 0.35), smoothstep(0.6, 1.0, vTone)), uAutumn * ${turn.toFixed(2)});
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 0.98) * (0.6 + grau * 1.2), clamp(uSnow * ${snow.toFixed(2)} * (0.35 + vH * 0.9), 0.0, 0.92));`);
   };
-  m.customProgramCacheKey = () => [sway, low, high, height, turn, snow].join();
+  m.customProgramCacheKey = () => [sway, low, high, height, turn, snow, tall].join();
   return m;
 }
 const leaf = (file, color, o) => material({ map: tex(file), color, alphaTest: 0.45, side: THREE.DoubleSide }, o);
 const MATS = {
-  Bark_NormalTree: material({ map: tex('bark.jpg'), color: '#ffe0c8' }, {}),
-  Leaves_NormalTree: leaf('leaf.png', new THREE.Color(2.2, 2.2, 1.2), { sway: 0.14, low: 0.55, high: 1.3, height: 7.5, turn: .95, snow: .85 }),
-  Leaves_Pine: leaf('pine.png', new THREE.Color(2, 2.45, 1.7), { sway: 0.1, low: 0.6, high: 1.4, height: 7.5, snow: .8 }),
+  Bark_NormalTree: material({ map: tex('bark.jpg'), color: '#ffe0c8' }, { tall: true }),
+  Leaves_NormalTree: leaf('leaf.png', new THREE.Color(2.2, 2.2, 1.2), { sway: 0.14, low: 0.55, high: 1.3, height: 7.5, turn: .95, snow: .85, tall: true }),
+  Leaves_Pine: leaf('pine.png', new THREE.Color(2, 2.45, 1.7), { sway: 0.1, low: 0.6, high: 1.4, height: 7.5, snow: .8, tall: true }),
   Leaves_TwistedTree: leaf('leaf.png', new THREE.Color(1.7, 1.9, 1), { sway: 0.05, low: 0.55, high: 1.3, height: 1.3, turn: .7, snow: .9 }),
   Rocks: material({ map: tex('rock.jpg'), color: '#e8e4d8' }, { low: 0.8, high: 1.2, height: 2, snow: .7 }),
   Grass: material({ color: '#86c33f', side: THREE.DoubleSide }, { sway: 0.16, low: 0.62, high: 1.3, height: 1.2, turn: .5, snow: .8 }),

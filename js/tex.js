@@ -159,6 +159,10 @@ export const TEX_BYTES = N * N * 4 * COUNT * 4 / 3;
 
 // GLSL: Kachel abgreifen und Normale ohne gespeicherte Tangenten verbiegen
 export const GLSL = /* glsl */`
+float pudH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float pudN(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3.0 - 2.0 * f); return mix(mix(pudH(i), pudH(i + vec2(1, 0)), f.x), mix(pudH(i + vec2(0, 1)), pudH(i + vec2(1, 1)), f.x), f.y); }
+float puddle(vec2 p) { return smoothstep(0.6, 0.66, pudN(p * 0.27) * 0.72 + pudN(p * 0.9) * 0.28); }
+
 uniform highp sampler2DArray uMaps;
 vec4 surf(vec2 m, float layer, float size) { return texture(uMaps, vec3(m / size, layer)); }
 // Tangentenraum aus den Ableitungen: m sind Meter auf der Fläche, n2 die Normale aus der Kachel
