@@ -194,7 +194,7 @@ export function makeUnderworld(ctx) {
     }
     if ((t -= dt) > 0) return bikeDist; t = 0.4;
     const me = S().gang, z = zoneAt(player.position);
-    if (z !== turf) { turf = z; const g = GANGS[z]; if (g) toast(`${g.i} Revier: ${g.n}`); }
+    if (z !== turf && !ctx.inside?.()) { turf = z; const g = GANGS[z]; if (g) toast(`${g.i} Revier: ${g.n}`); }
     if (bikes.length < 2 && Math.random() < 0.08) addBike();
     // Boss und Hehler stehen an ihren Plätzen
     for (const c of world.near(player.position.x, player.position.z)) for (const th of c.things) if ((th.type === 'boss' || th.type === 'fence') && !npcs.some(n => n.spot?.key === th.id)) {

@@ -58,7 +58,7 @@ export const CHAINS = {
   ],
   rico: [
     m('rico', 'paket', 'Kein Blick ins Paket', 'Bring das zu Ralle. Wenn du reinguckst, muss ich so tun, als wär ich sauer.', 70, 70, { to: 'ralle' }),
-    m('rico', 'bring', 'Sneaker-Geld', 'Ich brauch drei Tütchen Gras. Ist für einen Freund. Der Freund bin ich.', 80, 80, { item: 'tuete', n: 3 }),
+    m('rico', 'bring', 'Sneaker-Geld', 'Ich brauch drei Tütchen Knuffelkraut. Ist für einen Freund. Der Freund bin ich.', 80, 80, { item: 'tuete', n: 3 }),
     m('rico', 'auto', 'Red Creek Taxi', 'Die Jungs brauchen eine Karre fürs Wochenende. Besorg eine, egal welche.', 120, 110),
     m('rico', 'holen', 'Die rote Mütze', 'Meine Glücksmütze liegt am Puff. Frag nicht. Bitte frag nicht.', 90, 90, { at: P.puff, thing: 'Mütze' }),
     m('rico', 'ueberfall', 'Kronenraub', 'Los Reyes tun wieder auf wichtig. Wir holen ihnen die Krone vom Kopf.', 180, 170, { at: P.zahn, gang: 'zahn', foes: 4 }),

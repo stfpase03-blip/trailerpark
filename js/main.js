@@ -117,7 +117,7 @@ const ITEMS = {
   ...DRUGS,
 };
 const SHOP = ['bier', 'korn', 'kippe', 'roh', 'chips', 'cola'];
-const SUPPLY = { samen: { n: 'Hanfsamen', i: '🌱', p: 6 }, sporen: { n: 'Pilzsporen', i: '🫙', p: 5 }, zucker: { n: 'Zucker & Hefe', i: '🧂', p: 3 } };
+const SUPPLY = { samen: { n: 'Krautsamen', i: '🌱', p: 6 }, sporen: { n: 'Wackelsporen', i: '🫙', p: 5 }, zucker: { n: 'Zucker & Hefe', i: '🧂', p: 3 } };
 const fresh = () => ({
   hp: 100, food: 80, drink: 80, fun: 50, high: 0, energy: 90, money: 60, home: freshHome(), x: 36, z: 33, time: 450, props: {}, land: { garten: { items: [{ k: 'grill', x: 24, z: 34, r: 0, id: 'g1' }, { k: 'flamingo', x: 28, z: 31, r: 0, id: 'g2' }, { k: 'zwerg', x: 44, z: 30, r: 0, id: 'g3' }, { k: 'bank', x: 47, z: 33, r: 2, id: 'g4' }] } }, areas: {}, fin: { in: {}, out: {} }, loan: null, cop: null, pol: { inf: {}, office: {}, laws: {}, till: {}, run: null, talk: 0 }, firm: null, bought: {}, peace: {}, turf: {}, racket: {}, hostage: null, license: false, tips: {},
   res: { holz: 12, stein: 4, schrott: 4 }, xp: 0, job: null, 
@@ -435,7 +435,7 @@ hooks.bloom = id => 50; hooks.bloomAt = (cx, cz) => districts.bloom(districtOf(c
 const biz = makeBiz({ missions: () => saga.list(), extra: () => S.hostage ? line('🪢', S.hostage.name, 'ist dein „Gast“', 'st:hostage', 'Ansehen') : '', world, npcs, player, say, toast, spawnNPC, removeNPC, P, state: () => S, add: (k, v) => add(k, v), openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), addWanted: wantedUp, story: { xp: v => story.xp(v) }, fade: t => fade(t) });
 const saga = makeSaga({ scene, route: at => { closeMenu(); setRoute('pin', at); toast('📍 Navi ist an.'); }, npcs, player, say, toast, spawnNPC, removeNPC, P, state: () => S, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), story: { xp: v => story.xp(v) }, save: () => save(), takeCar: () => { exitCar(); sellNearest(); }, ownCar: () => P.car === truck });
 const story = makeStory({ saga: () => saga.marker(), npcs, player, scene, world, say, toast, sfx, spawnNPC, removeNPC, state: () => S, add: (k, v) => add(k, v), openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu() });
-const under = makeUnderworld({ npcs, player, scene, world, say, toast, spawnNPC, removeNPC, animate, P, story, state: () => S, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), addWanted: v => wantedUp(v), peace: g => gangs.peace(g), dress: () => dress(), gunRows: () => arms.shopRows('guns'), nearCar: () => !!((P.car && P.car !== truck) || nearParked()), sellCar: () => { const t = nearParked(); if (P.car === truck) exitCar(); else if (P.car) { exitCar(); return sellNearest(); } if (t) { world.takeCar(t); freeCar(t.car.mesh); return true; } return false; } });
+const under = makeUnderworld({ npcs, player, scene, world, say, toast, spawnNPC, removeNPC, animate, P, story, state: () => S, inside: () => inside.now, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), addWanted: v => wantedUp(v), peace: g => gangs.peace(g), dress: () => dress(), gunRows: () => arms.shopRows('guns'), nearCar: () => !!((P.car && P.car !== truck) || nearParked()), sellCar: () => { const t = nearParked(); if (P.car === truck) exitCar(); else if (P.car) { exitCar(); return sellNearest(); } if (t) { world.takeCar(t); freeCar(t.car.mesh); return true; } return false; } });
 const nearParked = () => world.loose.things.find(t => !t.car.mesh.userData.own && Math.hypot(t.x - player.position.x, t.z - player.position.z) < 14);
 function sellNearest() { const t = nearParked(); if (!t) return false; world.takeCar(t); freeCar(t.car.mesh); return true; }
 
@@ -828,7 +828,7 @@ let tipT = 0;
 function tips(dt) {
   if ((tipT -= dt) > 0) return; tipT = 2; const p = player.position, k = chunkKind(Math.floor(p.x / 64), Math.floor(p.z / 64)), d = inTown();
   if (S.tips.ort !== d && !inside.now) { S.tips.ort = d; toast(`📍 ${placeName(p)}`); } if (S.energy < 22) tip('muede', '😴 Du wirst müde. Leg dich zu Hause ins Bett.'); if (k === 'bauland') tip('bau', '🏗️ Zwischen rot-weißen Pfosten kannst du Land kaufen und bebauen.'); if (['forest', 'berg'].includes(k)) tip('jagd', '🦌 Hier gibt es Wild. Folge den Spuren am Boden und schleich dich an. Jagdschein gibt es im Rathaus.');
-  if (d === 'zentrum' || d === 'alt') tip('stadt', '🏙️ Blechstadt! Rathaus, Bank, Casino und Polizei findest du über die Karte.'); if (S.money > 700 && S.tips.drin) tip('kauf', '🏠 Du hast genug für dein erstes Haus. Such drinnen neben der Tür das 🏠.'); if (when(S.time).dom === MONTH) tip('monat', '📊 Heute Nacht ist Monatsende. Dann kommt die Abrechnung.');
+  if (!inside.now && (d === 'zentrum' || d === 'alt')) tip('stadt', '🏙️ Blechstadt! Rathaus, Bank, Casino und Polizei findest du über die Karte.'); if (S.money > 700 && S.tips.drin) tip('kauf', '🏠 Du hast genug für dein erstes Haus. Such drinnen neben der Tür das 🏠.'); if (when(S.time).dom === MONTH) tip('monat', '📊 Heute Nacht ist Monatsende. Dann kommt die Abrechnung.');
 }
 
 // ---------- Bauen: fertige Gebäude und Deko draußen, Möbel im Trailer ----------

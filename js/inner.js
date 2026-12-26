@@ -23,13 +23,14 @@ const NEON = ['#ff3fa4', '#3fd0ff', '#ffd23a', '#7dff6a', '#b06aff'];
 // Baut Raum und liefert Netz, Hindernisse, Benutzbares und wo Leute stehen
 export function furnish(room, floor = 0) {
   const { w: W, d: D, face, cx, cz, type, y = 0 } = room, r = seeded(Math.round(cx * 3) + floor * 101, Math.round(cz * 3) - floor * 57);
-  const b = new Builder(), g = new Builder(), B = -D / 2, T = D / 2, boxes = [], things = [], people = []; let L = -W / 2, R = W / 2;
+  const b = new Builder(), g = new Builder(), B = -D / 2, T = D / 2, boxes = [], things = [], people = [], keep_ = []; let L = -W / 2, R = W / 2;
   const cos = [1, 0, -1, 0][face], sin = [0, 1, 0, -1][face], at = (x, z) => [x * cos + z * sin + cx, z * cos - x * sin + cz];
   const block = (x0, z0, x1, z1) => { const [a, c] = at(x0, z0), [e, f] = at(x1, z1); boxes.push([Math.min(a, e), Math.min(c, f), Math.max(a, e), Math.max(c, f)]); };
   // Möbel: Ort, Vierteldrehung, fest = man läuft dagegen
   const p = (k, x, z, q = 0, o = {}) => {
     const [name, s] = F[k], n = sizeOf(name), sc = s * (o.s || 1), [a, c] = q % 2 ? [n[2], n[0]] : [n[0], n[2]], hw = a * sc / 2, hd = c * sc / 2;
     if (o.wall !== false) { x = Math.max(L + hw + .04, Math.min(R - hw - .04, x)); z = Math.max(B + hd + .04, Math.min(T - hd - .04, z)); }
+    if (!o.flat && keep_.some(k => x + hw > k[0] && x - hw < k[2] && z + hd > k[1] && z - hd < k[3])) return [x, z];
     put(b, name, x, o.y ?? .03, z, sc, q * Math.PI / 2);
     if (!o.flat) block(x - hw + .06, z - hd + .06, x + hw - .06, z + hd - .06);
     return [x, z];
@@ -83,16 +84,24 @@ export function furnish(room, floor = 0) {
   }
   const right0 = room.floors > 1 ? R - 1.4 : R; let right = right0; // links von der Treppe ist Platz
   const side_ = [];
-  if (W > 13.5 && !room.plan && !['diner', 'casino', 'kirche', 'scheune', 'mode', 'baumarkt', 'strip', 'supermarkt', 'waffen'].includes(type)) { const keep = Math.min(12.4, W * .56), a = -keep / 2, c = keep / 2; if (dx > a + 1 && dx < c - 1) { side_.push([L, a, -1], [c, right0, 1]); L = a; R = c; right = c; } }
+  if (W > (type === 'wohnung' ? 16 : 13.5) && !room.plan && !['diner', 'casino', 'kirche', 'scheune', 'mode', 'baumarkt', 'strip', 'supermarkt', 'waffen'].includes(type)) { const keep = Math.min(12.4, W * .56), a = -keep / 2, c = keep / 2; if (dx > a + 1 && dx < c - 1) { side_.push([L, a, -1], [c, right0, 1]); for (const q of [a, c]) keep_.push([q - .95, -.05, q + .95, .85]); L = a; R = c; right = c; } }
 
   const till = (x, z, len, color, text) => { box(x, .5, z, len, .98, .6, color); box(x, 1.02, z, len + .12, .07, .72, '#e8e0cc'); box(x + len * .3, 1.17, z, .42, .26, .36, '#33363c'); g.add('box', x + len * .3, 1.24, z + .19, .3, .12, .01, '#9fffb0'); block(x - len / 2, z - .3, x + len / 2, z + .3); thing('kasse', x, z + .75, 1.5, { shop: text }); who('clerk', x, z - .7, 0); };
   const goods = (k, x, z, q, cols) => { const [a, c] = p(k, x, z, q); for (let j = 0; j < 4; j++) for (let i = 0; i < 6; i++) { const o = (i - 2.5) * (k === 'grossregal' ? .24 : .16), h = .28 + j * .46; b.add(r() < .5 ? 'box' : 'cyl', q % 2 ? a : a + o, h, q % 2 ? c + o : c, .13, .2 + r() * .1, .13, r.pick(cols)); } };
   const bath = (x0, x1) => { // Bad hinten in der Ecke
-    tiled(x0, B, x1, B + 2.3, '#dfe6e8', '#b9cdd4'); { const wx = x0 < 0 ? x1 : x0; inner(wx, B, wx, B + 2.3, B + 1.75); inner(x0, B + 2.3, x1, B + 2.3); } const m = x0 < 0 ? x0 : x1, s = x0 < 0 ? 1 : -1;
+    tiled(x0, B, x1, B + 2.3, '#dfe6e8', '#b9cdd4'); { const wx = x0 < 0 ? x1 : x0; inner(wx, B, wx, B + 2.3, B + 1.68); keep_.push(x0 < 0 ? [wx, B + 1.25, wx + .7, B + 2.1] : [wx - .7, B + 1.25, wx, B + 2.1]); inner(x0, B + 2.3, x1, B + 2.3); } const m = x0 < 0 ? x0 : x1, s = x0 < 0 ? 1 : -1;
     p('klo', m + s * .45, B + .5, 0); p('becken', m + s * 1.25, B + .3, 0); if (x1 - x0 > 2.6) p('dusche', m + s * 2.2, B + .6, 0); thing('toilet', m + s * .5, B + 1.0, 1.0);
   };
   const kitchen = (x, z) => { p('kuehl', x, z); p('schrank', x + .72, z); p('herd', x + 1.31, z); p('spuele', x + 1.9, z); p('schublade', x + 2.49, z); thing('fridge', x, z + .95, 1.2, { own: room.own }); };
   const bottles = (x0, x1, y, z) => { for (let x = x0; x < x1; x += .17) b.add('cyl', x, y, z, .09, .3, .09, r.pick(['#2f8f4a', '#c98a2e', '#d9e8ee', '#8a2f3a', '#3f6fc4'])); };
+  // Alles Benutzbare muss zu Fuß erreichbar sein: was im Weg steht, wird begehbar
+  function wayFree() {
+    const n = .25, nx = Math.ceil(W / n) + 1, nz = Math.ceil(D / n) + 1, solid = new Set(walls), S_ = floor && things.find(t => t.type === 'stairs'), [sx, sz] = S_ ? [S_.x, S_.z] : at(dx, T - 1.75), hits = (x, z) => boxes.filter(q => x > q[0] - .32 && x < q[2] + .32 && z > q[1] - .32 && z < q[3] + .32), C = [];
+    for (let i = 0; i < nx * nz; i++) { const [x, z] = at(-W / 2 + (i % nx) * n, -D / 2 + (i / nx | 0) * n), h = hits(x, z); C.push({ x, z, h, c: h.some(q => solid.has(q)) ? 1e6 : h.length ? 40 : 1, d: 1e9, from: -1 }); }
+    let s0 = 0; C.forEach((q, i) => { if (Math.hypot(q.x - sx, q.z - sz) < Math.hypot(C[s0].x - sx, C[s0].z - sz)) s0 = i; }); C[s0].d = 0; let todo = [s0];
+    while (todo.length) { const next = []; for (const i of todo) for (const j of [i % nx ? i - 1 : -1, (i + 1) % nx ? i + 1 : -1, i - nx, i + nx]) { const q = C[j]; if (q && C[i].d + q.c < q.d) { q.d = C[i].d + q.c; q.from = i; next.push(j); } } todo = next; }
+    for (const t of things) { let e = -1; C.forEach((q, i) => { if (Math.hypot(q.x - t.x, q.z - t.z) < Math.min(t.r - .15, 1.2) && (e < 0 || q.d < C[e].d)) e = i; }); if (e < 0 || C[e].d > 9e5) continue; for (let i = e; i >= 0; i = C[i].from) for (const q of C[i].h) { const k = boxes.indexOf(q); if (k >= 0 && !solid.has(q)) boxes.splice(k, 1); } }
+  }
   const lampion = (x, z, c) => g.add('ball', x, 2.5, z, .3, .3, .3, c);
 
   // Bilder und Plakate an den Seitenwänden
@@ -189,10 +198,11 @@ export function furnish(room, floor = 0) {
       if (W > 7) who('guest', right - .8, .9, 3, { idle: 'Idle_Loop' });
     }
   }
-  if (room.id && ['wohnung', 'leer'].includes(type) && !floor) thing('immo', dx - 1.1, T - .55, 1.0);
+  if (room.id && !floor && room.sell !== false && !room.home && !['hq', 'eigen', 'kirche', 'rathaus', 'klinik', 'police'].includes(type) && !things.some(t => t.type === 'kasse')) thing('immo', dx - 1.15, T - .7, 1.25);
   // drehen und an den Platz setzen
   const out = new Builder(), shine = new Builder(); out.append(b, cos, sin, cx, cz); shine.append(g, cos, sin, cx, cz);
   const group = new THREE.Group(); group.position.y = y; 
   const L2 = lamps.map(l => { const [x, z] = at(l.x, l.z); return { ...l, x, z }; }), W2 = windows.map(w => { const [x, z] = at(w.x, w.z); return { ...w, x, z }; });
+  if (!room.fill) wayFree();
   return { group, out, shine, boxes, walls, things, people, lamps: L2, windows: W2, H, y };
 }

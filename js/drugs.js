@@ -3,14 +3,14 @@ import { seeded } from './util.js';
 import { siteAt, chunkKind } from './layout.js';
 
 export const DRUGS = {
-  tuete: { n: 'Gras', i: '🌿', p: 8, sec: 60, d: 'Du erholst dich viel schneller. Dafür langsam und Fressflash.' },
-  koks: { n: 'Koks', i: '❄️', p: 25, sec: 90, d: 'Kein Hunger, mehr Energie, höher springen. Danach Absturz.' },
-  brause: { n: 'Pepp', i: '⚡', p: 18, sec: 45, d: 'Rennen und schlagen wie irre. Kostet Gesundheit.' },
-  pille: { n: 'Teile', i: '💊', p: 12, sec: 60, d: 'Alle haben sich lieb, keiner haut dich. Macht durstig.' },
-  pappe: { n: 'Pappe', i: '🌈', p: 15, sec: 60, d: 'Die Welt dreht völlig durch. Laune bis zum Anschlag.' },
-  pilz: { n: 'Pilze', i: '🍄', p: 10, sec: 45, d: 'Alle haben plötzlich Riesenköpfe.' },
-  schmerz: { n: 'Schmerzpillen', i: '🩹', p: 14, sec: 60, d: 'Du steckst fast alles weg. Etwas träge.' },
-  ana: { n: 'Anabolika', i: '💪', p: 30, sec: 60, d: 'Du wirst breiter und haust doppelt so hart zu.' },
+  tuete: { n: 'Knuffelkraut', i: '🌿', p: 8, sec: 60, d: 'Du erholst dich viel schneller. Dafür langsam und Fressflash.' },
+  koks: { n: 'Frostzucker', i: '❄️', p: 25, sec: 90, d: 'Kein Hunger, mehr Energie, höher springen. Danach Absturz.' },
+  brause: { n: 'Zappelpulver', i: '⚡', p: 18, sec: 45, d: 'Rennen und schlagen wie irre. Kostet Gesundheit.' },
+  pille: { n: 'Knutschkugeln', i: '💊', p: 12, sec: 60, d: 'Alle haben sich lieb, keiner haut dich. Macht durstig.' },
+  pappe: { n: 'Bunte Schnipsel', i: '🌈', p: 15, sec: 60, d: 'Die Welt dreht völlig durch. Laune bis zum Anschlag.' },
+  pilz: { n: 'Wackelpilze', i: '🍄', p: 10, sec: 45, d: 'Alle haben plötzlich Riesenköpfe.' },
+  schmerz: { n: 'Watteperlen', i: '🩹', p: 14, sec: 60, d: 'Du steckst fast alles weg. Etwas träge.' },
+  ana: { n: 'Muckifix', i: '💪', p: 30, sec: 60, d: 'Du wirst breiter und haust doppelt so hart zu.' },
 };
 
 const NAMES = ['Ali B.', 'Schnupfen-Sven', 'Tante Gisela', 'Der Lange', 'Mofa-Mike', 'Brillen-Bert', 'Zahnlos-Zoran', 'Nachtschicht-Nadine', 'Opa Krümel', 'Flüster-Flo'];

@@ -10,7 +10,7 @@ import { craft } from './home.js';
 import { Signs, cell } from './signs.js';
 
 export const RES = { holz: { n: 'Holz', i: '🪵', p: 2 }, stein: { n: 'Stein', i: '🪨', p: 3 }, schrott: { n: 'Schrott', i: '🔩', p: 3 } };
-export const GROW = { hanf: { n: 'Hanftopf', i: '🌿', time: 150, need: 'samen', c: 1, out: 'tuete', yield: 3 }, pilze: { n: 'Pilzkiste', i: '🍄', time: 120, need: 'sporen', c: 1, out: 'pilz', yield: 3 }, brenner: { n: 'Brennerei', i: '🍶', time: 90, need: 'zucker', c: 2, out: 'schnaps', yield: 3 } };
+export const GROW = { hanf: { n: 'Krauttopf', i: '🌿', time: 150, need: 'samen', c: 1, out: 'tuete', yield: 3 }, pilze: { n: 'Wackelpilz-Kiste', i: '🍄', time: 120, need: 'sporen', c: 1, out: 'pilz', yield: 3 }, brenner: { n: 'Brennerei', i: '🍶', time: 90, need: 'zucker', c: 2, out: 'schnaps', yield: 3 } };
 export const stageOf = o => o.g === undefined ? -1 : o.g <= 0 ? 3 : o.g > GROW[o.k || o.t].time / 2 ? 1 : 2;
 // Gebäude: m Hausmodell, w Wohnwagenmodell, s selbst gebaut
 export const BUILDS = {
@@ -67,7 +67,7 @@ export const DECO = {
   brunnen: { n: 'Brunnen', i: '⛲', p: 260, w: 3.4, d: 3.4, make: o => { o.b.add('cyl', 0, .3, 0, 3.3, .6, 3.3, '#c9c5ba').add('cyl', 0, .52, 0, 2.8, .22, 2.8, '#4fb0d8').add('cyl', 0, 1, 0, .5, 1.6, .5, '#c9c5ba').add('cyl', 0, 1.75, 0, 1.3, .16, 1.3, '#c9c5ba').add('ball', 0, 2, 0, .4, .5, .4, '#9fe0f0'); o.round(0, 0, 1.65); } },
   schild: { n: 'Dein Schild', i: '🪧', p: 25, w: 2.6, d: .3, make: o => { for (const x of [-1, 1]) box(o, x, .7, 0, .12, 1.4, .12, dark, 1); o.sign(0, 1.6, 0, 2.6, 'PRIVAT', 'Betreten auf eigene Gefahr'); } },
   sofa: { n: 'Altes Sofa', i: '🛋️', p: 15, w: 2.6, d: 1.1, make: o => { box(o, 0, .35, 0, 2.6, .45, 1.1, '#8c5a45'); box(o, 0, .85, -.45, 2.6, .75, .3, '#8c5a45'); for (const s of [-1, 1]) box(o, s * 1.3, .6, 0, .3, .65, 1.15, '#8c5a45'); o.thing('sofa', 0, 0, 1.9, { yaw: 0 }); } },
-  hanf: { n: 'Hanftopf', i: '🌿', p: 60, w: .8, d: .8, grow: 1 }, pilze: { n: 'Pilzkiste', i: '🍄', p: 55, w: 1, d: .7, grow: 1 }, brenner: { n: 'Brennerei', i: '🍶', p: 180, w: 1.2, d: .9, grow: 1 },
+  hanf: { n: 'Krauttopf', i: '🌿', p: 60, w: .8, d: .8, grow: 1 }, pilze: { n: 'Wackelpilz-Kiste', i: '🍄', p: 55, w: 1, d: .7, grow: 1 }, brenner: { n: 'Brennerei', i: '🍶', p: 180, w: 1.2, d: .9, grow: 1 },
 };
 export const LAND_CATS = { '🏠 Gebäude': Object.keys(BUILDS), '🛤️ Wege': ['kies', 'platten', 'asphalt', 'holzdeck', 'carport'], '🚧 Zäune': ['zaun', 'bretter', 'maschen', 'hecke', 'mauer', 'tor'], '🌳 Natur': ['baum', 'baum2', 'tanne', 'tanne2', 'busch', 'bluete', 'blumen', 'blumen2', 'fels'], '🏮 Licht': ['laterne', 'lampion', 'feuer'], '🦩 Deko': ['bank', 'tisch', 'grill', 'sofa', 'pool', 'brunnen', 'fahne', 'schild', 'brief', 'tonne', 'flamingo', 'zwerg'], '🌿 Betrieb': ['hanf', 'pilze', 'brenner', 'schuppen', 'hochsitz'] };
 export const itemName = k => (BUILDS[k] || DECO[k]).n;
