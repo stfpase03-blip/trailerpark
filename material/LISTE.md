@@ -11,12 +11,17 @@ Zahl vorne = Stockwerke. Varianten mit `_Base` sind leer, ohne Türen und Fenste
 
 **Farbbild:** `gebaeude/Texture_Yellow.png` (32x32 Farbpalette) gilt für alle Modelle in gebaeude/ und gebaeude-teile/. Die FBX verweisen nicht selbst darauf: als `map` am Material `Texture` setzen, Materialfarbe auf Weiß, NearestFilter, keine Mipmaps, sRGB. Andere Hausfarben: Palette umfärben.
 
-1Story, 1Story_Base, 1Story_GableRoof, 1Story_GableRoof_Base, 1Story_GableRoof_Mat, 1Story_Mat, 1Story_RoundRoof, 1Story_RoundRoof_Base, 1Story_RoundRoof_Mat, 1Story_Sign, 1Story_Sign_Base, 1Story_Sign_Mat, 2Story, 2Story_2, 2Story_2_Mat, 2Story_Balcony, 2Story_Balcony_Mat, 2Story_Base, 2Story_Center, 2Story_Center_Base, 2Story_Columns, 2Story_Columns_Base, 2Story_Double, 2Story_GableRoof, 2Story_GableRoof_Base, 2Story_RoundRoof, 2Story_RoundRoof_Base, 2Story_Sidehouse, 2Story_Sidehouse_Base, 2Story_Sign, 2Story_Sign_Base, 2Story_Slim, 2Story_Slim_Base, 2Story_Stairs, 2Story_Wide, 2Story_Wide_2Doors, 2Story_Wide_2Doors_Base, 2Story_Wide_Base, 3Story_Balcony, 3Story_Base, 3Story_Slim, 3Story_Slim_Base, 3Story_Small, 4Story, 4Story_Center, 4Story_Center_Base, 4Story_Wide_2Doors, 4Story_Wide_2Doors_Base, 4Story_Wide_2Doors_Roof, 6Story_Stack
+1Story, 1Story_Base, 1Story_GableRoof, 1Story_GableRoof_Base, 1Story_RoundRoof, 1Story_RoundRoof_Base, 1Story_Sign, 1Story_Sign_Base, 2Story, 2Story_2, 2Story_Balcony, 2Story_Base, 2Story_Center, 2Story_Center_Base, 2Story_Columns, 2Story_Columns_Base, 2Story_Double, 2Story_GableRoof, 2Story_GableRoof_Base, 2Story_RoundRoof, 2Story_RoundRoof_Base, 2Story_Sidehouse, 2Story_Sidehouse_Base, 2Story_Sign, 2Story_Sign_Base, 2Story_Slim, 2Story_Slim_Base, 2Story_Stairs, 2Story_Wide, 2Story_Wide_2Doors, 2Story_Wide_2Doors_Base, 2Story_Wide_Base, 3Story_Balcony, 3Story_Base, 3Story_Slim, 3Story_Slim_Base, 3Story_Small, 4Story, 4Story_Center, 4Story_Center_Base, 4Story_Wide_2Doors, 4Story_Wide_2Doors_Base, 4Story_Wide_2Doors_Roof, 6Story_Stack
 
 ## gebaeude-teile/ (FBX)
 Türen, Fenster, Schilder, Balkon, Treppen, Rohre, Klimageräte, Ziegel.
 
 AC_Unit, AC_Unitx4, Balcony, Bricks_Half, Bricks_Large, Bricks_LeftStraight, Bricks_RightStraight, Bricks_Single, Bricks_Small, CasinoSign, Door1_2, Door2_2, Door3_2, Door4, Door5, Door_Window, Door_Window2, Pipe_L, Pipe_Straight, Pipe_Straight_Short, Sign_Bakery, Sign_Barbershop, Sign_Bookshop, Sign_Hardware, Sign_Pharmacy, Staircase, Stairs_Roof, Window, Window_Double, Window_Double_Roof, Window_Roof
+
+## gebaeude-umfaerbbar/ (FBX, `_Mat`)
+Gleiche Form wie das Haus ohne `_Mat` in gebaeude/. Hier hat jedes Bauteil ein eigenes Material (Main = Wand, Bricks, Wood, Glass, RoofBricks usw.), man kann also Wände, Türen und Dach einzeln umfärben. Kein Farbbild nötig. Pro Haustyp nur eine der beiden Varianten einbauen.
+
+1Story_GableRoof_Mat, 1Story_Mat, 1Story_RoundRoof_Mat, 1Story_Sign_Mat, 2Story_2_Mat, 2Story_Balcony_Mat
 
 ## tiere/ (FBX, Skelett und Animationen, Farben stecken im Material)
 
