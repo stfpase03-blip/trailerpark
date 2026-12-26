@@ -104,8 +104,9 @@ function propMesh(kind) {
 // ---------- Orte mit Tätigkeit ----------
 function furnish(chunk, world) {
   const out = [], kind = chunk.kind, X = chunk.X, Z = chunk.Z, settled = !!siteAt(chunk.cx, chunk.cz), r = seeded(chunk.cx * 31 + 7, chunk.cz * 17 + 3), area = areaOf(chunk.cx, chunk.cz);
+  const doors = chunk.things.filter(t => t.type === 'door');
   const probe = new THREE.Vector3(), free = (x, z, rad) => { probe.set(x, 0, z); world.collide(probe, rad); return Math.abs(probe.x - x) < .02 && Math.abs(probe.z - z) < .02 && !world.inWater(x, z) && onRoad(x, z, 8.9) < 0; };
-  const find = (rad, x0 = 11, x1 = 60, z0 = 11, z1 = 60) => { for (let i = 0; i < 30; i++) { const x = X + r.range(x0, x1), z = Z + r.range(z0, z1); if (free(x, z, rad) && !out.some(s => Math.hypot(s.x - x, s.z - z) < rad + 2)) return [x, z]; } return null; };
+  const find = (rad, x0 = 11, x1 = 60, z0 = 11, z1 = 60) => { for (let i = 0; i < 30; i++) { const x = X + r.range(x0, x1), z = Z + r.range(z0, z1); if (free(x, z, rad) && !doors.some(d => Math.hypot(d.x - x, d.z - z) < rad + 2.6) && !out.some(s => Math.hypot(s.x - x, s.z - z) < rad + 2)) return [x, z]; } return null; };
   const b = new Builder(); b.lift = chunk.hilly ? height : undefined;
   const walkable = (x, z, yaw, len) => { for (let d = 0; d <= len; d += .5) if (!free(x + Math.sin(yaw) * d, z + Math.cos(yaw) * d, .3)) return false; return true; };
   const spot = (kind, x, z, yaw, extra) => { if (['maeher', 'ernten', 'kisten'].includes(kind) && !walkable(x, z, yaw, 4)) return null; const s = { kind, x, z, yaw, user: null, ...extra }; out.push(s); return s; };
@@ -116,7 +117,6 @@ function furnish(chunk, world) {
     for (const e of [-.72, .72]) { const [a, d] = at(e, -.05); b.add('box', a, .22, d, .08, .44, .44, '#3a3d42', 0, yaw); solid(a, d, .14); }
     for (const e of [-.42, .42]) { const [a, d] = at(e, .12); spot('bank', a, d, yaw, { seat: true }); }
   };
-  const doors = chunk.things.filter(t => t.type === 'door');
   for (const d of doors) {
     const room = d.room, type = room.shop || room.type, yaw = room.face * Math.PI / 2, nx = Math.sin(yaw), nz = Math.cos(yaw), tx = Math.cos(yaw), tz = -Math.sin(yaw);
     for (const side of [-1.7, 1.7]) { const x = d.x + tx * side + nx * .1, z = d.z + tz * side + nz * .1; if (free(x, z, .4)) spot('tuer', x, z, yaw, { door: room }); }
