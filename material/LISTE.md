@@ -22,7 +22,7 @@ AC_Unit, AC_Unitx4, Balcony, Bricks_Half, Bricks_Large, Bricks_LeftStraight, Bri
 ## gebaeude-umfaerbbar/ (FBX, `_Mat`)
 Gleiche Form wie das Haus ohne `_Mat` in gebaeude/. Hier hat jedes Bauteil ein eigenes Material (Main = Wand, Bricks, Wood, Glass, RoofBricks usw.), man kann also Wände, Türen und Dach einzeln umfärben. Kein Farbbild nötig. Pro Haustyp nur eine der beiden Varianten einbauen.
 
-1Story_GableRoof_Mat, 1Story_Mat, 1Story_RoundRoof_Mat, 1Story_Sign_Mat, 2Story_2_Mat, 2Story_Balcony_Mat
+1Story_GableRoof_Mat, 1Story_Mat, 1Story_RoundRoof_Mat, 1Story_Sign_Mat, 2Story_2_Mat, 2Story_Balcony_Mat, 2Story_Wide_Mat, 3Story_Balcony_Mat, 3Story_Slim_Mat, 3Story_Small_Mat, 4Story_Center_Mat, 4Story_Mat, 4Story_Wide_2Doors_Roof_Mat, 6Story_Stack_Mat
 
 ## tiere/ (FBX, Skelett und Animationen, Farben stecken im Material)
 
