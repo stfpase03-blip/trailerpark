@@ -3,8 +3,9 @@
 Nur Rohmaterial, noch nichts davon ist im Spiel eingebaut. Doppelte Dateien sind aussortiert.
 Die Dateien sind Originale. Vor dem Einbau fürs Handy Texturen verkleinern (z. B. 512 px, wie in tools/nature.py).
 
-## Offen
-- Lizenz von gebaeude/, gebaeude-teile/ und tiere/ ist nicht belegt: Es lag keine Lizenzdatei bei.
+## Herkunft
+- Alles stammt von Quaternius (https://quaternius.com). natur/ und figuren/: CC0, Lizenzdatei liegt bei.
+- gebaeude*/ und tiere/: Herkunft Quaternius laut Angabe des Besitzers. Seine Gebäude- und Tierpakete sind auf opengameart.org als CC0 gelistet; das genaue Paket ist nicht geprüft.
 
 ## gebaeude/ (FBX, ohne Animation)
 Zahl vorne = Stockwerke. Varianten mit `_Base` sind leer, ohne Türen und Fenster, zum Selbstgestalten mit gebaeude-teile/.
