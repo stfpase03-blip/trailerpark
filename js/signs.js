@@ -26,5 +26,6 @@ export class Signs {
     for (const [a, e, u, v] of [[-1, -1, c.u0, c.v0], [1, -1, c.u1, c.v0], [1, 1, c.u1, c.v1], [-1, 1, c.u0, c.v1]]) { q.pos.push(x + a * w / 2 * cs, y + e * h, z - a * w / 2 * sn); q.nor.push(sn, 0, cs); q.uv.push(u, v); }
     q.idx.push(b, b + 1, b + 2, b, b + 2, b + 3); if (back) this.add(x - sn * .1, y, z - cs * .1, w, ry + Math.PI, c);
   }
-  meshes(group) { for (const [p, q] of this.by) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(q.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(q.nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(q.uv, 2)); g.setIndex(q.idx); group.add(new THREE.Mesh(g, p.mat)); } }
+  mesh(p) { return this.done?.get(p); }
+  meshes(group) { this.done = new Map(); for (const [p, q] of this.by) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(q.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(q.nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(q.uv, 2)); g.setIndex(q.idx); const m = new THREE.Mesh(g, p.mat); group.add(m); this.done.set(p, m); } }
 }

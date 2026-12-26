@@ -72,7 +72,7 @@ function clutter(c, x, z) {
   else if (k < 0.46) { for (let i = 0; i < 3; i++) c.tire(x, z, 0.14 + i * 0.28); }
   else if (k < 0.54) { c.solid(x, z, 2.2, 2, 1.8, r.pick(['#8a6a48', '#6a7a84', '#8a5a4a'])); c.b.add('box', x, 2.1, z, 2.5, 0.1, 2.1, '#8d9499', 0.1); }
   else if (k < 0.62) c.flamingo(x, z);
-  else if (k < 0.9) DECO[r.pick(YARD)](c, x, z);
+  else if (k < 0.9) c.deco(r.pick(YARD), x, z);
   if (r() < 0.4) c.bottle(x + r.range(-2, 2), z + r.range(-1.5, 1.5));
 }
 

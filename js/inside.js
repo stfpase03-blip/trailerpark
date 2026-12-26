@@ -85,7 +85,7 @@ INNER.customProgramCacheKey = () => 'innen';
 
 const crosses = (ax, az, bx, bz, [x1, z1, x2, z2]) => { let a = 0, b = 1; for (const [o, d, lo, hi] of [[ax, bx - ax, x1, x2], [az, bz - az, z1, z2]]) { if (Math.abs(d) < 1e-6) { if (o < lo || o > hi) return false; continue; } let u = (lo - o) / d, v = (hi - o) / d; if (u > v) [u, v] = [v, u]; a = Math.max(a, u); b = Math.min(b, v); } return a < b; };
 export function makeInside(ctx) {
-  const { scene, world, player, P, npcs, glow, doors } = ctx; let now = null, busy = 0;
+  const { scene, world, player, P, npcs, glow, doors } = ctx; let now = null;
   const glass = new THREE.MeshBasicMaterial({ color: '#0a1024', transparent: true, opacity: .1, depthWrite: false, side: THREE.DoubleSide });
   const people = [];
   // Türpunkt außen und innen, in Weltkoordinaten
@@ -110,7 +110,6 @@ export function makeInside(ctx) {
     const near = (list, k) => list.slice().sort((a, b) => Math.hypot(a.x - px, a.z - pz) - Math.hypot(b.x - px, b.z - pz)).slice(0, k); const c = new THREE.Color();
     now = { room, floor, base, group, boxes: made.boxes, walls: made.walls, circles: [], things: made.things, H: made.H, lamps: made.lamps, windows: made.windows, near, staff: made.people, t: 0, leaf: floor ? null : leaf(room, false) };
     U.uFloor.value = base; U.uH.value = made.H; occluders(room, made); lights(); world.inside = now;
-    if (!floor) now.things.push({ type: 'raus', x: doorOf(room).mat.x, z: doorOf(room).mat.z, r: 1.5, id: 'raus' });
     ctx.crew?.(now); populate(); return now;
   }
   // Raumgrenzen, Trennwände und Möbel für die Verschattung
@@ -135,17 +134,26 @@ export function makeInside(ctx) {
   }
   const base = q => q.y || 0;
 
-  function enter(room, floor = 0) {
-    if (busy || now) return; busy = 1; const d = doorOf(room), l = leaf(room, true); l.want = -1.9; swing.push(l); play('lever', { vol: .5 }); P.yaw = d.yaw + Math.PI; P.hold = .55;
-    ctx.later(.42, () => {
-      l.drop(); swing.splice(swing.indexOf(l), 1); room.hide.visible = false; player.position.set(d.in.x, player.position.y, d.in.z); show(room, floor); ctx.collide(player.position, .32); now.leaf.open = -1.9; now.leaf.want = 0; ctx.cam(d.yaw + Math.PI); muffle(true); busy = 0; ctx.entered(room);
-    });
+  // Wo man an der Tür steht: seitlicher Versatz zur Türmitte und Abstand vor (+) oder hinter (-) der Wand
+  const atDoor = (room, q) => { const d = doorOf(room), s = Math.sin(d.yaw), c = Math.cos(d.yaw), x = q.x - d.wall.x, z = q.z - d.wall.z; return { s: x * s + z * c, lat: x * c - z * s, nx: s, nz: c, d }; };
+  const spot = (d, lat, depth) => ({ x: d.wall.x + Math.cos(d.yaw) * lat + Math.sin(d.yaw) * depth, z: d.wall.z - Math.sin(d.yaw) * lat + Math.cos(d.yaw) * depth });
+  // Tür geht schon auf, während man darauf zuläuft; drop, wenn man doch vorbeigeht
+  let ahead = null;
+  const unpeek = () => { if (ahead) { swing.splice(swing.indexOf(ahead.l), 1); ahead.l.drop(); ahead = null; } };
+  function peek(room) { if (ahead?.room === room) { ahead.l.want = -1.8; return; } unpeek(); if (!room) return; const l = leaf(room, true); l.want = -1.8; swing.push(l); ahead = { room, l }; play('wood', { vol: .35 }); }
+  // verschlossen: die Klinke rappelt
+  function rattle(room) { const l = leaf(room, true); swing.push(l); l.rattle = .45; ctx.later(.5, () => { swing.splice(swing.indexOf(l), 1); l.drop(); }); play('lever', { vol: .6 }); play('wood', { delay: .12, vol: .35 }); }
+  function enter(room, floor = 0, q = player.position) {
+    if (now) return; const at = atDoor(room, q), lat = clamp(at.lat, -.35, .35), p = spot(at.d, lat, -.55), had = ahead?.room === room;
+    unpeek(); if (!had) play('wood', { vol: .35 }); play('lever', { vol: .3 }); room.hide.visible = false; player.position.set(p.x, player.position.y, p.z); show(room, floor); ctx.collide(player.position, .3); if (now.leaf) { now.leaf.open = -1.8; now.leaf.want = 0; } muffle(true); ctx.entered(room);
   }
   function leave(quick) {
-    if (!now || busy && !quick) return; const { room } = now, d = doorOf(room); const go = () => { clearRoom(); now = null; world.inside = null; room.hide.visible = true; player.position.set(d.out.x, room.base, d.out.z); muffle(false); busy = 0; ctx.left(room); };
-    if (quick) return go(); busy = 1; if (now.leaf) now.leaf.want = -1.9; play('lever', { vol: .5 }); P.yaw = d.yaw; P.hold = .45; ctx.later(.4, () => { go(); ctx.cam(d.yaw); });
+    if (!now) return; const { room } = now, at = atDoor(room, player.position), p = spot(at.d, clamp(at.lat, -.35, .35), .62);
+    clearRoom(); now = null; world.inside = null; room.hide.visible = true; player.position.set(p.x, room.base, p.z); muffle(false);
+    if (!quick) { const l = leaf(room, true); l.open = -1.8; l.want = 0; swing.push(l); play('lever', { vol: .3 }); play('wood', { delay: .35, vol: .35 }); ctx.later(.9, () => { swing.splice(swing.indexOf(l), 1); l.drop(); }); }
+    ctx.left(room);
   }
-  function toFloor(f) { if (!now) return; const room = now.room; const at = { ...player.position }; show(room, f); const s = now.things.find(t => t.type === 'stairs'); if (s) player.position.set(s.x, 0, s.z); ctx.collide(player.position, .4); ctx.entered(room); }
+  function toFloor(f, q) { if (!now) return; const room = now.room; show(room, f); if (q) player.position.set(q.x, player.position.y, q.z); else { const s = now.things.find(t => t.type === 'stairs'); if (s) player.position.set(s.x, player.position.y, s.z); } ctx.collide(player.position, .3); ctx.entered(room); }
   // gleiches Haus, neu gebaut (nach Umbau): alte Hülle freigeben, neue verbergen
   function swap(r) { if (!now) return; const f = now.floor; r.hide.visible = false; show(r, Math.min(f, r.floors - 1)); if (now.leaf) now.leaf.open = 0; }
   function rebuild() { if (now) { const f = now.floor; show(now.room, f); if (now.leaf) now.leaf.open = 0; } }
@@ -163,9 +171,9 @@ export function makeInside(ctx) {
     return first;
   }
   function update(dt, day, sky, grey = 0) {
-    for (const l of [...swing, now?.leaf]) if (l) { l.open += (l.want - l.open) * Math.min(1, dt * 7); l.g.rotation.y = l.yaw + l.open; }
+    for (const l of [...swing, now?.leaf]) if (l) { l.open += (l.want - l.open) * Math.min(1, dt * 9); l.g.rotation.y = l.yaw + l.open; if (l.rattle > 0) { l.rattle -= dt; l.g.rotation.y = l.yaw + Math.sin(l.rattle * 70) * .05; } }
     if (!now) return; const k = .12 + day * 1.15; U.uDayC.value.set(k * (.75 + sky.r * .3), k * (.75 + sky.g * .3), k * (.75 + sky.b * .3)); glass.opacity = clamp(.82 - day * 1.1, .05, .8); const sun = clamp(day * 1.6 - .35, 0, 1) * (1 - grey); U.uSunC.value.set(1.25 * sun, 1.0 * sun, .68 * sun);
     if ((now.t -= dt) < 0) { now.t = .5; lights(); }
   }
-  return { enter, leave, toFloor, rebuild, swap, camera, update, doorOf, get now() { return now; }, get busy() { return !!busy; }, people };
+  return { enter, leave, peek, rattle, atDoor, toFloor, rebuild, swap, camera, update, doorOf, get now() { return now; }, get busy() { return false; }, people };
 }

@@ -8,6 +8,9 @@ import { chunkKind, segmentsIn, siteAt, river, lake, near as roadNear } from './
 import { height } from './terrain.js';
 import { craft } from './home.js';
 import { Signs, cell } from './signs.js';
+import { breakSet, addBreak, finishBreaks } from './props.js';
+// Was man umfahren kann, und wie es dabei fällt. Hecken sind weich: da fährt und läuft man durch
+const BREAKS = { zaun: { kind: 'holz', fold: true }, bretter: { kind: 'holz', fold: true }, maschen: { kind: 'metall', fold: true }, tonne: { kind: 'blech' }, brief: { kind: 'metall', fold: true }, bank: { kind: 'holz' }, grill: { kind: 'metall' } };
 
 export const RES = { holz: { n: 'Holz', i: '🪵', p: 2 }, stein: { n: 'Stein', i: '🪨', p: 3 }, schrott: { n: 'Schrott', i: '🔩', p: 3 } };
 export const GROW = { hanf: { n: 'Krauttopf', i: '🌿', time: 150, need: 'samen', c: 1, out: 'tuete', yield: 3 }, pilze: { n: 'Wackelpilz-Kiste', i: '🍄', time: 120, need: 'sporen', c: 1, out: 'pilz', yield: 3 }, brenner: { n: 'Brennerei', i: '🍶', time: 90, need: 'zucker', c: 2, out: 'schnaps', yield: 3 } };
@@ -44,7 +47,7 @@ export const DECO = {
   zaun: { n: 'Lattenzaun', i: '🚧', p: 8, w: 2.5, d: .2, line: 1, make: o => { for (let i = 0; i < 8; i++) { box(o, -1.1 + i * .314, .55, 0, .16, 1.05, .05, '#f1ede2'); o.b.add('cone', -1.1 + i * .314, 1.13, 0, .18, .14, .06, '#f1ede2'); } for (const y of [.35, .85]) box(o, 0, y, -.05, 2.5, .08, .05, '#d8d4c4'); o.block(-1.25, -.1, 1.25, .1); } },
   bretter: { n: 'Bretterzaun', i: '🪵', p: 11, w: 2.5, d: .2, line: 1, make: o => { for (let i = 0; i < 9; i++) box(o, -1.11 + i * .278, .95, 0, .26, 1.85 + (i % 3) * .05, .05, i % 2 ? '#8a6a48' : '#7a5a3c', 1); o.block(-1.25, -.1, 1.25, .1); } },
   maschen: { n: 'Maschendraht', i: '🔗', p: 10, w: 2.5, d: .2, line: 1, make: o => { for (const x of [-1.22, 1.22]) o.b.add('cyl', x, .9, 0, .08, 1.8, .08, '#9aa2a8'); for (let i = 0; i < 13; i++) { o.b.add('box', -1.2 + i * .2, .9, 0, .015, 1.75, .015, '#b4bcc2', 0, 0, .12); o.b.add('box', -1.2 + i * .2, .9, 0, .015, 1.75, .015, '#b4bcc2', 0, 0, -.12); } box(o, 0, 1.76, 0, 2.5, .04, .04, '#9aa2a8'); o.block(-1.25, -.08, 1.25, .08); } },
-  hecke: { n: 'Hecke', i: '🌳', p: 12, w: 2.5, d: .8, line: 1, make: o => { box(o, 0, .6, 0, 2.55, 1.2, .8, '#3f7f38', 3); o.block(-1.25, -.4, 1.25, .4); } },
+  hecke: { n: 'Hecke', i: '🌳', p: 12, w: 2.5, d: .8, line: 1, make: o => { box(o, 0, .6, 0, 2.55, 1.2, .8, '#3f7f38', 3); } },
   mauer: { n: 'Mauer', i: '🧱', p: 18, w: 2.5, d: .35, line: 1, make: o => { box(o, 0, .7, 0, 2.5, 1.4, .32, '#b4674f', 4); box(o, 0, 1.44, 0, 2.56, .1, .42, '#d8d2c4'); o.block(-1.25, -.18, 1.25, .18); } },
   tor: { n: 'Tor', i: '🚪', p: 35, w: 4, d: .4, make: o => { for (const x of [-1.9, 1.9]) { box(o, x, 1.1, 0, .35, 2.2, .35, '#b4674f', 4); o.b.add('ball', x, 2.35, 0, .4, .4, .4, '#d8d2c4'); o.block(x - .18, -.18, x + .18, .18); } } },
   baum: { n: 'Laubbaum', i: '🌳', p: 20, w: 1.6, d: 1.6, tree: 'CommonTree_3', s: .85 }, baum2: { n: 'Große Buche', i: '🌳', p: 30, w: 1.8, d: 1.8, tree: 'CommonTree_5', s: 1.1 }, tanne: { n: 'Tanne', i: '🌲', p: 18, w: 1.4, d: 1.4, tree: 'Pine_1', s: .9 }, tanne2: { n: 'Hohe Tanne', i: '🌲', p: 26, w: 1.4, d: 1.4, tree: 'Pine_5', s: 1.25 },
@@ -108,6 +111,7 @@ export function makeLand(ctx) {
   function drop(id) { const v = views.get(id); if (!v) return; scene.remove(v.group); v.group.traverse(o => { if (o.isInstancedMesh) o.dispose(); else if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); }); views.delete(id); }
   function build(id) {
     drop(id); const L = S()[id], P = parcelById(id); if (!L || !P) return; const v = { id, group: new THREE.Group(), boxes: [], circles: [], things: [], rooms: [], map: [], x: (P.x0 + P.x1) / 2, z: (P.z0 + P.z1) / 2 }, b = new Builder(), g = new Builder(), trees = [], list = [], cars = [], signs = new Signs();
+    const brk = breakSet(); v.breaks = brk.list;
     for (const it of L.items) {
       const B = BUILDS[it.k], q = DECO[it.k], a = it.r * Math.PI / 2, c = Math.round(Math.cos(a)), s = Math.round(Math.sin(a)), at = (x, z) => [x * c + z * s + it.x, z * c - x * s + it.z], lv = levelOf(it), y = B ? lv.hi : height(it.x, it.z);
       if (B) {
@@ -123,10 +127,11 @@ export function makeLand(ctx) {
       } else {
         const o = { b: new Builder(), g: new Builder(), block: (x0, z0, x1, z1) => { const [p, r] = at(x0, z0), [e, f] = at(x1, z1); v.boxes.push([Math.min(p, e), Math.min(r, f), Math.max(p, e), Math.max(r, f)]); }, round: (x, z, r) => { const [p, q2] = at(x, z); v.circles.push([p, q2, r]); }, thing: (type, x, z, r, extra = {}) => { const [p, q2] = at(x, z); v.things.push({ type, x: p, z: q2, r, id: `${type}:${it.id}`, ...extra, ...(extra.yaw !== undefined ? { yaw: extra.yaw + a } : {}) }); }, sign: (x, yy, z, w, t, sub) => { const [p, q2] = at(x, z); signs.add(p, y + yy, q2, w, a, cell(t, sub), true); } };
         if (q.tree) { trees.push([q.tree, it.x, y - .1, it.z, q.s, it.r * 1.57 + it.x]); if (!q.soft) v.circles.push([it.x, it.z, .4]); if (/Tree|Pine/.test(q.tree)) v.map.push([it.x - 1, it.z - 1, 2, 2, '#3f8a3f']); }
+        else if (BREAKS[it.k]) addBreak(brk, { x: it.x, z: it.z, r: Math.max(q.w, q.d) / 2, ...BREAKS[it.k] }, (to, col) => { const boxes = v.boxes, circles = v.circles; v.boxes = col.boxes; v.circles = col.circles; const n = to.count; q.make(o); to.append(o.b, c, s, it.x, it.z); for (let i = n; i < to.count; i++) to.pos[i * 3 + 1] += q.line ? height(to.pos[i * 3], to.pos[i * 3 + 2]) : y; v.boxes = boxes; v.circles = circles; const m = g.count; g.append(o.g, c, s, it.x, it.z); for (let i = m; i < g.count; i++) g.pos[i * 3 + 1] += y; });
         else { if (q.grow) { craft(o.b, o.g, it.k, 0, 0, 0, stageOf(it)); o.round(0, 0, .35); o.thing('grow', 0, .6, 1.4, { p: it }); } else q.make(o); const lift = (from, to) => { const n = to.count; to.append(from, c, s, it.x, it.z); for (let i = n; i < to.count; i++) to.pos[i * 3 + 1] += q.flat || q.line ? height(to.pos[i * 3], to.pos[i * 3 + 2]) : y; }; lift(o.b, b); lift(o.g, g); }
       }
     }
-    if (b.count) v.group.add(b.mesh()); if (g.count) v.group.add(g.mesh(glow, false, false)); if (trees.length) { const n = plant(trees, v.group); v.nature = n; } if (list.length) { const h = houses(list, v.group); h.far.visible = false; } if (cars.length) wagons(cars, v.group); signs.meshes(v.group);
+    finishBreaks(brk, v.group); if (b.count) v.group.add(b.mesh()); if (g.count) v.group.add(g.mesh(glow, false, false)); if (trees.length) { const n = plant(trees, v.group); v.nature = n; } if (list.length) { const h = houses(list, v.group); h.far.visible = false; } if (cars.length) wagons(cars, v.group); signs.meshes(v.group);
     if (id !== 'garten') for (const [x, z] of [[P.x0, P.z0], [P.x1, P.z0], [P.x0, P.z1], [P.x1, P.z1]]) { const m = new Builder(); m.add('cyl', x, height(x, z) + .5, z, .12, 1, .12, '#f4f1e6').add('cyl', x, height(x, z) + .95, z, .14, .16, .14, '#c4392f'); v.group.add(m.mesh(MAT, false, false)); }
     scene.add(v.group); views.set(id, v); return v;
   }

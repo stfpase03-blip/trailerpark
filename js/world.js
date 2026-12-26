@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { roadside, mailbox, lot } from './roadside.js';
-import { Builder, seeded, MAT, SIDING, RIBS, GLASS, uSnow, uAutumn, uNight, uWet, STRAW } from './util.js';
+import { Builder, seeded, MAT, SIDING, RIBS, GLASS, uSnow, uAutumn, uNight, uWet, STRAW, LEAF } from './util.js';
 import { Paint, flatMesh, groundMaterial, dropGround, typeOf, noise as grain, ASPHALT as TAR, PAVE, GRAVEL, DIRT, GRASS } from './ground.js';
 import { LANDMARKS, FOOT } from './horizon.js';
 import { cropMeshes } from './crops.js';
 import { uMaps, GLSL } from './tex.js';
 import { DECO, YARD } from './deco.js';
+import { breakSet, addBreak, finishBreaks } from './props.js';
 import { PLACES, scatter } from './outskirts.js';
 import { blob, ribbon, pond } from './water.js';
 import { GANGS } from './zones.js';
@@ -137,7 +138,7 @@ const GROUNDS = { gunshop: '#a89a74', berg: '#7f9a52', downtown: '#b4b0a6', city
 
 export class Chunk {
   // leere Sammelstelle, auch fürs selbst Gebaute
-  static blank(r) { return Object.assign(Object.create(Chunk.prototype), { b: new Builder(), d: new Builder(), glow: new Builder(), tops: [], rooms: [], nat: [], gates: [], inst: [], wag: [], signs: new Signs(), pool: [], crops: [], smoke: [], group: new THREE.Group(), boxes: [], circles: [], things: [], map: [], r }); }
+  static blank(r) { return Object.assign(Object.create(Chunk.prototype), { b: new Builder(), d: new Builder(), glow: new Builder(), tops: [], brk: breakSet(), rooms: [], nat: [], gates: [], inst: [], wag: [], signs: new Signs(), pool: [], crops: [], smoke: [], group: new THREE.Group(), boxes: [], circles: [], things: [], map: [], r }); }
   // Fügt die gesammelten Formen als Netze in eine Gruppe ein; Haushüllen werden eigene Netze
   static *finishing(o, group) {
     const rects = o.gates.map(g => g.rect), parts = rects.length ? [o.b, o.d, o.glow].map(b => b.split(rects)) : null; yield;
@@ -152,7 +153,8 @@ export class Chunk {
       if (rects.length > 1) { merged = new THREE.Group(); merged.add(all.mesh()); if (shine.count) merged.add(shine.mesh(GLOW, false, false)); group.add(merged); single.visible = false; }
     }
     group.add(single); yield;
-    const built = o.inst.length ? houses(o.inst, group) : null; if (o.wag.length) wagons(o.wag, group); o.signs.meshes(group); if (o.pool?.length) group.add(pools(o.pool));
+    o.signs.meshes(group); if (o.brk) finishBreaks(o.brk, group);
+    const built = o.inst.length ? houses(o.inst, group) : null; if (o.wag.length) wagons(o.wag, group); if (o.pool?.length) group.add(pools(o.pool));
     const fruit = o.crops?.length ? cropMeshes(o.crops) : null; if (fruit) group.add(fruit);
     return { small, nature, merged, single, built, fruit };
   }
@@ -173,10 +175,11 @@ export class Chunk {
     const X = this.X = cx * CHUNK, Z = this.Z = cz * CHUNK;
     // Orte liegen eben auf ihrer Höhe, die Natur folgt dem Gelände
     const spot = siteAt(cx, cz), hilly = this.hilly = !spot;
+    this.brk = breakSet(); this.breaks = this.brk.list;
     for (const [kind, x, z] of LANDMARKS) for (const [dx, dz, rad] of FOOT[kind]) if (Math.floor((x + dx) / CHUNK) === cx && Math.floor((z + dz) / CHUNK) === cz) this.circles.push([x + dx, z + dz, rad]);
     this.base = spot?.E || 0;
     this.group.position.y = this.base;
-    if (hilly) b.lift = this.d.lift = this.glow.lift = flat.lift = height;
+    if (hilly) b.lift = this.d.lift = this.glow.lift = flat.lift = this.brk.b.lift = height;
 
     const turf = GANGS[gangOf(cx, cz)], area = this.area = areaOf(cx, cz), bloom = this.bloom = spot ? hooks.bloom(cx, cz) : 60;
     const ground = GROUNDS[this.kind] || '#8fae5a';
@@ -277,7 +280,7 @@ export class Chunk {
       t.mesh = bb.mesh(MAT, false, false); t.mesh.position.set(t.x, hilly ? height(t.x, t.z) : 0, t.z); this.group.add(t.mesh);
     }
     for (const car of this.cars) { car.mesh = makeCar(car.color); car.mesh.position.set(car.x, 0, car.z); car.mesh.rotation.y = car.yaw; this.group.add(car.mesh); }
-    this.b = this.d = this.glow = this.flat = this.nat = this.signs = null;
+    this.b = this.d = this.glow = this.flat = this.nat = this.signs = this.brk = null;
   }
   // Große Flächen werden auf den Boden gemalt; Markierungen bleiben eigene, scharfe Teile
   rect(x, z, w, d, y, color, round) {
@@ -307,9 +310,19 @@ export class Chunk {
     else if (k < 0.8) b.add('rock', x, 0.08, z, 0.3, 0.2, 0.3, '#8b857a');
     else for (let i = 0; i < 3; i++) b.add('cone', x + i * 0.14, 0.25, z + r.range(-0.1, 0.1), 0.12, r.range(0.3, 0.6), 0.12, '#5c8f35');
   }
+  // Umwerfbares: fn baut mit b und d in dieselbe Sammlung, Hindernisse gehören zum Stück
+  breakable(x, z, o, fn) {
+    if (!this.brk) return fn(this);
+    addBreak(this.brk, { x, z, ...o }, (b, col) => fn({ r: this.r, b, d: b, glow: this.glow, boxes: col.boxes, circles: col.circles, signs: this.signs,
+      cyl: (px, pz, dia, h, c, solid) => { b.add('cyl', px, h / 2, pz, dia, h, dia, c); if (solid) col.circles.push([px, pz, dia / 2]); },
+      sign: (...a) => this.sign(...a) }), this.signs);
+  }
+  deco(name, x, z) { if (['crate', 'chair', 'cart', 'bike', 'bags', 'sign', 'parasol'].includes(name)) return this.breakable(x, z, { r: .5, kind: { cart: 'metall', bike: 'metall', bags: 'sack' }[name] || 'holz', fold: name === 'sign' || name === 'parasol' }, o => DECO[name](o, x, z)); DECO[name](this, x, z); }
+  // junges Bäumchen am Straßenrand: knickt um, wenn man es umfährt
+  sapling(x, z) { this.breakable(x, z, { r: .2, kind: 'laub', fold: true }, ({ b, circles }) => { const r = this.r, h = r.range(1.6, 2.1), leaf = r.pick(['#4f8a30', '#63a03a', '#7aa844']); b.add('cyl', x, h / 2, z, .11, h, .11, '#7a5a3a').add('ball', x, h + .25, z, .95, .85, .95, leaf, 0, 0, 0, LEAF).add('ball', x + .22, h - .05, z + .12, .6, .55, .6, leaf, 0, 0, 0, LEAF); for (const s of [-.3, .3]) b.add('cyl', x + s, .35, z, .05, .7, .05, '#8a7254'); circles.push([x, z, .09]); }); }
   // Müllsack: unten breit, oben zugeknotet
-  sack(x, z, k = 1, c = '#1f2226') { const b = this.b, a = this.r() * 6; b.add('ball', x, .2 * k, z, .78 * k, .46 * k, .66 * k, c, 0, a).add('ball', x + .06 * k, .36 * k, z - .04, .54 * k, .42 * k, .5 * k, c, 0, a + 1).add('cone', x + .07 * k, .6 * k, z - .04, .2 * k, .2 * k, .2 * k, c, .2, 0, .15).add('cyl', x + .08 * k, .66 * k, z - .04, .1 * k, .04, .1 * k, '#c4392f').add('cone', x + .1 * k, .72 * k, z - .04, .22 * k, .12 * k, .2 * k, c, Math.PI); }
-  mailbox(x, z, face, color) { mailbox(this, x, z, face, color); }
+  sack(x, z, k = 1, c = '#1f2226') { this.breakable(x, z, { r: .35 * k, kind: 'sack' }, ({ b }) => { const a = this.r() * 6; b.add('ball', x, .2 * k, z, .78 * k, .46 * k, .66 * k, c, 0, a).add('ball', x + .06 * k, .36 * k, z - .04, .54 * k, .42 * k, .5 * k, c, 0, a + 1).add('cone', x + .07 * k, .6 * k, z - .04, .2 * k, .2 * k, .2 * k, c, .2, 0, .15).add('cyl', x + .08 * k, .66 * k, z - .04, .1 * k, .04, .1 * k, '#c4392f').add('cone', x + .1 * k, .72 * k, z - .04, .22 * k, .12 * k, .2 * k, c, Math.PI); }); }
+  mailbox(x, z, face, color) { this.breakable(x, z, { r: .25, kind: 'metall', fold: true }, o => { mailbox(o, x, z, face, color); o.circles.push([x, z, .16]); }); }
   tire(x, z, y = 0.14) { this.b.add('torus', x, y, z, 1.1, 1.1, 1.1, '#222428', Math.PI / 2); }
   // Macht ein gebautes Haus betretbar. Mitte, Breite, Tiefe, Blickrichtung (0:+z 1:+x 2:-z 3:-x)
   enterable(x, z, w, d, face, o) {
@@ -501,15 +514,17 @@ export class Chunk {
     if (r() < 0.25) this.toilet(x - 10, z - face * 9);
     for (let i = 0; i < 4; i++) if (r() < 0.55) this.bottle(x + r.range(-11, 11), z + face * r.range(-1, 10));
     if (r() < 0.5) for (let i = 0; i < 3; i++) this.tire(x + 10, z + face * 5, 0.14 + i * 0.28);
-    for (const [dx, dz] of [[-10, 1], [9, 3], [-6, 8], [8, 9], [2, 10], [-10.5, -6], [10, -8], [-1, 6]]) if (r() < 0.72) { const px = x + dx + r.range(-1, 1), pz = z + face * dz; if (!this.blocked(px, pz - 1.5)) DECO[r.pick(YARD)](this, px, pz); }
+    for (const [dx, dz] of [[-10, 1], [9, 3], [-6, 8], [8, 9], [2, 10], [-10.5, -6], [10, -8], [-1, 6]]) if (r() < 0.72) { const px = x + dx + r.range(-1, 1), pz = z + face * dz; if (!this.blocked(px, pz - 1.5)) this.deco(r.pick(YARD), px, pz); }
     // Lichterkette zwischen zwei Pfosten
     if (r() < 0.4) {
       for (const s of [-5, 5]) this.cyl(x + s, z + face * 4.5, 0.12, 2.9, '#555555', true);
       for (let i = 0; i < 15; i++) { const k = i / 14; this.glow.add('ball', x - 5 + k * 10, 2.85 - Math.sin(k * Math.PI) * 0.45, z + face * 4.5, 0.16, 0.2, 0.16, ['#ff4d4d', '#ffd23a', '#4dd2ff', '#7dff6a'][i % 4]); }
     }
     // schiefer Zaun mit Querlatten
-    for (let i = -12; i <= 12; i += 0.8) if (r() < 0.86) this.b.add('box', x + i, 0.55, z - face * 12.6, 0.3, r.range(0.85, 1.15), 0.09, r.pick(['#b79a6c', '#a88a5c', '#c7ab7c']), 0, 0, r.range(-0.1, 0.1));
-    for (const y of [0.35, 0.8]) this.b.add('box', x, y, z - face * 12.66, 24.6, 0.09, 0.06, '#86623c');
+    // jedes Zaunfeld fällt für sich um
+    for (let k = 0; k < 10; k++) { const a = x - 12.3 + k * 2.46, mid = a + 1.23, fz = z - face * 12.62; this.breakable(mid, fz, { fold: true, r: 1.2 }, ({ b, boxes }) => {
+      for (let i = a + .15; i < a + 2.46; i += .8) if (r() < 0.86) b.add('box', i, 0.55, z - face * 12.6, 0.3, r.range(0.85, 1.15), 0.09, r.pick(['#b79a6c', '#a88a5c', '#c7ab7c']), 0, 0, r.range(-0.1, 0.1));
+      for (const y of [0.35, 0.8]) b.add('box', mid, y, z - face * 12.66, 2.46, 0.09, 0.06, '#86623c'); boxes.push([a, fz - .08, a + 2.46, fz + .08]); }); }
     // Trampelpfad zur Tür, Gemüsebeet, Autoreifen als Blumenkübel
     for (let i = 0; i < 6; i++) this.rect(x - this.X - 1.8 + r.range(-0.3, 0.3), z - this.Z - face * 3 + face * i * 1.3, r.range(1, 1.5), 1.2, 0.03, '#a8905f');
     if (r() < 0.5) { this.d.add('box', x + 8, 0.1, z - face * 10, 3, 0.2, 1.8, '#6e4d33'); for (let i = 0; i < 10; i++) this.d.add('rock', x + 6.9 + (i % 5) * 0.55, 0.3, z - face * 10 - 0.4 + (i > 4) * 0.8, 0.35, 0.3, 0.35, r.pick(['#4f9a3c', '#6fae42', '#c4392f'])); }
@@ -680,12 +695,12 @@ export class Chunk {
     for (const s of [-1, 1]) b.add('box', bx + s * 1.95, 0.34, bz, 0.9, 0.34, 0.95, '#3f8fb8', 0, s * 0.78).add('box', bx + s * 0.6, 0.4, bz, 0.35, 0.07, 1.4, '#a8804f');
     for (let i = 0; i < 4; i++) { const [px, pz] = rim(r() * 6.28, r.range(0.3, 0.8)); b.add('torus', px, 0.04, pz, 1.2, 1.2, 1.2, '#1f2125', 1.2, r() * 3); }
     for (let i = 0; i < 5; i++) { const [px, pz] = rim(r() * 6.28, r.range(0.2, 0.8)); d.add('ball', px, 0.2, pz, 0.45, 0.3, 0.6, '#ffd23a').add('ball', px, 0.45, pz + 0.2, 0.28, 0.28, 0.28, '#ffd23a').add('cone', px, 0.43, pz + 0.4, 0.1, 0.16, 0.1, '#ff8a1f', 1.57); }
-    DECO.cart(this, x + 12, z - 9);
+    this.deco('cart', x + 12, z - 9);
     for (let i = 0; i < 10; i++) {
       const a = i / 10 * 6.28 + 0.4, px = x + Math.cos(a) * 25.5, pz = z + Math.sin(a) * 23;
       if (i % 3) this.tree(px, pz, r.range(0.8, 1.2)); else this.bottle(px, pz);
     }
-    this.sofa(x + 20, z - 19, 1); this.grill(x + 15, z - 21); DECO.parasol(this, x - 20, z + 19); DECO.chair(this, x - 17, z + 20); DECO.sign(this, x - 14, z - 21);
+    this.sofa(x + 20, z - 19, 1); this.grill(x + 15, z - 21); this.deco('parasol', x - 20, z + 19); this.deco('chair', x - 17, z + 20); this.deco('sign', x - 14, z - 21);
     this.map.push([x - 19, z - 17, 38, 34, '#2f9fd0']);
   }
 }
@@ -753,18 +768,22 @@ export class World {
     if (others.length > 4) { const t = others[0]; this.takeCar(t); freeCar(t.car.mesh); }
   }
   // Schiebt einen Kreis aus allen Hindernissen heraus
-  collide(p, rad, indoors) {
+  collide(p, rad, indoors, through) {
     for (const c of this.near(p.x, p.z, indoors)) {
-      for (const [x1, z1, x2, z2] of c.boxes) {
+      this.shove(p, rad, c.boxes, c.circles);
+      if (!through && c.breaks) for (const e of c.breaks) if (!e.down && Math.abs(e.x - p.x) < 14 && Math.abs(e.z - p.z) < 14) this.shove(p, rad, e.boxes, e.circles);
+    }
+  }
+  shove(p, rad, boxes, circles) {
+      for (const [x1, z1, x2, z2] of boxes) {
         if (p.x < x1 - rad || p.x > x2 + rad || p.z < z1 - rad || p.z > z2 + rad) continue;
         const a = p.x - (x1 - rad), b = x2 + rad - p.x, d = p.z - (z1 - rad), e = z2 + rad - p.z, m = Math.min(a, b, d, e);
         if (m === a) p.x = x1 - rad; else if (m === b) p.x = x2 + rad; else if (m === d) p.z = z1 - rad; else p.z = z2 + rad;
       }
-      for (const [x, z, r] of c.circles) {
+      for (const [x, z, r] of circles) {
         const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz), min = r + rad;
         if (d < min && d > 1e-4) { p.x = x + dx / d * min; p.z = z + dz / d * min; }
       }
-    }
   }
   roomAt() { return this.inside?.room || null; }
   // Wie weit darf die Kamera nach hinten, bevor ein Haus im Weg ist?

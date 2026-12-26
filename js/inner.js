@@ -24,6 +24,7 @@ const NEON = ['#ff3fa4', '#3fd0ff', '#ffd23a', '#7dff6a', '#b06aff'];
 export function furnish(room, floor = 0) {
   const { w: W, d: D, face, cx, cz, type, y = 0 } = room, r = seeded(Math.round(cx * 3) + floor * 101, Math.round(cz * 3) - floor * 57);
   const b = new Builder(), g = new Builder(), B = -D / 2, T = D / 2, boxes = [], things = [], people = [], keep_ = []; let L = -W / 2, R = W / 2;
+  if (!floor) keep_.push([room.door - .65, T - 1.7, room.door + .65, T]); // vor der Tür bleibt frei
   const cos = [1, 0, -1, 0][face], sin = [0, 1, 0, -1][face], at = (x, z) => [x * cos + z * sin + cx, z * cos - x * sin + cz];
   const block = (x0, z0, x1, z1) => { const [a, c] = at(x0, z0), [e, f] = at(x1, z1); boxes.push([Math.min(a, e), Math.min(c, f), Math.max(a, e), Math.max(c, f)]); };
   // Möbel: Ort, Vierteldrehung, fest = man läuft dagegen
@@ -81,9 +82,18 @@ export function furnish(room, floor = 0) {
   // Treppe oder Aufzug in die anderen Stockwerke
   if (room.floors > 1) {
     if (room.floors > 4) { const x = R - .75; box(x, 1.15, T - .32, 1.3, 2.3, .5, '#8d9499', METAL); box(x - .3, 1.1, T - .59, .56, 2.05, .04, '#c6cbd0', METAL); box(x + .3, 1.1, T - .59, .56, 2.05, .04, '#c6cbd0', METAL); g.add('box', x, 2.42, T - .6, .5, .14, .03, '#ffcf60'); block(R - 1.45, T - .6, R, T); thing('stairs', x, T - 1.25, 1.3, { lift: true }); }
-    else { const x = R - .62; for (let i = 0; i < 9; i++) box(x, .14 + i * .3, T - .4 - i * .24, 1.0, .1, .27, i % 2 ? '#8a6a48' : '#9a7852'); box(x - .5, 1.5, T - 1.3, .05, .06, 2.3, '#6e4a30'); for (let i = 0; i < 6; i++) box(x - .5, .9 + i * .2, T - .5 - i * .4, .04, .9, .04, '#6e4a30'); block(R - 1.15, T - 2.4, R, T); thing('stairs', R - 1.55, T - 1.3, 1.35); }
+    else {
+      // Treppen geht man einfach hoch und runter: je Richtung eine Bahn an der rechten Wand, Einstieg von hinten
+      const lane = (x, up) => {
+        if (up) for (let i = 0; i < 9; i++) box(x, .08 + i * .17, T - 2.15 + i * .22, .96, .16 + i * .02, .24, i % 2 ? '#8a6a48' : '#9a7852');
+        else { b.sheet(x, .05, T - 1.25, .98, 1.95, '#1a1512'); for (let i = 0; i < 6; i++) b.sheet(x, .056 + i * .001, T - 2.1 + i * .34, .96, .2, ['#8a6a48', '#765a3e', '#634b34', '#503d2a', '#3e2f21', '#2c2218'][i]); }
+        for (let i = 0; i < 5; i++) box(x - .53, .55, T - 2.15 + i * .5, .05, 1.1, .05, '#6e4a30'); box(x - .53, 1.1, T - 1.15, .06, .06, 2.1, '#6e4a30'); block(x - .56, T - 2.2, x - .5, T);
+        const [ax, az] = at(x, T - 2.25), [bx, bz] = at(x, T - .5); thing('stairs', x, T - 2.7, 1.2, { up, a: { x: ax, z: az }, b: { x: bx, z: bz } });
+      };
+      if (floor < room.floors - 1) lane(R - .62, true); if (floor > 0) lane(floor < room.floors - 1 ? R - 1.72 : R - .62, false);
+    }
   }
-  const right0 = room.floors > 1 ? R - 1.4 : R; let right = right0; // links von der Treppe ist Platz
+  const right0 = room.floors > 1 ? R - (floor > 0 && floor < room.floors - 1 && room.floors <= 4 ? 2.5 : 1.4) : R; let right = right0; // links von der Treppe ist Platz
   const side_ = [];
   if (W > (type === 'wohnung' ? 16 : 13.5) && !room.plan && !['diner', 'casino', 'kirche', 'scheune', 'mode', 'baumarkt', 'strip', 'supermarkt', 'waffen'].includes(type)) { const keep = Math.min(12.4, W * .56), a = -keep / 2, c = keep / 2; if (dx > a + 1 && dx < c - 1) { side_.push([L, a, -1], [c, right0, 1]); for (const q of [a, c]) keep_.push([q - .95, -.05, q + .95, .85]); L = a; R = c; right = c; } }
 
@@ -238,5 +248,7 @@ export function furnish(room, floor = 0) {
   const group = new THREE.Group(); group.position.y = y; 
   const L2 = lamps.map(l => { const [x, z] = at(l.x, l.z); return { ...l, x, z }; }), W2 = windows.map(w => { const [x, z] = at(w.x, w.z); return { ...w, x, z }; });
   if (!room.fill) wayFree();
+  // Vor der Tür steht nie etwas im Weg
+  if (!floor) { const [a, c] = at(dx - .65, T - 1.7), [e, g2] = at(dx + .65, T - .2), x0 = Math.min(a, e), z0 = Math.min(c, g2), x1 = Math.max(a, e), z1 = Math.max(c, g2); for (let i = boxes.length - 1; i >= 0; i--) { const q = boxes[i]; if (!walls.includes(q) && q[0] < x1 && q[2] > x0 && q[1] < z1 && q[3] > z0) boxes.splice(i, 1); } }
   return { group, out, shine, boxes, walls, things, people, lamps: L2, windows: W2, H, y };
 }

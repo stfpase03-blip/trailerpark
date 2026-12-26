@@ -21,6 +21,8 @@ import { makeBiz, CREW_NAMES, CREW_COLORS } from './biz.js';
 import { L } from './lines.js';
 import { GANGS, UNIFORM, hasRoad, regionOf } from './zones.js';
 import { FURN, FURN_CATS, WALLS, FLOORS, OUTSIDE, PORCH, PLAN, HOME, freshHome, whyNot, fillHome, foot } from './home.js';
+import { makeProps } from './props.js';
+import { makeDoors } from './doors.js';
 import { makeInside } from './inside.js';
 import { makeEconomy, USES } from './economy.js';
 import { makeCareers } from './careers.js';
@@ -405,7 +407,7 @@ const careers = makeCareers({ state: () => S, npcs, player, P, toast, districts,
 let duty = null;
 const gangs = makeGangs({ state: () => S, npcs, player, P, toast, districts, eco, spawnNPC, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), redraw, kind: chunkKind, xp: v => story.xp(v) });
 const street = makeStreet({ state: () => S, npcs, player, P, say, toast, sfx, ITEMS, districts, eco, gangs, inside: () => !!inside.now, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), misdeed, send: (g, n) => gangs.send(g, n), xp: v => story.xp(v), save: () => save(), add: (k, v) => add(k, v), skip: m => skip(m), removeNPC, describe: n => people.describe(n), chat: n => chat(n), carNear: () => !!P.car || !!nearParked() || Math.hypot(truck.position.x - player.position.x, truck.position.z - player.position.z) < 14, laws: () => careers.laws(DISTRICTS[inTown()].t === 'city' ? 'city' : ['town', 'rost'].includes(inTown()) ? inTown() : 'umland'), turfCheck: () => under.turfCheck(), special: (k, r) => special(k, r) });
-const inside = makeInside({ scene, world, player, P, npcs, glow: GLOW, time: () => S.time, spawnNPC, removeNPC, person: (q, room) => people.staff(q, room), resident: (room, f) => people.resident(room, f), mine: room => !!S.props[room.id] || room.home, finish: room => room.home ? { fill: fillHome(S.home, stageOf), plan: PLAN, paint: WALLS[S.home.wall][2], ground: FLOORS[S.home.floor][2] } : null, later: (t, f) => later(t, f), collide: (p, r) => world.collide(p, r), cam: y => { camYaw = y; }, entered: r => entered(r), left: r => left(r) });
+const inside = makeInside({ scene, world, player, P, npcs, glow: GLOW, time: () => S.time, spawnNPC, removeNPC, person: (q, room) => people.staff(q, room), resident: (room, f) => people.resident(room, f), mine: room => !!S.props[room.id] || room.home, finish: room => room.home ? { fill: fillHome(S.home, stageOf), plan: PLAN, paint: WALLS[S.home.wall][2], ground: FLOORS[S.home.floor][2] } : null, later: (t, f) => later(t, f), collide: (p, r) => world.collide(p, r), entered: r => entered(r), left: r => left(r) });
 const people = makePeople({ npcs, player, world, spawnNPC, removeNPC, under: { ambient: p => under.ambient(p) }, districts, state: () => S, inside: () => !!inside.now, storm: () => weather.rain, max: () => touch ? 20 : 30 });
 const hunt = makeHunt({ scene, player, P, toast, has: ANIMALS, goods: GOODS, state: () => S, inside: () => !!inside.now, hurt: d => hurt(d), xp: v => story.xp(v), save: () => save(), ranger: () => { const p = player.position, n = spawnNPC(p.x + 14, p.z + 9, 'owner', null, { shirt: '#3f6a3a', pants: '#4a3a24', style: 'hat', beard: true }); n.name = 'Förster Tannert'; n.state = 'fight'; n.target = P; n.brave = true; toast('🌲 Der Förster! Wilderei mag er gar nicht.'); misdeed(1); } });
 const traffic = makeTraffic({ scene, player, P, npcs, state: () => S, max: () => inside.now ? 0 : Math.round((touch ? 11 : 15) * (when(S.time).h < 5 ? .3 : when(S.time).h > 22 ? .5 : 1)), hit: c => { hurt(26); toast('🚗 Augen auf im Straßenverkehr!'); } });
@@ -525,6 +527,17 @@ function wearOff(k) {
 }
 const timers = [];
 const later = (t, fn) => timers.push({ t, fn });
+const props = makeProps({ world, player, ground: (x, z) => height(x, z), puff: (...a) => puff(...a), shake: v => { shake = Math.max(shake, v); } });
+// Wer gerade etwas umfahren oder umrennen kann
+function smashers() {
+  const out = [], p = player.position; if (inside.now) return out;
+  if (P.car || P.ride) { const v = P.vel || 0; out.push({ x: p.x, z: p.z, r: P.car ? 1.3 : .6, vx: Math.sin(P.yaw) * v, vz: Math.cos(P.yaw) * v, min: 2.5, me: true }); }
+  else if (P.speed > 6) out.push({ x: p.x, z: p.z, r: .45, vx: Math.sin(P.yaw) * P.speed, vz: Math.cos(P.yaw) * P.speed, min: 6, me: true });
+  for (const c of traffic.cars) if (c.v > 3 && Math.abs(c.x - p.x) < 60 && Math.abs(c.z - p.z) < 60) out.push({ x: c.x, z: c.z, r: 1.3, vx: Math.sin(c.yaw) * c.v, vz: Math.cos(c.yaw) * c.v, min: 3 });
+  return out;
+}
+let camBlend = null; const camEnd = new THREE.Vector3(), qEnd = new THREE.Quaternion();
+const doors = makeDoors({ world, inside, player, toast: t => toast(t), locked, knock: r => careers.doorTalk(r), riding: () => !!(P.car || P.ride), lift: t => floorMenu(t) });
 function add(k, v) { S[k] = clamp(S[k] + v, 0, 100); }
 // Betrunken wird man erst, wenn der Pegel voll ist
 function booze(fill, kick) { add('drink', fill); if (S.drink >= 100) add('high', kick); }
@@ -564,7 +577,7 @@ const used = new Map(); // id -> Zeitpunkt, ab dem es wieder geht
 let clock = 0, sitting = null;
 function standUp() { if (sitting) { sitting = null; P.sit = false; } }
 const LABEL = {
-  door: ['🚪', 'Rein'], raus: ['🚪', 'Raus'], stairs: ['🛗', 'Etage'], immo: ['🏠', 'Haus'], kasse: ['🛒', 'Kasse'], parzelle: ['🏷️', 'Kaufen'], rathaus: ['🏛️', 'Rathaus'], bank: ['🏦', 'Bank'], tresor: ['🔐', 'Tresor'], klinik: ['🏥', 'Behandeln'], kirche: ['🙏', 'Beichten'], slot: ['🎰', 'Zocken'], table: ['🃏', 'Karten'], herd: ['🍳', 'Kochen'], dusche: ['🚿', 'Duschen'], spass: ['🎱', 'Spielen'], pump: ['⛽', 'Tanken'], game: ['🔪', 'Ausnehmen'], traffic: ['🚗', 'Kapern'], meet: ['💬', 'Ansprechen'],
+  breakin: ['🔓', 'Einbrechen'], immo: ['🏠', 'Haus'], kasse: ['🛒', 'Kasse'], parzelle: ['🏷️', 'Kaufen'], rathaus: ['🏛️', 'Rathaus'], bank: ['🏦', 'Bank'], tresor: ['🔐', 'Tresor'], klinik: ['🏥', 'Behandeln'], kirche: ['🙏', 'Beichten'], slot: ['🎰', 'Zocken'], table: ['🃏', 'Karten'], herd: ['🍳', 'Kochen'], dusche: ['🚿', 'Duschen'], spass: ['🎱', 'Spielen'], pump: ['⛽', 'Tanken'], game: ['🔪', 'Ausnehmen'], traffic: ['🚗', 'Kapern'], meet: ['💬', 'Ansprechen'],
   stash: ['🗄️', 'Suchen'], loot: ['🎒', 'Suchen'], hire: ['💼', 'Anheuern'], puff: ['💋', 'Puff'], friend: ['🤝', 'Reden'], worker: ['💋', 'Reden'], grow: ['🌱', 'Anbau'], car: ['🚗', 'Klauen'], exit: ['🚗', 'Aussteigen'], pockets: ['👖', 'Taschen'], boss: ['🏴', 'Boss'], fence: ['♻️', 'Hehler'],
   pet: ['🐶', 'Streicheln'], fridge: ['🧊', 'Kühlschrank'], tv: ['📺', 'Glotzen'],
   bottle: ['🍾', 'Flasche'], grill: ['🔥', 'Grillen'], kiosk: ['🏪', 'Kiosk'], sofa: ['🛋️', 'Sitzen'], trash: ['🗑️', 'Wühlen'],
@@ -583,6 +596,8 @@ function target() {
   for (const c of world.near(p.x, p.z)) for (const t of c.things) {
     if ((used.get(t.id) || 0) > clock || t.type === 'boss' || t.type === 'fence') continue;
     const d = Math.hypot(t.x - p.x, t.z - p.z);
+    if (t.type === 'door') { if (!inside.now && locked(t.room)) { const a = inside.atDoor(t.room, p); if (a.s > -.3 && a.s < doors.stop(t.room) + 1 && Math.abs(a.lat) < 1.3) { best = { type: 'breakin', room: t.room }; bd = 1; } } continue; }
+    if (t.type === 'stairs') continue;
     if (d < t.r && d < bd) { best = t; bd = d; }
   }
   if (!inside.now && Math.hypot(moped.position.x - p.x, moped.position.z - p.z) < Math.min(2, bd)) return { type: 'moped' };
@@ -612,9 +627,7 @@ function act() {
   if (!running || menuOpen || P.ko) return;
   const t = target(); if (!t) return;
   switch (t.type) {
-    case 'door': if (careers.doorTalk(t.room)) break; if (canEnter(t.room)) inside.enter(t.room); break;
-    case 'raus': inside.leave(); break;
-    case 'stairs': floorMenu(t); break;
+    case 'breakin': breakIn(t.room); break;
     case 'immo': eco.open(inside.now.room); break;
     case 'kasse': { const r = inside.now.room; if (r.special === 'police') { careers.station(); break; } if (t.shop === 'casino' && r.shop !== 'casino') break; street.till(r, r.shop || t.shop); break; }
     case 'parzelle': openMenu('🏗️ Grundstück', `<p><b>${DISTRICTS[inTown()].n}</b></p><p>Hier kannst du fertige Gebäude aufstellen, vom Wohnwagen bis zum Hochhaus.</p>` + big('eco:buyland:' + t.parcel, `Kaufen · ${euro(eco.landPrice(t.parcel))}`, S.money < eco.landPrice(t.parcel))); break;
@@ -706,7 +719,8 @@ function drive(dt, steer) {
   P.yaw -= clamp(steer, -1, 1) * clamp(v / 6, -1, 1) * (car ? 1.8 : 2.4) * dt;
   p.x += Math.sin(P.yaw) * v * dt; p.z += Math.cos(P.yaw) * v * dt; S.stats.dist += Math.abs(v) * dt;
   const wx = p.x, wz = p.z, sp = Math.abs(v);
-  world.collide(p, car ? 1.3 : 0.7);
+  world.collide(p, car ? 1.3 : 0.7, false, sp > 2.5); // mit Schwung geht Kleinkram zu Bruch statt im Weg zu stehen
+  if (sp > 3 && sp <= 8 && Math.hypot(p.x - wx, p.z - wz) > sp * dt * 0.5) { play('thud', { vol: .6 }); shake = Math.max(shake, .2); v *= .4; }
   if (sp > 8 && Math.hypot(p.x - wx, p.z - wz) > sp * dt * 0.5) { play('crash', { vol: Math.min(1, sp / 16) }); shake = 0.4; v = 0; }
   P.vel = v; P.roll = sp; P.steer = clamp(steer, -1, 1);
   if (sp > 2) {
@@ -755,18 +769,18 @@ function bedMenu() { const w = when(S.time), tomorrow = ((7 * 60 - w.m) % DAY + 
 // ---------- Drinnen ----------
 const floorAt = p => inside.now ? inside.now.base : height(p.x, p.z);
 function refreshStale() { if (!stale.size) return; const k = stale.values().next().value; stale.delete(k); const [a, b] = k.split(':').length > 1 ? k.split(':').map(Number) : k.split(',').map(Number); world.refresh(a, b); }
-function canEnter(r) {
-  if (P.car || P.ride) return false; const type = r.shop || r.type, open = isOpen(type, S.time), mine = S.props[r.id] || r.home;
-  if (mine || r.special === 'police' || r.special === 'klinik') return true;
-  if (r.public && open) return true;
-  if (r.type === 'hq' && S.gang) return true;
-  // abgeschlossen: einbrechen
-  const night = when(S.time).h > 22 || when(S.time).h < 6; if (performance.now() - (r.ask ?? -1e9) > 5000) { r.ask = performance.now(); toast(r.public ? `🔒 Geschlossen (${hoursText(type)}). Nochmal drücken: einbrechen.` : r.type === 'hq' ? '🔒 Nur für Mitglieder. Nochmal drücken: einbrechen.' : '🔒 Fremde Wohnung. Nochmal drücken: einbrechen.'); return false; }
-  const quiet = S.gear.brech; play(quiet ? 'metal_light' : 'crash', { vol: .5 }); story.xp(3); r.broke = S.time; if (Math.random() < (quiet ? .08 : night ? .2 : .38)) { misdeed(1.5); toast('👀 Das hat jemand gesehen!'); } return true;
+// null: die Tür ist offen. Sonst der Grund, warum sie zu bleibt
+function locked(r) {
+  const type = r.shop || r.type, open = isOpen(type, S.time), mine = S.props[r.id] || r.home;
+  if (mine || r.special === 'police' || r.special === 'klinik' || r.public && open || r.type === 'hq' && S.gang || S.time - (r.broke ?? -1e9) < 90) return null;
+  return r.public ? `🔒 Geschlossen. Geöffnet ${hoursText(type)}.` : r.type === 'hq' ? '🔒 Nur für Mitglieder.' : '🔒 Abgeschlossen. Hier wohnt jemand anders.';
 }
-function entered(r) { const n = r.title || r.name; if (inside.now.floor === 0) toast(`${r.home ? '🔑' : '🚪'} ${n}${r.floors > 1 ? ` · ${r.floors} Etagen` : ''}`); camPitch = Math.min(camPitch, .42); tip('drin', '🚪 Raus geht es wieder an der Tür. Mit 🗄️ kannst du Schränke durchsuchen.'); if (r.home) tip('heim', '🛋️ Unten auf 🔨 tippen: Möbel kaufen, umstellen, Wände streichen.'); }
-function left(r) { world.update(player.position.x, player.position.z); }
-function floorMenu(t) { const { room, floor } = inside.now; if (room.floors === 2) return inside.toFloor(floor ? 0 : 1); openMenu(t.lift ? '🛗 Aufzug' : '🪜 Treppenhaus', Array.from({ length: room.floors }, (_, i) => room.floors - 1 - i).map(i => line(i ? '🏢' : '🚪', i ? `${i}. Etage` : 'Erdgeschoss', i === floor ? 'Hier bist du' : '', 'me:floor:' + i, 'Hin', i === floor)).join('')); }
+function breakIn(r) {
+  const night = when(S.time).h > 22 || when(S.time).h < 6, quiet = S.gear.brech; play(quiet ? 'metal_light' : 'crash', { vol: .5 }); story.xp(3); r.broke = S.time; if (Math.random() < (quiet ? .08 : night ? .2 : .38)) { misdeed(1.5); toast('👀 Das hat jemand gesehen!'); } inside.enter(r);
+}
+function entered(r) { const n = r.title || r.name; if (inside.now.floor === 0) toast(`${r.home ? '🔑' : '🚪'} ${n}${r.floors > 1 ? ` · ${r.floors} Etagen` : ''}`); camBlend = { pos: camera.position.clone(), q: camera.quaternion.clone(), t: 0 }; camPitch = Math.min(camPitch, .42); tip('drin', '🚪 Raus geht es, indem du einfach durch die Tür läufst. Mit 🗄️ kannst du Schränke durchsuchen.'); if (r.home) tip('heim', '🛋️ Unten auf 🔨 tippen: Möbel kaufen, umstellen, Wände streichen.'); }
+function left(r) { camBlend = { pos: camera.position.clone(), q: camera.quaternion.clone(), t: 0 }; world.update(player.position.x, player.position.z); }
+function floorMenu(t) { const { room, floor } = inside.now; openMenu(t.lift ? '🛗 Aufzug' : '🪜 Treppenhaus', Array.from({ length: room.floors }, (_, i) => room.floors - 1 - i).map(i => line(i ? '🏢' : '🚪', i ? `${i}. Etage` : 'Erdgeschoss', i === floor ? 'Hier bist du' : '', 'me:floor:' + i, 'Hin', i === floor)).join('')); }
 function vault() { const r = inside.now.room, w = when(S.time); if (used.get('tresor') > clock) return toast('🔐 Leer. Das warst du.'); if (isOpen('bank', S.time)) return toast('🔐 Während der Öffnungszeit? Mutig, aber nein.'); if (!S.gear.brech) return toast('🔐 Ohne Brechstange keine Chance. Die hat Schrott-Ede.'); used.set('tresor', clock + 3000); const v = Math.round(rnd(700, 1900)); eco.book('Beute', v); play('crash'); misdeed(5); toast(`🔐 ${euro(v)}! Und jetzt nichts wie weg!`); void r; void w; }
 const bet = { v: 10 };
 function gamble(k, text = '') { const m = Math.max(5, bet.v); openMenu(k === 'slot' ? '🎰 Einarmiger Bandit' : '🃏 Höchste Karte', `<p>Dein Geld: <b>${euro(S.money)}</b></p>${text}` + chips([5, 10, 25, 100, 500].map(v => chip(`me:bet:${v}:${k}`, v + ' €', bet.v === v))) + big('me:spin:' + k, k === 'slot' ? `Ziehen · ${m} €` : `Karte ziehen · ${m} €`, S.money < m)); }
@@ -1202,7 +1216,7 @@ function update(dt) {
     run = keys.ShiftLeft || keys.ShiftRight || running2;
   }
   const len = Math.hypot(ix, iy);
-  P.speed = 0; P.roll = 0;
+  P.speed = 0; P.roll = 0; let walkDir = null;
   const driving = !!(P.ride || P.car);
   if (driving) drive(dt, menuOpen || P.ko ? 0 : ix);
   else if (len > 0.15) {
@@ -1219,10 +1233,13 @@ function update(dt) {
     sp *= push;
     p.x += Math.sin(P.yaw) * sp * dt; p.z += Math.cos(P.yaw) * sp * dt;
     P.speed = sp; S.stats.dist += sp * dt;
-    world.collide(p, inside.now ? .3 : 0.45);
+    world.collide(p, inside.now ? .3 : 0.45, !!inside.now, sp > 6); // im Sprint fliegt Kleinkram um
+    walkDir = { x: Math.sin(yaw), z: Math.cos(yaw) };
     // beim Spazieren dreht die Kamera sanft mit
     if (look.id === null && iy < 0.3) if (opt.follow !== 0) camYaw += Math.atan2(Math.sin(P.yaw - camYaw), Math.cos(P.yaw - camYaw)) * dt * 0.5;
   }
+  if (!menuOpen && !P.ko && !building) doors.update(dt, walkDir);
+  props.update(dt, smashers());
   if (!inside.now) { p.x = clamp(p.x, WORLD.x0 * 64 + 90, (WORLD.x1 + 1) * 64 - 90); p.z = clamp(p.z, WORLD.z0 * 64 + 90, (WORLD.z1 + 1) * 64 - 90); }
   world.update(p.x, p.z); if (!inside.now) refreshStale(); land.update(dt, p.x, p.z);
   P.sit = !!sitting;
@@ -1239,7 +1256,7 @@ function update(dt) {
   const ground = floorAt(p);
   moped.position.y = height(moped.position.x, moped.position.z);
   if (P.car) P.car.position.y = ground;
-  player.position.y = ground + (P.ride ? 0 : sitting ? 0.16 + (P.seatY || 0) : world.inWater(p.x, p.z) ? -0.45 : 0);
+  player.position.y = ground + doors.lift() + (P.ride ? 0 : sitting ? 0.16 + (P.seatY || 0) : world.inWater(p.x, p.z) ? -0.45 : 0);
   // Sprung: Höhe und Schwerkraft
   P.land = Math.max(0, (P.land || 0) - dt);
   if (P.air) {
@@ -1366,6 +1383,8 @@ function environment(dt) {
   if (closeUp) { const y = player.position.y + 1.72; camera.position.set(p.x, y, p.z); camera.lookAt(p.x + Math.sin(camYaw) * cp, y - Math.sin(pitch) * .8, p.z + Math.cos(camYaw) * cp); } // Rücken an der Wand: Ich-Sicht
   else camera.lookAt(p.x, gh + (building ? -1.6 : 1.9), p.z); // beim Bauen rutscht das Bild über die Leiste
   }
+  // durch die Tür: die Kamera gleitet, statt zu springen
+  if (camBlend) { camBlend.t += dt; const k = Math.min(1, camBlend.t / .45), e = k * k * (3 - 2 * k); camEnd.copy(camera.position); qEnd.copy(camera.quaternion); camera.position.lerpVectors(camBlend.pos, camEnd, e); camera.quaternion.slerpQuaternions(camBlend.q, qEnd, e); if (k >= 1) camBlend = null; }
   camera.updateMatrixWorld();
   motes.update(dt, { at: p, clock, indoors, night: air.night, autumn: uAutumn.value, rain: weather.rain ? 1 : 0, snow: uSnow.value, lamps, height: height(p.x, p.z), scale: renderer.domElement.height * .5 / Math.tan(camera.fov * Math.PI / 360) });
   uHero.value.set(p.x, player.position.y + 1.1, p.z).applyMatrix4(camera.matrixWorldInverse);
@@ -1408,7 +1427,7 @@ function hud(dt) {
   $('quest').textContent = route ? `${goalOf(route)[0]} ${goalOf(route)[1]} · ${Math.round(length(route.pts))} m ✖` : duty ? `📻 Einsatz · ${Math.round(Math.hypot(duty.x - player.position.x, duty.z - player.position.z))} m` : story.line() || saga.line();
   $('quest').classList.toggle('routing', !!route);
   const t = running && !menuOpen && !P.ko && !building ? target() : null;
-  $('bAct').hidden = !t; const lab = t && (t.type === 'car' && t.car.mesh.userData.own ? ['🛻', 'Fahren'] : t.type === 'door' && t.room.home ? ['🔑', 'Heim'] : LABEL[t.type] || ['👉', 'Los']); if (t) { const h = `<b>${actIcon(lab[0], lab[1])}</b><small>${lab[1]}${touch ? '' : ' [E]'}</small>`; if ($('bAct').dataset.h !== h) { $('bAct').dataset.h = h; $('bAct').innerHTML = h; } }
+  $('bAct').hidden = !t; const lab = t && (t.type === 'car' && t.car.mesh.userData.own ? ['🛻', 'Fahren'] : LABEL[t.type] || ['👉', 'Los']); if (t) { const h = `<b>${actIcon(lab[0], lab[1])}</b><small>${lab[1]}${touch ? '' : ' [E]'}</small>`; if ($('bAct').dataset.h !== h) { $('bAct').dataset.h = h; $('bAct').innerHTML = h; } }
   drawMap();
 }
 
@@ -1460,5 +1479,5 @@ function persist() {
 setInterval(persist, 5000);
 addEventListener('pagehide', persist);
 window.claude?.hot?.snapshot(() => ({ running, S: { ...S, x: player.position.x, z: player.position.z } }));
-if (location.hostname === 'localhost') window.__game = { grass, post, level: () => level, diary, saga, npcs, spawnNPC, player, P, dress, openTailor, inside, eco, careers, street, gangs, people, hunt, traffic, land, districts, weather, target, act, skip, command, startBuild, stopBuild, place, get building() { return building; }, removeNPC, enterCar, exitCar, setMode: m => { building.mode = m; }, saveNow: persist, load, closeMenu, menu: () => menuOpen, getS: () => S, truck, arms, ambience, under, stolen, story, moped, openDealer, dealerAt, setDay: v => { S.time = Math.floor(S.time / DAY) * DAY + v * DAY; }, life, setCam: (y, pi, d) => { if (y === null) { camPitch = 0.42; camDist = 8.5; } else { camYaw = y; camPitch = pi; camDist = d; } }, jump, bigMap, openMap, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, fx, world, punch, consume, openInv, openShop, openGrill, chunkKind };
+if (location.hostname === 'localhost') window.__game = { props, doors, grass, post, level: () => level, diary, saga, npcs, spawnNPC, player, P, dress, openTailor, inside, eco, careers, street, gangs, people, hunt, traffic, land, districts, weather, target, act, skip, command, startBuild, stopBuild, place, get building() { return building; }, removeNPC, enterCar, exitCar, setMode: m => { building.mode = m; }, saveNow: persist, load, closeMenu, menu: () => menuOpen, getS: () => S, truck, arms, ambience, under, stolen, story, moped, openDealer, dealerAt, setDay: v => { S.time = Math.floor(S.time / DAY) * DAY + v * DAY; }, life, setCam: (y, pi, d) => { if (y === null) { camPitch = 0.42; camDist = 8.5; } else { camYaw = y; camPitch = pi; camDist = d; } }, jump, bigMap, openMap, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, fx, world, punch, consume, openInv, openShop, openGrill, chunkKind };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});

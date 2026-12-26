@@ -69,7 +69,7 @@ export function pavement(c, color = '#a9a59c') {
   for (let i = 0; i < 11; i++) { c.rect(9, 9 + i * 5, 55, .06, .03, '#8f8b82'); c.rect(9 + i * 5, 9, .06, 55, .03, '#8f8b82'); }
   for (const [x, z, w, dp] of [[36.5, 9.1, 55, .3], [9.1, 36.5, .3, 55], [36.5, 63.9, 55, .3], [63.9, 36.5, .3, 55]]) b.add('box', X + x, .06, Z + z, w, .14, dp, '#c9c5ba');
   for (const [x, z] of [[10.3, 24], [10.3, 48], [26, 10.3], [50, 10.3]]) lamp(c, X + x, Z + z);
-  for (const [x, z] of [[10.6, 34], [38, 10.6]]) { c.cyl(X + x, Z + z, .6, .95, '#4a5a52', true); c.thing('trash', X + x, Z + z, 1.5); }
+  for (const [x, z] of [[10.6, 34], [38, 10.6]]) { c.breakable(X + x, Z + z, { r: .4, kind: 'blech' }, o => { o.cyl(X + x, Z + z, .6, .95, '#4a5a52', true); o.b.add('cyl', X + x, 1, Z + z, .66, .1, .66, '#3a453e'); }); c.thing('trash', X + x, Z + z, 1.5); }
   c.cyl(X + 10.4, Z + 14, .34, .8, '#c4392f', true); d.add('ball', X + 10.4, .82, Z + 14, .36, .3, .36, '#c4392f');
   clutter(c);
 }
