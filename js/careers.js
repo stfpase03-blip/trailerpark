@@ -46,7 +46,7 @@ export function makeCareers(ctx) {
     if (!job) { if ((dT -= dt) < 0) { dT = rnd(12, 26); if (!ctx.inside()) dispatch(); } return; }
     const p = player.position, d = Math.hypot(job.at.x - p.x, job.at.z - p.z);
     if (job.k === 'streife' && d < 5) { if (--job.left) { const n = point(35, 130); if (n) { job.at = n; ctx.mark(n); toast(`✅ Noch ${job.left}`); } } else { toast('✅ Streife fertig. Alles ruhig, fast langweilig.'); gain(6); eco.book('Gehalt', 12); job = null; ctx.mark(null); } }
-    if (['dieb', 'schlaeger'].includes(job.k)) {
+    if (job && ['dieb', 'schlaeger'].includes(job.k)) {
       if (!job.n && d < 55) { const n = ctx.spawnNPC(job.at.x, job.at.z, 'taeter', null, { shades: true, style: 'cap', capColor: '#22242a' }); n.name = pick(['Langfinger-Lars', 'Klau-Klaus', 'Radau-Rudi', 'Faust-Franz']); n.brave = job.k === 'schlaeger'; n.hp = 45; job.n = n; if (n.brave) { n.state = 'fight'; n.target = P; } }
       const n = job.n; if (n) { if (!npcs.includes(n)) { toast('💨 Entwischt.'); job = null; ctx.mark(null); return; } ctx.mark({ x: n.obj.position.x, z: n.obj.position.z }); if (!n.brave && !n.ko) { n.state = 'flee'; n.t = 1; n.pace = 3.5; } if (n.ko || dist(n) < 1.9 && !n.brave) { n.ko = true; n.state = 'ko'; n.t = 30; choice(n); } }
       if (job && (job.t -= dt) < 0) { toast('📻 Zu spät. Der ist weg.'); if (job.n) ctx.removeNPC(job.n); job = null; ctx.mark(null); }

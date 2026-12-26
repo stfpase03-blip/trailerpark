@@ -66,7 +66,7 @@ export function makeStreet(ctx) {
   function meet(n) {
     who = n; const s = S(), w = want(n); n.yaw = Math.atan2(player.position.x - n.obj.position.x, player.position.z - n.obj.position.z); n.state = 'idle'; n.t = 9;
     let h = `<p>${n.trait || ctx.describe(n)}</p>` + big('st:chat', '💬 Quatschen'); if (stash().length && !n.sold) h += row('🤫', w ? `Sucht ${WARES[w].i} ${WARES[w].n}` : 'Wirkt nicht interessiert', 'Etwas anbieten', 'st:opensell', 'Anbieten');
-    h += row('🫴', 'Ausrauben', n.brave ? 'Sieht wehrhaft aus' : 'Sieht ängstlich aus', 'st:mug', 'Geld her!'); if (!s.hostage && !ctx.inside()) h += row('🪢', 'Entführen', P.near ? 'Ab in den Kofferraum' : 'Dafür brauchst du ein Auto in der Nähe', 'st:kidnap', 'Einpacken', !ctx.carNear()); ctx.openMenu(`👤 ${n.name}`, h);
+    h += row('🫴', 'Ausrauben', n.brave ? 'Sieht wehrhaft aus' : 'Sieht ängstlich aus', 'st:mug', 'Geld her!'); if (!s.hostage && !ctx.inside()) h += row('🪢', 'Entführen', ctx.carNear() ? 'Ab in den Kofferraum' : 'Dafür brauchst du ein Auto in der Nähe', 'st:kidnap', 'Einpacken', !ctx.carNear()); ctx.openMenu(`👤 ${n.name}`, h);
   }
   function dealMenu() {
     const n = who, s = S(), list = stash(); if (!n || !list.length) return ctx.closeMenu(); if (!list.includes(deal.k)) deal.k = list.includes(n.want) ? n.want : list[0]; deal.c = Math.min(deal.c, s.inv[deal.k]); const u = Math.round(WARES[deal.k].p * [0, 1, 1.35, 1.9][deal.p]);

@@ -784,7 +784,7 @@ function canEnter(r) {
   if (r.public && open) return true;
   if (r.type === 'hq' && S.gang) return true;
   // abgeschlossen: einbrechen
-  const night = when(S.time).h > 22 || when(S.time).h < 6; if (performance.now() - (r.ask || 0) > 5000) { r.ask = performance.now(); toast(r.public ? `🔒 Geschlossen (${hoursText(type)}). Nochmal drücken: einbrechen.` : r.type === 'hq' ? '🔒 Nur für Mitglieder. Nochmal drücken: einbrechen.' : '🔒 Fremde Wohnung. Nochmal drücken: einbrechen.'); return false; }
+  const night = when(S.time).h > 22 || when(S.time).h < 6; if (performance.now() - (r.ask ?? -1e9) > 5000) { r.ask = performance.now(); toast(r.public ? `🔒 Geschlossen (${hoursText(type)}). Nochmal drücken: einbrechen.` : r.type === 'hq' ? '🔒 Nur für Mitglieder. Nochmal drücken: einbrechen.' : '🔒 Fremde Wohnung. Nochmal drücken: einbrechen.'); return false; }
   const quiet = S.gear.brech; play(quiet ? 'metal_light' : 'crash', { vol: .5 }); story.xp(3); r.broke = S.time; if (Math.random() < (quiet ? .08 : night ? .2 : .38)) { wantedUp(2.6); toast('👀 Das hat jemand gesehen!'); } return true;
 }
 function entered(r) { const n = r.title || r.name; if (inside.now.floor === 0) toast(`${r.home ? '🔑' : '🚪'} ${n}${r.floors > 1 ? ` · ${r.floors} Etagen` : ''}`); camPitch = Math.min(camPitch, .42); tip('drin', '🚪 Raus geht es wieder an der Tür. Mit 🗄️ kannst du Schränke durchsuchen.'); if (r.home) tip('heim', '🛋️ Unten auf 🔨 tippen: Möbel kaufen, umstellen, Wände streichen.'); }
