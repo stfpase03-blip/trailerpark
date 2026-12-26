@@ -282,6 +282,7 @@ export class Chunk {
       }
     }
 
+    this.tidy();
     yield;
     this.group.add(flat.mesh(MAT, false, true));
     yield;
@@ -328,6 +329,27 @@ export class Chunk {
     else if (k < 0.66) this.sack(x, z, r.range(.8, 1.15), r.pick(['#1f2226', '#2c3440', '#3b5d8a']));
     else if (k < 0.8) b.add('rock', x, 0.08, z, 0.3, 0.2, 0.3, '#8b857a');
     else for (let i = 0; i < 3; i++) b.add('cone', x + i * 0.14, 0.25, z + r.range(-0.1, 0.1), 0.12, r.range(0.3, 0.6), 0.12, '#5c8f35');
+  }
+  // Aufräumen, wenn alles steht: was in einer Wand, einem Auto oder einem anderen Hindernis steckt, fällt weg
+  tidy() {
+    // geparkte Autos ein Stück aus Wänden herausrücken
+    const own = new Set(this.cars.map(c => c.box));
+    for (const car of this.cars) for (const q of this.boxes) {
+      if (own.has(q)) continue;
+      const b = car.box, ox = Math.min(b[2], q[2]) - Math.max(b[0], q[0]), oz = Math.min(b[3], q[3]) - Math.max(b[1], q[1]);
+      if (ox <= .02 || oz <= .02 || Math.min(ox, oz) > 1.6) continue;
+      const along = ox < oz, d = (along ? ox : oz) + .08, way = (along ? car.x - (q[0] + q[2]) / 2 : car.z - (q[1] + q[3]) / 2) < 0 ? -d : d;
+      if (along) { car.x += way; b[0] += way; b[2] += way; } else { car.z += way; b[1] += way; b[3] += way; }
+      const t = this.things.find(t => t.car === car); if (t) { t.x = car.x; t.z = car.z; }
+    }
+    const set = this.brk; if (!set) return;
+    const inside = (e, r) => this.boxes.some(q => { const dx = Math.max(q[0] - e.x, 0, e.x - q[2]), dz = Math.max(q[1] - e.z, 0, e.z - q[3]); return Math.hypot(dx, dz) < r - .15; }) || this.circles.some(([x, z, c]) => Math.hypot(x - e.x, z - e.z) < r + c - .2);
+    set.list = set.list.filter(e => {
+      if (e.texts.length || !inside(e, Math.min(e.r || .4, .5))) return true;
+      const p = set.b.pos; for (let v = e.from; v < e.to; v++) { p[v * 3] = e.x; p[v * 3 + 1] = -60; p[v * 3 + 2] = e.z; }
+      return false;
+    });
+    this.breaks = set.list;
   }
   // Umwerfbares: fn baut mit b und d in dieselbe Sammlung, Hindernisse gehören zum Stück
   breakable(x, z, o, fn) {
@@ -557,7 +579,7 @@ export class Chunk {
   }
   junkLot(x, z) {
     const r = this.r;
-    for (let i = 0; i < 3; i++) this.car(x + r.range(-9, 9), z - 9 + i * 8, r.pick(JUNK));
+    for (let i = 0; i < 3; i++) this.car(x + r.range(-9, .8), z - 9 + i * 8, r.pick(JUNK));
     for (let i = 0; i < 45; i++) {
       const px = x + 7 + r.range(-3, 3), pz = z + r.range(-5, 5);
       this.b.add(r.pick(['box', 'rock', 'cyl', 'torus']), px, r.range(0.2, 1.6), pz, r.range(0.4, 1.4), r.range(0.3, 1.1), r.range(0.4, 1.4), r.pick(JUNK), r() * 3, r() * 3, r() * 3);
