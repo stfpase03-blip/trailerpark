@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { World, CHUNK, chunkKind, GLOW, stolen, hooks, uSnow } from './world.js';
+import { World, CHUNK, chunkKind, GLOW, stolen, hooks, uSnow, uAutumn } from './world.js';
 import { Life } from './life.js';
 import { startConsume } from './consume.js';
 import { DRUGS, dealerAt, priceOf } from './drugs.js';
@@ -32,6 +32,9 @@ import { makeHorizon } from './horizon.js';
 import { makeAtmo, script } from './atmo.js';
 import { makePost } from './post.js';
 import { makeGrass } from './grass.js';
+import { makeHud } from './hud.js';
+import { makeMotes } from './motes.js';
+import { actIcon } from './icons.js';
 import { makeWeather } from './weather.js';
 import { makeTraffic } from './traffic.js';
 import { makeDiary } from './diary.js';
@@ -118,7 +121,7 @@ const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(S)); } catc
 
 // ---------- Spieler ----------
 const world = new World(scene);
-const grass = makeGrass(scene, world);
+const grass = makeGrass(scene, world), motes = makeMotes(scene, world);
 const land = makeLand({ scene, glow: GLOW, state: () => S, prop: id => S.props[id], roomType: (id, k) => USES[S.props[id]?.use]?.room || 'leer', useSign: p => USES[p.use]?.sign }); world.land = land;
 const life = new Life(scene, world);
 const player = makeCharacter({ skin: '#e0a57a', shirt: '#f2f0e6', pants: '#3d5a80', hair: '#5a3618', shoe: '#2e8b6d', style: 'mullet', build: 'belly', stain: true, tank: true, shorts: true, beard: true, shades: false });
@@ -1058,17 +1061,17 @@ const LEVELS = [
   { pr: 1.8, msaa: 4, grass: 1, shadow: true, lod: 42, small: 60, near: 75, far: 165 },
   { pr: 2.2, msaa: 4, grass: 2, shadow: true, lod: 50, small: 76, near: 85, far: 185 },
 ];
-let autoLevel = 3, ceiling = 4, fpsFrames = 0, fpsTime = 0, fpsGood = 0, fpsBefore = 0, noHelp = 0, capped = false, level = LEVELS[3];
+let dyn = 1, autoLevel = 3, ceiling = 4, fpsFrames = 0, fpsTime = 0, fpsGood = 0, fpsBefore = 0, noHelp = 0, capped = false, level = LEVELS[3];
 function applyLevel(i) {
   level = LEVELS[i];
-  renderer.setPixelRatio(Math.min(devicePixelRatio, level.pr));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, level.pr) * dyn);
   sun.castShadow = level.shadow;
   blob.visible = !sun.castShadow;
   grass.quality(level.grass); world.lod = level.lod; world.small = level.small; world.far = level.far;
   resize();
 }
 function applyOpt() {
-  const q = opt.q ?? -1;
+  const q = opt.q ?? -1; dyn = 1;
   applyLevel(q < 0 ? autoLevel : [0, 2, 4][q]);
 }
 // Automatik: ruckelt es, wird sofort gespart; läuft es lange glatt, gibt's wieder mehr
@@ -1082,6 +1085,10 @@ function autoQuality(seconds) {
   if (fpsBefore && fps > 27 && fps < 32 && fps < fpsBefore * 1.08) { if (++noHelp > 1) { capped = true; autoLevel = Math.min(3, autoLevel + 2); return applyLevel(autoLevel); } }
   else noHelp = 0;
   fpsBefore = 0;
+  // Dynamische Auflösung: erst wird das Bild etwas gröber, dann die Stufe kleiner
+  const sharp = () => { renderer.setPixelRatio(Math.min(devicePixelRatio, level.pr) * dyn); resize(); };
+  if (fps < 52 && dyn > .76) { dyn -= .12; fpsGood = 0; return sharp(); }
+  if (fps > 57 && dyn < 1) { dyn = Math.min(1, dyn + .06); return sharp(); }
   if (fps < 48 && autoLevel > 0) { ceiling = autoLevel - 1; fpsGood = 0; fpsBefore = fps; applyLevel(--autoLevel); }
   else if (fps > 57 && autoLevel < ceiling) { if (++fpsGood >= 8) { fpsGood = 0; applyLevel(++autoLevel); } }
   else fpsGood = 0;
@@ -1371,6 +1378,7 @@ function environment(dt) {
   else camera.lookAt(p.x, gh + (building ? -1.6 : 1.9), p.z); // beim Bauen rutscht das Bild über die Leiste
   }
   camera.updateMatrixWorld();
+  motes.update(dt, { at: p, clock, indoors, night: air.night, autumn: uAutumn.value, rain: weather.rain ? 1 : 0, snow: uSnow.value, lamps, height: height(p.x, p.z), scale: renderer.domElement.height * .5 / Math.tan(camera.fov * Math.PI / 360) });
   uHero.value.set(p.x, player.position.y + 1.1, p.z).applyMatrix4(camera.matrixWorldInverse);
   const drunk = clamp((S.high - 20) / 80, 0, 1);
   camera.rotation.z += Math.sin(clock * 1.4) * drunk * 0.14 + (fx.pilz > 0 ? Math.sin(clock * 0.8) * 0.08 : 0) + (fx.pappe > 0 ? Math.sin(clock * 0.6) * 0.16 : 0);
@@ -1389,29 +1397,29 @@ function environment(dt) {
   flashT = Math.max(0, flashT - dt); $('flash').style.opacity = Math.min(1, flashT) * 0.7;
 }
 
+const hudUI = makeHud();
 function hud(dt) {
   for (let i = subs.length - 1; i >= 0; i--) if (performance.now() > subs[i].until || !subs[i].obj.parent) dropSub(i);
   $('subs').classList.toggle('oben', menuOpen);
   hudT -= dt; if (hudT > 0) return; hudT = 0.1;
-  for (const k of ['hp', 'food', 'drink', 'fun', 'high']) $('m_' + k).style.width = S[k] + '%';
   document.body.classList.toggle('driving', !!(P.car || P.ride));
-  const icon = arms.label(); if ($('bPunch').dataset.icon !== icon) { $('bPunch').dataset.icon = icon; $('bPunch').innerHTML = icon; }
+  const icon = arms.label(); if ($('bPunch').dataset.icon !== icon) { $('bPunch').dataset.icon = icon; $('bPunch').innerHTML = hudUI.punch(icon); }
   $('bWeapon').hidden = !(running && arms.has() && !building && !menuOpen && !P.ride && !P.car);
   if (!P.car && !P.ride) pedal.gas = pedal.brake = false;
-  { const w = when(S.time); $('clock').innerHTML = `<b>${w.clock}</b> ${SKIES[weather.kind][0]} ${w.dayName.slice(0, 2)}, ${w.dom}. ${w.monthName.length > 5 ? w.monthName.slice(0, 3) + '.' : w.monthName}`; $('m_energy').style.width = S.energy + '%'; document.body.classList.toggle('hunted', wanted >= .8 || !!S.cop?.duty); $('m_wanted').textContent = wanted >= .8 ? '🚨'.repeat(Math.min(5, Math.ceil(wanted / 1.6))) : S.cop?.duty ? '👮 im Dienst' : ''; }
+  const w = when(S.time); document.body.classList.toggle('hunted', wanted >= .8 || !!S.cop?.duty); $('m_wanted').textContent = wanted >= .8 ? '🚨'.repeat(Math.min(5, Math.ceil(wanted / 1.6))) : S.cop?.duty ? '👮 im Dienst' : '';
   $('money').textContent = euro(S.money) + (S.gang ? ` · ${GANGS[S.gang.id].i}` : '');
   $('fx').textContent = Object.keys(fx).filter(k => fx[k] > 0).map(k => `${DRUGS[k].i}${Math.ceil(fx[k])}s`).join(' ');
-  $('res').textContent = Object.entries(RES).map(([k, r]) => r.i + S.res[k]).join(' ');
   const inHome = atHome();
   $('bBuild').hidden = !(running && !building && !menuOpen && !P.ride && !P.car && (S.land[parcelAt(player.position.x, player.position.z)?.id] && !inside.now || inHome));
-  if ($('bBuild').dataset.home !== String(inHome)) { $('bBuild').dataset.home = inHome; $('bBuild').textContent = inHome ? '🛋️' : '🔨'; }
+  if ($('bBuild').dataset.home !== String(inHome)) { $('bBuild').dataset.home = inHome; $('bBuild').innerHTML = hudUI.build(inHome); }
   const L = levelOf(S.xp);
   $('lvl').textContent = `⭐ ${L.lvl} ${RANKS[Math.min(L.lvl - 1, RANKS.length - 1)]}`; $('xp').style.width = L.rest / L.next * 100 + '%';
+  hudUI.update(S, { w, kind: weather.kind, res: S.res, lvl: $('lvl').textContent, building: !!building });
   updateRoute();
   $('quest').textContent = route ? `${goalOf(route)[0]} ${goalOf(route)[1]} · ${Math.round(length(route.pts))} m ✖` : duty ? `📻 Einsatz · ${Math.round(Math.hypot(duty.x - player.position.x, duty.z - player.position.z))} m` : story.line() || saga.line();
   $('quest').classList.toggle('routing', !!route);
   const t = running && !menuOpen && !P.ko && !building ? target() : null;
-  $('bAct').hidden = !t; const lab = t && (t.type === 'car' && t.car.mesh.userData.own ? ['🛻', 'Fahren'] : t.type === 'door' && t.room.home ? ['🔑', 'Heim'] : LABEL[t.type] || ['👉', 'Los']); if (t) { const h = `<b>${lab[0]}</b><small>${lab[1]}${touch ? '' : ' [E]'}</small>`; if ($('bAct').dataset.h !== h) { $('bAct').dataset.h = h; $('bAct').innerHTML = h; } }
+  $('bAct').hidden = !t; const lab = t && (t.type === 'car' && t.car.mesh.userData.own ? ['🛻', 'Fahren'] : t.type === 'door' && t.room.home ? ['🔑', 'Heim'] : LABEL[t.type] || ['👉', 'Los']); if (t) { const h = `<b>${actIcon(lab[0], lab[1])}</b><small>${lab[1]}${touch ? '' : ' [E]'}</small>`; if ($('bAct').dataset.h !== h) { $('bAct').dataset.h = h; $('bAct').innerHTML = h; } }
   drawMap();
 }
 
@@ -1451,7 +1459,7 @@ function askReset(b) {
   running = false; localStorage.removeItem(SAVE); location.reload();
 }
 $('reset').addEventListener('click', e => askReset(e.currentTarget));
-function begin() { running = true; initAudio(); $('title').hidden = true; document.body.classList.add('playing'); }
+function begin() { running = true; hudUI.peek(); initAudio(); $('title').hidden = true; document.body.classList.add('playing'); }
 $('start').addEventListener('click', () => { begin(); toast('Willkommen im Dosenparadies! Der große Trailer gehört dir. Geh mal rein: 🔑'); land.t = 0; });
 function persist() {
   if (!running) return;

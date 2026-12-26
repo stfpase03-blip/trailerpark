@@ -137,7 +137,7 @@ const GROUNDS = { gunshop: '#a89a74', berg: '#7f9a52', downtown: '#b4b0a6', city
 
 export class Chunk {
   // leere Sammelstelle, auch fürs selbst Gebaute
-  static blank(r) { return Object.assign(Object.create(Chunk.prototype), { b: new Builder(), d: new Builder(), glow: new Builder(), tops: [], rooms: [], nat: [], gates: [], inst: [], wag: [], signs: new Signs(), pool: [], crops: [], group: new THREE.Group(), boxes: [], circles: [], things: [], map: [], r }); }
+  static blank(r) { return Object.assign(Object.create(Chunk.prototype), { b: new Builder(), d: new Builder(), glow: new Builder(), tops: [], rooms: [], nat: [], gates: [], inst: [], wag: [], signs: new Signs(), pool: [], crops: [], smoke: [], group: new THREE.Group(), boxes: [], circles: [], things: [], map: [], r }); }
   // Fügt die gesammelten Formen als Netze in eine Gruppe ein; Haushüllen werden eigene Netze
   static *finishing(o, group) {
     const rects = o.gates.map(g => g.rect), parts = rects.length ? [o.b, o.d, o.glow].map(b => b.split(rects)) : null; yield;
@@ -168,7 +168,7 @@ export class Chunk {
     this.boxes = []; this.circles = []; this.things = []; this.map = [];
     this.group = new THREE.Group();
     const b = this.b = new Builder(), flat = this.flat = new Builder();
-    this.d = new Builder(); this.glow = new Builder(); this.rooms = []; this.nat = []; this.gates = []; this.inst = []; this.wag = []; this.signs = new Signs(); this.pool = []; this.crops = [];
+    this.d = new Builder(); this.glow = new Builder(); this.rooms = []; this.nat = []; this.gates = []; this.inst = []; this.wag = []; this.signs = new Signs(); this.pool = []; this.crops = []; this.smoke = [];
     const r = this.r = seeded(cx, cz);
     const X = this.X = cx * CHUNK, Z = this.Z = cz * CHUNK;
     // Orte liegen eben auf ihrer Höhe, die Natur folgt dem Gelände
@@ -537,6 +537,7 @@ export class Chunk {
     this.cyl(x, z, 0.9, 1.0, '#7c4b2c', true);
     for (let i = 0; i < 5; i++) this.b.add('cone', x + this.r.range(-0.2, 0.2), 1.3, z + this.r.range(-0.2, 0.2), 0.3, this.r.range(0.5, 0.9), 0.3, this.r.pick(['#ff9a1f', '#ffd23a', '#ff5a1f']));
     this.thing('fire', x, z, 2);
+    this.smoke.push([x, (this.hilly ? height(x, z) : 0) + 1.6, z]);
   }
   partyLot(x, z) {
     const r = this.r;
@@ -583,7 +584,7 @@ export class Chunk {
   // Getreide, Mais oder Stoppelacker: leicht krumme Reihen mit Fahrspuren und Ackerrand
   *field() {
     const r = this.r, big = seeded(Math.floor(this.cx / 2) + 71, Math.floor(this.cz / 2)), k = big(), kind = k < .36 ? 'mais' : k < .9 ? 'weizen' : 'stoppel', X = this.X, Z = this.Z;
-    const gap = kind === 'mais' ? 1.3 : kind === 'weizen' ? .85 : 1.1, step = kind === 'mais' ? .62 : 1.0;
+    const gap = kind === 'mais' ? 1.4 : kind === 'weizen' ? .92 : 1.15, step = kind === 'mais' ? .72 : 1.08;
     this.paint.rect(X + 2.5, Z + 2.5, 59, 59, kind === 'mais' ? '#7a5c3a' : kind === 'weizen' ? '#a8874a' : '#b49a62', { rough: .9, soft: .8 });
     let row = 0;
     for (let dz = 3.6; dz < 60.5; dz += gap, row++) {
@@ -796,7 +797,7 @@ export class World {
       if (c.built) { c.built.near.visible = mid < this.lod * 1.1; c.built.far.visible = !c.built.near.visible; if (c.built.near.visible) for (const m of c.built.near.children) m.castShadow = d < 14; }
       if (c.merged) { c.single.visible = d < 3; c.merged.visible = d >= 3; }
       c.small.visible = mid < this.small;
-      if (c.fruit) { const part = d < 24 ? 1 : d < 60 ? .6 : .3; for (const m of c.fruit.children) m.count = Math.ceil(m.userData.full * part); }
+      if (c.fruit) { const part = d < 18 ? 1 : d < 55 ? .5 : .22; for (const m of c.fruit.children) m.count = Math.ceil(m.userData.full * part); }
       if (n) { n.near.visible = mid < this.lod || d < 24; for (const m of n.near.children) m.castShadow = mid < 34; n.far.visible = !n.near.visible; n.grass.visible = mid < this.lod * 0.9; n.rocks.visible = mid < this.small; }
     }
   }

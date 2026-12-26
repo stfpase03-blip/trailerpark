@@ -43,7 +43,7 @@ function facade(c, x, z, side, size, awning) {
     for (let y = 4.3; y < high - 1.5; y += 3.2) { add(d, 'box', u, y, F + .42, 1.9, .06, .8, '#2e2f33', METAL); add(d, 'box', u, y + .95, F + .8, 1.9, .05, .05, '#2e2f33', METAL); for (let k = -4; k <= 4; k++) add(d, 'box', u + k * .23, y + .48, F + .8, .03, .95, .03, '#2e2f33', METAL); for (let k = 0; k < 9; k++) add(d, 'box', u - .7 + k * .17, y + .35 + k * .34, F + .34, .3, .04, .42, '#38393e', METAL); }
   }
   // Dach: Schornstein, Lüfter, Antenne
-  if (r() < .8) add(b, 'box', r.range(-w / 3, w / 3), high + .35, -r.range(.3, 1.8), .6, 1.1, .6, '#8a5a48', 10);
+  if (r() < .8) { const u = r.range(-w / 3, w / 3), out = -r.range(.3, 1.8); add(b, 'box', u, high + .35, out, .6, 1.1, .6, '#8a5a48', 10); if (r() < .35) c.smoke.push([x + u * cs + sn * out, high + 1.1, z - u * sn + cs * out]); }
   if (r() < .5) add(d, 'box', r.range(-w / 3, w / 3), high + .25, r.range(-1, 1), 1.1, .5, .8, '#9aa0a4', METAL);
   if (r() < .4) { const u = r.range(-w / 3, w / 3); add(d, 'cyl', u, high + .8, 0, .05, 1.8, .05, '#4a4e54', METAL); for (const y of [1.2, 1.5]) add(d, 'box', u, high + y, 0, .7, .03, .03, '#4a4e54', METAL); }
 }

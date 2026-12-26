@@ -36,9 +36,15 @@ function apply() {
   out.gain.value = opt.master / 100;
   for (const k of ['sfx', 'voice', 'amb']) bus[k].gain.value = opt[k] / 100;
 }
-let wall = null;
+let wall = null, hall = null;
+// Raumhall: abklingendes Rauschen als Impulsantwort
+function room() {
+  const n = ac.sampleRate * .7 | 0, b = ac.createBuffer(2, n, ac.sampleRate);
+  for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3.2; }
+  const c = ac.createConvolver(); c.buffer = b; return c;
+}
 // Drinnen klingt alles von draußen dumpf und leiser
-export function muffle(on) { if (wall) wall.frequency.setTargetAtTime(on ? 420 : 18000, ac.currentTime, .12); }
+export function muffle(on) { if (wall) wall.frequency.setTargetAtTime(on ? 420 : 18000, ac.currentTime, .12); hall?.gain.setTargetAtTime(on ? .32 : 0, ac.currentTime, .12); }
 export function initAudio() {
   try {
     if (navigator.audioSession) navigator.audioSession.type = 'playback'; // auch bei stumm geschaltetem iPhone
@@ -47,6 +53,8 @@ export function initAudio() {
       const comp = ac.createDynamicsCompressor(); comp.connect(ac.destination);
       out = ac.createGain(); out.connect(comp);
       for (const k of ['sfx', 'voice', 'amb']) { bus[k] = ac.createGain(); if (k === 'amb') { wall = ac.createBiquadFilter(); wall.type = 'lowpass'; wall.frequency.value = 18000; bus[k].connect(wall); wall.connect(out); } else bus[k].connect(out); }
+      // Drinnen hallen Schritte und Stimmen ein wenig nach
+      const echo = room(); hall = ac.createGain(); hall.gain.value = 0; bus.sfx.connect(echo); bus.voice.connect(echo); echo.connect(hall).connect(out);
       apply();
       // iOS freischalten: innerhalb des Tipps etwas Stilles abspielen
       const s = ac.createBufferSource(); s.buffer = ac.createBuffer(1, 1, 22050); s.connect(ac.destination); s.start();
