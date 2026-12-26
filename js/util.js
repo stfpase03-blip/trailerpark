@@ -18,7 +18,7 @@ export function seeded(x, z) {
 
 
 // ---------- Oberflächen: eine kleine Textur mit vier Mustern (Lack, Holz, Blech/Stein, Gras) ----------
-export const uDetail = { value: null }, uSky = { value: new THREE.Color('#a9d8f0') };
+export const uDetail = { value: null }, uSky = { value: new THREE.Color('#a9d8f0') }, uNight = { value: 0 };
 {
   const N = 256, data = new Uint8Array(N * N * 4), r = seeded(7, 7);
   const grid = Float32Array.from({ length: 4096 }, () => r());
@@ -104,7 +104,7 @@ const GEO = {
 };
 const Q = new THREE.Quaternion(), E = new THREE.Euler(), R = new THREE.Matrix4(), C = new THREE.Color(), HSL = {};
 // Oberfläche nach Farbe: Laub, Holz, Blech/Stein oder Lack. Ausdrücklich möglich: SIDING (Verkleidung), RIBS (Wellblech), GLOSS (Autolack)
-export const PAINT = 0, WOOD = 1, METAL = 2, LEAF = 3, SIDING = 4, RIBS = 5, GLOSS = 6;
+export const PAINT = 0, WOOD = 1, METAL = 2, LEAF = 3, SIDING = 4, RIBS = 5, GLOSS = 6, WALL = 7, GLASS = 8, TOWER = 9;
 const colors = new Map();
 const look = c => {
   let v = colors.get(c); if (v) return v;
@@ -144,7 +144,7 @@ export class Builder {
         const px = a * hx + nx * r, py = b * hy + ny * r, pz = d * hz + nz * r;
         let u = ax === 0 ? pz : px, v = ax === 1 ? pz : py;
         if (kind < SIDING && (ax === 0 ? sz < sy : ax === 1 ? sx < sz : sx < sy)) { const k = u; u = v; v = k; }
-        else if (kind === SIDING) v += y; else if (kind === RIBS && ax === 1 && sx < sz) { u = pz; v = px; }
+        else if (kind === SIDING || kind === TOWER) v += y; else if (kind === RIBS && ax === 1 && sx < sz) { u = pz; v = px; }
         put(px, py, pz, nx, ny, nz, u, v, b < 0 ? foot : 1);
       }
       for (const i of t.idx) idx.push(base + i);
@@ -204,6 +204,14 @@ export class Builder {
     }
     return this;
   }
+  // Trennt alles ab, was ganz in einem der Rechtecke [x0,z0,x1,z1] liegt (Haushüllen, die beim Eintreten verschwinden)
+  split(rects) {
+    const out = rects.map(() => new Builder()), n = this.count, of = new Int16Array(n).fill(-1), map = new Int32Array(n), keep = new Builder();
+    for (let i = 0; i < n; i++) { const x = this.pos[i * 3], z = this.pos[i * 3 + 2]; for (let k = 0; k < rects.length; k++) { const r = rects[k]; if (x > r[0] && x < r[2] && z > r[1] && z < r[3]) { of[i] = k; break; } } }
+    const seen = new Int32Array(n).fill(-1);
+    for (let t = 0; t < this.idx.length; t += 3) { const a = this.idx[t], b = this.idx[t + 1], c = this.idx[t + 2], k = of[a] >= 0 && of[a] === of[b] && of[a] === of[c] ? of[a] : -1, to = k < 0 ? keep : out[k]; for (const i of [a, b, c]) { if (seen[i] !== k + 1) { seen[i] = k + 1; map[i] = to.count; for (let q = i * 3; q < i * 3 + 3; q++) { to.pos.push(this.pos[q]); to.nor.push(this.nor[q]); to.col.push(this.col[q]); to.det.push(this.det[q]); } } to.idx.push(map[i]); } }
+    this.pos = keep.pos; this.nor = keep.nor; this.col = keep.col; this.det = keep.det; this.idx = keep.idx; return out;
+  }
   // Übernimmt alles aus einem anderen Baukasten, um c/s gedreht und verschoben
   append(from, c = 1, s = 0, X = 0, Z = 0) {
     const base = this.count, { pos, nor } = from;
@@ -243,9 +251,17 @@ export function soft(mat) {
 }
 export const MAT = new THREE.MeshPhongMaterial({ vertexColors: true, specular: '#8a8a8a', shininess: 38 });
 MAT.onBeforeCompile = s => {
-  s.uniforms.uDetail = uDetail; s.uniforms.uSky = uSky;
-  s.vertexShader = 'attribute vec3 detail; varying vec3 vDet;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDet = detail;');
-  s.fragmentShader = 'uniform sampler2D uDetail; uniform vec3 uSky; varying vec3 vDet;\n' + s.fragmentShader
+  s.uniforms.uDetail = uDetail; s.uniforms.uSky = uSky; s.uniforms.uNight = uNight;
+  // Instanzfarbe streicht nur die Hauswand, nicht Fenster und Türen
+  s.vertexShader = 'attribute vec3 detail; varying vec3 vDet; varying vec2 vSeed;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    vDet = detail; vSeed = vec2(0.0);
+    #ifdef USE_INSTANCING
+      vSeed = instanceMatrix[3].xz;
+    #endif`).replace('#include <color_vertex>', `vColor = color;
+    #ifdef USE_INSTANCING_COLOR
+      if (detail.z > 6.5 && detail.z < 7.5) vColor.rgb *= instanceColor;
+    #endif`);
+  s.fragmentShader = 'uniform sampler2D uDetail; uniform vec3 uSky; uniform float uNight; varying vec3 vDet; varying vec2 vSeed; vec3 lamp = vec3(0.0);\nfloat rnd2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\n' + s.fragmentShader
     .replace('#include <color_fragment>', `#include <color_fragment>
       float kind = floor(vDet.z + 0.5);
       vec2 at = kind == 1.0 ? vDet.xy * vec2(0.3, 0.8) : kind == 2.0 ? vDet.xy * 0.45 : kind == 3.0 ? vDet.xy * 0.9 : vDet.xy * 0.22;
@@ -254,8 +270,17 @@ MAT.onBeforeCompile = s => {
       else if (kind == 2.0) diffuseColor.rgb *= 0.84 + tx.b * 0.32;
       else if (kind == 3.0) diffuseColor.rgb *= 0.55 + tx.a * 0.95;
       else if (kind < 5.5) diffuseColor.rgb *= 0.88 + tx.r * 0.24;
+      if (kind == 7.0) diffuseColor.rgb *= 0.9 + tx.r * 0.2;
+      if (kind == 8.0) { float r = rnd2(floor(vDet.xy / vec2(2.4, 3.6)) + floor(vSeed)); if (r > 0.45) lamp = mix(vec3(1.0, 0.72, 0.36), vec3(0.75, 0.85, 1.0), step(0.93, r)) * uNight * (0.5 + r * 0.5); }
+      if (kind == 9.0) { // Glasfassade: Fensterraster, nachts brennt hier und da Licht
+        vec2 g = vDet.xy / vec2(2.7, 3.5), c = floor(g), f = fract(g), w = fwidth(g); float e = clamp(1.2 - max(w.x, w.y) * 1.6, 0.0, 1.0);
+        float pane = smoothstep(0.08 - w.x, 0.08 + w.x, f.x) * smoothstep(0.92 + w.x, 0.92 - w.x, f.x) * smoothstep(0.2 - w.y, 0.2 + w.y, f.y) * smoothstep(0.88 + w.y, 0.88 - w.y, f.y);
+        pane = mix(0.55, pane, e); float r = rnd2(c + floor(diffuseColor.rg * 91.0));
+        diffuseColor.rgb = mix(diffuseColor.rgb * (0.9 + tx.r * 0.2), mix(vec3(0.1, 0.17, 0.24), uSky * 0.55, 0.35 + 0.3 * r * e), pane);
+        if (r > 0.52) lamp = mix(vec3(1.0, 0.74, 0.4), vec3(0.8, 0.88, 1.0), step(0.9, r)) * uNight * pane * (0.35 + r * 0.55);
+      }
       if (kind == 4.0) { float p = vDet.y / 0.27, w = fwidth(p), f = fract(p); diffuseColor.rgb *= mix(1.0, 0.72 + 0.28 * smoothstep(0.0, 0.1 + w, f) + 0.05 * (1.0 - f), clamp(1.3 - w * 2.5, 0.0, 1.0)); }
       if (kind == 5.0) { float p = vDet.x / 0.3, w = fwidth(p); diffuseColor.rgb *= mix(0.93, 0.8 + 0.26 * abs(sin(p * 3.14159)), clamp(1.3 - w * 2.5, 0.0, 1.0)); }`)
-    .replace('#include <specularmap_fragment>', 'float specularStrength = kind == 6.0 ? 1.5 : kind == 1.0 ? 0.05 : kind == 3.0 ? 0.02 : 0.1;')
-    .replace('#include <opaque_fragment>', RIM('(kind == 6.0 ? 0.45 : 0.04) + diffuseColor.rgb * 0.3'));
+    .replace('#include <specularmap_fragment>', 'float specularStrength = kind == 6.0 ? 1.5 : kind == 8.0 || kind == 9.0 ? 0.9 : kind == 1.0 ? 0.05 : kind == 3.0 ? 0.02 : 0.1;')
+    .replace('#include <opaque_fragment>', 'outgoingLight += lamp;\n' + RIM('(kind == 6.0 || kind == 8.0 ? 0.45 : kind == 9.0 ? 0.2 : 0.04) + diffuseColor.rgb * 0.3'));
 };

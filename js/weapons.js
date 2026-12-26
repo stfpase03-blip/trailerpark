@@ -90,12 +90,12 @@ export function makeWeapons(ctx) {
     parts.push({ m, vel, life });
   }
   function blood(q, dir) {
-    const y = height(q.x, q.z);
+    const y = ctx.floor(q);
     for (let i = 0; i < 10; i++) spark(V().set(q.x, y + 1.15 + rnd(-0.2, 0.3), q.z), rnd(0.06, 0.14), bloodMat, V().set(dir.x * rnd(0.5, 3) + rnd(-1, 1), rnd(0, 2.5), dir.z * rnd(0.5, 3) + rnd(-1, 1)), rnd(0.3, 0.55));
     for (let i = 0; i < 2; i++) {
       const d = new THREE.Mesh(decalGeo, decalMat);
       const x = q.x + dir.x * rnd(0.1, 1) + rnd(-0.3, 0.3), z = q.z + dir.z * rnd(0.1, 1) + rnd(-0.3, 0.3);
-      d.position.set(x, height(x, z) + 0.07 + decals.length * 0.0002, z); d.scale.setScalar(rnd(0.25, 0.7)); scene.add(d); decals.push(d);
+      d.position.set(x, (world.inside ? y : height(x, z)) + 0.07 + decals.length * 0.0002, z); d.scale.setScalar(rnd(0.25, 0.7)); scene.add(d); decals.push(d);
     }
     while (decals.length > 40) scene.remove(decals.shift());
   }
@@ -129,11 +129,11 @@ export function makeWeapons(ctx) {
   }
 
   // ---------- Angriff ----------
-  const friendly = n => ['gf', 'crew', 'friend', 'mate', 'worker'].includes(n.role);
+  const friendly = n => ['crew', 'friend', 'mate', 'worker'].includes(n.role);
   function targets(range, cone) {
     const p = player.position, out = [];
-    for (const n of npcs) {
-      if (n.ko || friendly(n)) continue;
+    for (const n of [...npcs, ...ctx.game]) {
+      if (n.ko || n.state === 'dead' || friendly(n) || !!n.inside !== !!world.inside) continue;
       const q = n.obj.position, dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz);
       if (d > range) continue;
       let off = Math.atan2(dx, dz) - P.yaw; off = Math.abs(Math.atan2(Math.sin(off), Math.cos(off)));
@@ -142,6 +142,7 @@ export function makeWeapons(ctx) {
     return out.sort((a, b) => a.score - b.score);
   }
   function damage(n, dmg, dir) {
+    if (n.role === 'tier') { blood(n.obj.position, dir); return ctx.hunt.hit(n, dmg); }
     ctx.under.hitBy(n); n.hp -= dmg; n.hit = 0.4; n.consume = null;
     const q = n.obj.position;
     blood(q, dir); play('body', { at: q, vol: 0.9 });
@@ -187,7 +188,7 @@ export function makeWeapons(ctx) {
     const hits = k === 'pumpgun' ? targets(w.range, 0.28).slice(0, 3) : list.slice(0, 1);
     for (const { n, d } of hits) damage(n, w.dmg * (k === 'pumpgun' ? Math.max(0.25, 1 - d / w.range) : 1) * rnd(0.85, 1.15), dir);
     if (!hits.length) tracer(from, from.clone().addScaledVector(dir, w.range * 0.6));
-    else for (const { n } of hits) tracer(from, n.obj.position.clone().setY(height(n.obj.position.x, n.obj.position.z) + 1.2));
+    else for (const { n } of hits) tracer(from, n.obj.position.clone().setY(ctx.floor(n.obj.position) + 1.2));
     noise(); alarm();
     if (!a.mag && a.res) reload();
   }

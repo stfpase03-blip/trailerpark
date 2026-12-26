@@ -36,6 +36,9 @@ function apply() {
   out.gain.value = opt.master / 100;
   for (const k of ['sfx', 'voice', 'amb']) bus[k].gain.value = opt[k] / 100;
 }
+let wall = null;
+// Drinnen klingt alles von draußen dumpf und leiser
+export function muffle(on) { if (wall) wall.frequency.setTargetAtTime(on ? 420 : 18000, ac.currentTime, .12); }
 export function initAudio() {
   try {
     if (navigator.audioSession) navigator.audioSession.type = 'playback'; // auch bei stumm geschaltetem iPhone
@@ -43,7 +46,7 @@ export function initAudio() {
       ac = new (window.AudioContext || window.webkitAudioContext)();
       const comp = ac.createDynamicsCompressor(); comp.connect(ac.destination);
       out = ac.createGain(); out.connect(comp);
-      for (const k of ['sfx', 'voice', 'amb']) { bus[k] = ac.createGain(); bus[k].connect(out); }
+      for (const k of ['sfx', 'voice', 'amb']) { bus[k] = ac.createGain(); if (k === 'amb') { wall = ac.createBiquadFilter(); wall.type = 'lowpass'; wall.frequency.value = 18000; bus[k].connect(wall); wall.connect(out); } else bus[k].connect(out); }
       apply();
       // iOS freischalten: innerhalb des Tipps etwas Stilles abspielen
       const s = ac.createBufferSource(); s.buffer = ac.createBuffer(1, 1, 22050); s.connect(ac.destination); s.start();

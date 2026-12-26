@@ -1,5 +1,6 @@
 // Stoff, Wirkung und Straßendealer. Alles erfunden und überzeichnet: reine Spielmechanik
 import { seeded } from './util.js';
+import { siteAt, chunkKind } from './layout.js';
 
 export const DRUGS = {
   tuete: { n: 'Gras', i: '🌿', p: 8, sec: 60, d: 'Du erholst dich viel schneller. Dafür langsam und Fressflash.' },
@@ -17,11 +18,11 @@ const mod = (a, n) => ((a % n) + n) % n;
 
 // Feste Stammplätze: in jeder neunten Kachel steht jemand mit eigenem Angebot
 export function dealerAt(cx, cz) {
-  if (cx === 0 && cz === 0) return { key: '0,0', name: 'Kalle', x: 38, z: 34, offer: ['tuete', 'pille', 'pilz', 'schmerz'], factor: 1 };
-  if (mod(cx, 3) !== 1 || mod(cz, 3) !== 2) return null;
+  if (cx === 0 && cz === 0) return { key: '0,0', name: 'Kalle', x: 59, z: 47, offer: ['tuete', 'pille', 'pilz', 'schmerz'], factor: 1 };
+  if (mod(cx, 3) !== 1 || mod(cz, 3) !== 2 || !siteAt(cx, cz) || ['villen', 'klinik', 'kirche', 'police'].includes(chunkKind(cx, cz))) return null;
   const r = seeded(cx * 5 + 3, cz * 5 + 1), ids = Object.keys(DRUGS), offer = [];
-  if (cx === 1 && cz === -1) offer.push('koks', 'brause', 'ana', 'pappe'); // die Ecke neben deinem Grundstück
+  if (cx === 13 && cz === 2) offer.push('koks', 'brause', 'ana', 'pappe'); // die Ecke neben deinem Grundstück
   else while (offer.length < 4) { const id = r.pick(ids); if (!offer.includes(id)) offer.push(id); }
-  return { key: `${cx},${cz}`, name: cx === 1 && cz === -1 ? 'Schnupfen-Sven' : r.pick(NAMES), x: cx * 64 + 11.5, z: cz * 64 + 12, offer, factor: cx === 1 && cz === -1 ? 1 : r.range(0.75, 1.35) };
+  return { key: `${cx},${cz}`, name: cx === 13 && cz === 2 ? 'Schnupfen-Sven' : r.pick(NAMES), x: cx * 64 + 11.5, z: cz * 64 + 12, offer, factor: cx === 13 && cz === 2 ? 1 : r.range(0.75, 1.35) };
 }
 export const priceOf = (dealer, id) => Math.max(1, Math.round(DRUGS[id].p * dealer.factor));

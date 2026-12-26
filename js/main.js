@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { World, CHUNK, chunkKind, PLOT, GLOW, stolen, estate, VAN } from './world.js';
+import { World, CHUNK, chunkKind, GLOW, stolen, hooks, uSnow } from './world.js';
 import { Life } from './life.js';
 import { startConsume } from './consume.js';
 import { DRUGS, dealerAt, priceOf } from './drugs.js';
@@ -7,22 +7,37 @@ import { makeMoped, rollMoped, ride } from './moped.js';
 import { uTime } from './water.js';
 import { height } from './terrain.js';
 import { uHero } from './nature.js';
-import { makeCrime } from './crime.js';
 import { makeWeapons } from './weapons.js';
 import { makeStory, levelOf, RANKS } from './story.js';
-import { Plot, CATS, PIECES, PAINTS, RES, AREAS, BIG, size as pieceSize, centre as pieceCentre, keys as cellKeys, inside, GROW, stage } from './build.js';
+import { RES, GROW, stageOf, BUILDS, DECO, LAND_CATS, makeLand, parcelAt, parcelById, whyNotLand, rectOf, itemName, GARDEN } from './land.js';
 import { BigMap, KINDS } from './mapview.js';
 import { GOALS, nearest, path, length } from './route.js';
 import { makeCharacter, blob, femaleLook, animate, randomLook, disposeCharacter, NAMES } from './chars.js';
-import { Builder, MAT, rnd, pick, clamp, uSky } from './util.js';
+import { Builder, MAT, rnd, pick, clamp, uSky, uNight } from './util.js';
 import { initAudio, preload, play, speak, opt, saveOpt } from './audio.js';
 import { makeAmbience } from './ambience.js';
 import { makeSaga } from './saga.js';
-import { makeBiz, CREW_NAMES, CREW_COLORS, VAN_GIRLS } from './biz.js';
+import { makeBiz, CREW_NAMES, CREW_COLORS } from './biz.js';
 import { L } from './lines.js';
 import { GANGS, UNIFORM, hasRoad, regionOf } from './zones.js';
-import { Indoor, FURN, FURN_CATS, WALLS, FLOORS, OUTSIDE, HOME, freshHome, placeAt, whyNot } from './home.js';
-import { rollCar, freeCar, makeTruck } from './vehicles.js';
+import { FURN, FURN_CATS, WALLS, FLOORS, OUTSIDE, PORCH, PLAN, HOME, freshHome, whyNot, fillHome, foot } from './home.js';
+import { makeInside } from './inside.js';
+import { makeEconomy, USES } from './economy.js';
+import { makeCareers } from './careers.js';
+import { makeStreet } from './street.js';
+import { makeGangs } from './turf.js';
+import { makeHunt } from './hunt.js';
+import { makePeople } from './people.js';
+import { makeHorizon } from './horizon.js';
+import { makeWeather } from './weather.js';
+import { makeTraffic } from './traffic.js';
+import { makeDistricts, districtOf, districtAt, DISTRICTS, placeName } from './district.js';
+import { when, daylight, LENGTHS, SKIES, SEASONS, seasonOf, isOpen, hoursText, DAY, MONTH } from './calendar.js';
+import { WORLD } from './layout.js';
+import { ANIMALS } from './models.js';
+import { signLight } from './signs.js';
+import { row as line, big, chip, chips, card, bar, euro } from './ui.js';
+import { rollCar, freeCar, makeTruck, makeCar } from './vehicles.js';
 import { makeUnderworld, GOODS, GEAR, OUTFITS } from './underworld.js';
 import { WARD, BARBER, SHOPS, sells, wears } from './wardrobe.js';
 
@@ -40,7 +55,7 @@ const DAYSKY = new THREE.Color('#a9d8f0'), DUSK = new THREE.Color('#f0a06a'), NI
 const SUNDAY = new THREE.Color('#ffe9c4'), SUNLOW = new THREE.Color('#ff9a52'), MOON = new THREE.Color('#9db8ff');
 scene.background = DAYSKY.clone();
 scene.fog = new THREE.Fog(scene.background, 80, 195);
-const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 400);
+const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 2600);
 const hemi = new THREE.HemisphereLight('#d4e8ff', '#8c8a45', 1.55); scene.add(hemi);
 const sun = new THREE.DirectionalLight('#ffe3ad', 2.4); scene.add(sun, sun.target);
 sun.castShadow = true;
@@ -64,33 +79,8 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(320, 24, 12), new THREE.Shad
 }));
 sky.renderOrder = -2; scene.add(sky);
 const sunBall = new THREE.Mesh(new THREE.SphereGeometry(9, 16, 12), new THREE.MeshBasicMaterial({ color: '#fff3b0', fog: false })); scene.add(sunBall);
-const hillMats = [0.42].map(mix => Object.assign(new THREE.MeshBasicMaterial({ fog: false, depthWrite: false }), { userData: { mix } }));
-const hills = new THREE.Group(); scene.add(hills);
-// Vorn grüne Kuppen, dahinter schroffe Berge mit Schnee
-for (let i = 0; i < 28; i++) {
-  const a = i / 28 * Math.PI * 2, m = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 9, 0, Math.PI * 2, 0, Math.PI / 2), hillMats[0]);
-  m.position.set(Math.cos(a) * 232, -2, Math.sin(a) * 232); m.scale.set(rnd(32, 55), rnd(9, 20), rnd(32, 55)); m.renderOrder = -1; hills.add(m);
-}
-const rockMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, depthWrite: false });
-for (let i = 0; i < 17; i++) {
-  const g = new THREE.ConeGeometry(1, 1, 40, 16, true), p = g.attributes.position, col = [], c = new THREE.Color(), snow = new THREE.Color('#f2f6fa'), stone = new THREE.Color('#8790a6'), wood = new THREE.Color('#66866f'), seed = i * 7.3;
-  for (let j = 0; j < p.count; j++) {
-    const t = p.getY(j) + 0.5, ang = Math.atan2(p.getZ(j), p.getX(j)), away = 1 - t, ridge = Math.sin(ang * 3 + seed) * 0.5 + Math.sin(ang * 5 - seed * 2 + t * 2) * 0.3 + Math.sin(ang * 9 + t * 6) * 0.2;
-    const rad = away ** 1.25 * (1 + ridge * (0.3 + 0.12 * Math.sin(seed))) + (t < 0.98 ? 0.03 : 0);
-    p.setXYZ(j, Math.cos(ang) * rad, p.getY(j) + ridge * 0.07 * Math.sin(t * Math.PI), Math.sin(ang) * rad);
-  }
-  g.computeVertexNormals();
-  // die erste und letzte Spalte sind dieselbe Kante
-  const nn = g.attributes.normal; for (let k = 0; k < 17; k++) { const u = k * 41, v = u + 40; for (const d of [0, 1, 2]) { const q = (nn.array[u * 3 + d] + nn.array[v * 3 + d]) / 2; nn.array[u * 3 + d] = nn.array[v * 3 + d] = q; } }
-  for (let j = 0; j < p.count; j++) {
-    const t = p.getY(j) + 0.5, ang = Math.atan2(p.getZ(j), p.getX(j)), edge = t + 0.05 * Math.sin(ang * 11 + seed) + 0.04 * Math.sin(ang * 23), shade = 0.72 + 0.34 * Math.max(0, nn.getX(j) * 0.55 + nn.getY(j) * 0.6 + nn.getZ(j) * 0.4);
-    c.copy(wood).lerp(stone, clamp((edge - 0.16) * 6, 0, 1)).lerp(snow, clamp((edge - 0.62) * 9, 0, 1)).multiplyScalar(shade); col.push(c.r, c.g, c.b);
-  }
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  const m = new THREE.Mesh(g, rockMat), a = i / 17 * Math.PI * 2 + 0.2, h = rnd(45, 85);
-  m.position.set(Math.cos(a) * 285, h / 2 - 8, Math.sin(a) * 285); m.scale.set(rnd(45, 70), h, rnd(45, 70)); m.renderOrder = -1.5; hills.add(m);
-}
-const GREEN = new THREE.Color('#3f7a45');
+const CLOUDY = new THREE.Color(), WHITE = new THREE.Color('#ffffff');
+const horizon = makeHorizon(scene), weather = makeWeather(scene);
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
@@ -122,27 +112,25 @@ const ITEMS = {
   schnaps: { n: 'Selbstgebrannter', i: '🍶', p: 9, d: 'Aus der eigenen Brennerei. Knallt böse.' },
   chips: { n: 'Chips', i: '🍟', p: 2, d: 'Fettig und gut.' },
   cola: { n: 'Billig-Cola', i: '🥤', p: 1, d: 'Macht nüchterner. Füllt den Pegel nicht.' },
+  broetchen: { n: 'Mettbrötchen', i: '🥪', p: 3, d: 'Macht ordentlich satt.' }, burger: { n: 'Burger', i: '🍔', p: 7, d: 'Macht richtig satt.' }, eintopf: { n: 'Eintopf', i: '🍲', p: 5, d: 'Macht satt und heilt.' }, kuchen: { n: 'Kuchen', i: '🍰', p: 4, d: 'Gut für die Laune.' },
+  kaffee: { n: 'Kaffee', i: '☕', p: 2, d: 'Macht wach.' }, pflaster: { n: 'Verbandszeug', i: '🩹', p: 12, d: 'Heilt dich.' },
   ...DRUGS,
 };
 const SHOP = ['bier', 'korn', 'kippe', 'roh', 'chips', 'cola'];
 const SUPPLY = { samen: { n: 'Hanfsamen', i: '🌱', p: 6 }, sporen: { n: 'Pilzsporen', i: '🫙', p: 5 }, zucker: { n: 'Zucker & Hefe', i: '🧂', p: 3 } };
 const fresh = () => ({
-  hp: 100, food: 80, drink: 80, fun: 50, high: 0, money: 20, home: freshHome(), x: 22, z: 30,
-  res: { holz: 12, stein: 4, schrott: 4 }, xp: 0, job: null, build: [], lot: false, paint: 0,
+  hp: 100, food: 80, drink: 80, fun: 50, high: 0, energy: 90, money: 60, home: freshHome(), x: 36, z: 33, time: 450, props: {}, land: { garten: { items: [{ k: 'grill', x: 24, z: 34, r: 0, id: 'g1' }, { k: 'flamingo', x: 28, z: 31, r: 0, id: 'g2' }, { k: 'zwerg', x: 44, z: 30, r: 0, id: 'g3' }, { k: 'bank', x: 47, z: 33, r: 2, id: 'g4' }] } }, areas: {}, fin: { in: {}, out: {} }, loan: null, cop: null, pol: { inf: {}, office: {}, laws: {}, till: {}, run: null, talk: 0 }, firm: null, bought: {}, peace: {}, turf: {}, racket: {}, hostage: null, license: false, tips: {},
+  res: { holz: 12, stein: 4, schrott: 4 }, xp: 0, job: null, 
   inv: { kippe: 5, bier: 5, roh: 2 }, goods: {}, supply: {}, gear: {}, gang: null, outfit: 0,
-  stats: { bottles: 0, ko: 0, grill: 0, drugs: 0, dist: 0 }, quest: 0, crew: [], crewName: CREW_NAMES[0], crewColor: CREW_COLORS[0], love: null, van: null, saga: { step: 0, active: false, down: 0, site: null },
+  stats: { bottles: 0, ko: 0, grill: 0, drugs: 0, dist: 0 }, quest: 0, crew: [], crewName: CREW_NAMES[0], crewColor: CREW_COLORS[0], saga: { step: 0, active: false, down: 0, site: null },
 });
 let S = fresh();
-const SAVE = 'dosenbier-paradies-v1';
+const SAVE = 'trailerpark-welt-1';
 function load(d) {
   try {
     d = d || JSON.parse(localStorage.getItem(SAVE));
-    if (d && d.inv) {
-      S = { ...fresh(), ...d, stats: { ...fresh().stats, ...d.stats }, res: { ...fresh().res, ...d.res } };
-      // alte Spielstände: wer schon gebaut hat, behält das Grundstück
-      if (d.lot === undefined) { S.lot = (d.build?.length || 0) > 1; if (!S.lot) S.build = []; S.x = 22; S.z = 30; }
-      // der Vorgarten ist schmaler geworden: was nicht mehr passt, gibt's Geld zurück
-      S.build = S.build.filter(p => { if (inside(p)) return true; for (const [k, v] of Object.entries(PIECES[p.t].cost)) if (k === 'geld') S.money += v; else S.res[k] += v; return false; });
+    if (d && d.inv && d.home && d.time !== undefined) {
+      const f = fresh(); S = { ...f, ...d, stats: { ...f.stats, ...d.stats }, res: { ...f.res, ...d.res }, home: { ...f.home, ...d.home }, pol: { ...f.pol, ...d.pol }, land: d.land?.garten ? d.land : { ...f.land, ...d.land }, fin: d.fin?.in ? d.fin : f.fin };
     }
   } catch { /* ohne Spielstand starten */ }
 }
@@ -150,12 +138,11 @@ const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(S)); } catc
 
 // ---------- Spieler ----------
 const world = new World(scene);
-const plot = new Plot(scene, world);
-const indoor3d = new Indoor(scene, world, GLOW);
+const land = makeLand({ scene, glow: GLOW, state: () => S, prop: id => S.props[id], roomType: (id, k) => USES[S.props[id]?.use]?.room || 'leer', useSign: p => USES[p.use]?.sign }); world.land = land;
 const life = new Life(scene, world);
 const player = makeCharacter({ skin: '#e0a57a', shirt: '#f2f0e6', pants: '#3d5a80', hair: '#5a3618', shoe: '#2e8b6d', style: 'mullet', build: 'belly', stain: true, tank: true, shorts: true, beard: true, shades: false });
 scene.add(player);
-const P = { phase: 0, speed: 0, punch: 0, use: 0, ko: false, sit: false, hand: false, yaw: 0, cool: 0, ride: false };
+const P = { energy: 1, phase: 0, speed: 0, punch: 0, use: 0, ko: false, sit: false, hand: false, yaw: 0, cool: 0, ride: false };
 const prop = new THREE.Group(); player.userData.hand.add(prop);
 prop.position.set(0, 0.74, -0.1);
 let propTimer = 0;
@@ -238,29 +225,23 @@ function spawnNPC(x, z, role = 'bewohner', spot = null, extra = null, fix = null
   npcs.push(n); return n;
 }
 function removeNPC(n) {
-  scene.remove(n.obj); disposeCharacter(n.obj);
+  if (!npcs.includes(n)) return; scene.remove(n.obj); disposeCharacter(n.obj);
   npcs.splice(npcs.indexOf(n), 1);
 }
 let wanted = 0, spawnT = 0;
 function populate(dt) {
   spawnT -= dt;
   if (spawnT > 0) return;
-  spawnT = 0.15;
+  spawnT = 0.15; if (inside.now) { if (wanted >= 4 && !npcs.some(n => n.role === 'bulle' && n.inside)) copInside(); return; }
   const px = player.position.x, pz = player.position.z;
   for (const n of [...npcs]) if (Math.hypot(n.obj.position.x - px, n.obj.position.z - pz) > 95) removeNPC(n);
   // Dealer stehen an ihren Stammplätzen
   const cx = Math.floor(px / CHUNK), cz = Math.floor(pz / CHUNK);
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
-    const spot = dealerAt(cx + a, cz + b);
+    const spot = dealerAt(cx + a, cz + b); if (spot && (when(S.time).h > 5 && when(S.time).h < 10)) continue;
     if (spot && Math.hypot(spot.x - px, spot.z - pz) < 90 && !npcs.some(n => n.spot?.key === spot.key)) {
       const d = spawnNPC(spot.x, spot.z, 'dealer', spot); d.hp = 90; d.idle = 'Idle_FoldArms_Loop';
     }
-  }
-  if (npcs.length < (touch ? 14 : 26)) {
-    const a = rnd(0, 6.28), d = npcs.length < 9 ? rnd(7, 35) : rnd(35, 80);
-    const pos = { x: px + Math.cos(a) * d, z: pz + Math.sin(a) * d };
-    const woods = pos.x > 270 && pos.x < 435 && pos.z > -370 && pos.z < -225; // bei deinem Revier streunt keiner herum
-    if (!woods && !world.inWater(pos.x, pos.z)) { world.collide(pos, 0.5); under.ambient(pos); }
   }
   const beat = npcs.find(n => n.role === 'bulle' && n.patrol && !n.ko);
   if (wanted >= 4 && beat && beat.state !== 'fight') { beat.state = 'fight'; beat.target = P; say(beat.obj, pick(L.cop)); }
@@ -270,7 +251,7 @@ function populate(dt) {
     toast('🚓 Die Nachbarn haben Wachtmeister Krause gerufen!');
   }
   // Ab und zu prügeln sich die Nachbarn untereinander
-  if (Math.random() < 0.006) {
+  if (Math.random() < (DISTRICTS[districtAt(player.position)].b < 45 ? 0.004 : 0.0008)) {
     const calm = npcs.filter(n => n.role === 'bewohner' && !n.snob && n.state !== 'fight' && !n.ko);
     const a = pick(calm);
     const b = a && calm.find(o => o !== a && o.obj.position.distanceTo(a.obj.position) < 14);
@@ -309,7 +290,7 @@ function runOver(n) {
   S.stats.ko++; story.xp(5); play('body', { at: p, vol: 0.9 });
   for (let i = 0; i < 6; i++) puff(p.x + rnd(-0.6, 0.6), height(p.x, p.z) + 0.25, p.z + rnd(-0.6, 0.6), '#b9a582', 0.5, 0.7, 0.9);
   if (n.loot) under.knocked(n); // dein geklautes Geld bekommst du trotzdem zurück
-  if (n.role === 'bulle') wanted += 1;
+  if (n.role === 'bulle') wantedUp(1);
 }
 // Dein Wohnwagen gehört nur dir, und in deinem Vorgarten und auf deinem Grundstück gammelt keiner
 function pushOut(p, x1, z1, x2, z2) {
@@ -319,10 +300,9 @@ function pushOut(p, x1, z1, x2, z2) {
   return true;
 }
 function keepOut(n, p) {
-  let hit = pushOut(p, 16, 23.4, 28, 28.8);
+  if (n.inside) return; let hit = pushOut(p, 26, 17, 46.5, 27);
   if (n.role !== 'mate' && !n.follow && n.state !== 'fight' && n.state !== 'arrest') {
-    hit = pushOut(p, 11.5, 22, 32.4, 43) || hit;
-    hit = pushOut(p, PLOT.x - 1, PLOT.z - 1, PLOT.x + PLOT.n * PLOT.cell + 1, PLOT.z + PLOT.n * PLOT.cell + 1) || hit;
+    hit = pushOut(p, 16, 27, 57, 47.5) || hit;
   }
   if (hit && n.state === 'walk') n.yaw += Math.PI;
 }
@@ -351,6 +331,8 @@ function seatCompanion(n, dt) {
 function updateNPC(n, dt) {
   const p = n.obj.position;
   n.cool -= dt; n.t -= dt; n.speed = 0;
+  if (inside.now ? !n.inside && !companion(n) : n.inside) { n.obj.visible = false; if (inside.now && n.state === 'fight' && n.target === P && Math.hypot(p.x - player.position.x, p.z - player.position.z) < 13) { n.wait2 = (n.wait2 || 0) + dt; if (n.wait2 > 1.5) { n.wait2 = 0; n.inside = true; const d = inside.doorOf(inside.now.room).in; p.x = d.x; p.z = d.z; } } if (inside.now && companion(n)) return; return; }
+  if (inside.now && companion(n) && !n.inside) { n.inside = true; } else if (!inside.now && companion(n)) n.inside = false;
   if (companion(n) && seatCompanion(n, dt)) return;
   if (n.state === 'ko') {
     if (n.t <= 0) {
@@ -364,7 +346,7 @@ function updateNPC(n, dt) {
     const d = tp ? p.distanceTo(tp) : 99;
     if (!tp || d > 25 || (isP ? P.ko : n.target.ko || !npcs.includes(n.target))) { n.state = 'idle'; n.t = 1; }
     else if (!(isP && n.armed && arms.gunfight(n, d, dt))) {
-      const way = crime.route(p, tp);
+      const way = tp;
       n.yaw = Math.atan2(way.x - p.x, way.z - p.z);
       if (d > 1.3 || way !== tp) n.speed = n.role === 'bulle' ? 5.2 : 3.6;
       else if (n.cool <= 0) {
@@ -378,11 +360,14 @@ function updateNPC(n, dt) {
   } else if (n.state === 'call') {
     n.yaw = Math.atan2(player.position.x - p.x, player.position.z - p.z);
     if (n.t <= 0) { n.state = 'idle'; wanted = 6; toast('🚨 Die Polizei ist unterwegs!'); }
+  } else if (n.fixed && n.state !== 'flee') {
+    if (n.post?.kind === 'clerk' && p.distanceTo(player.position) < 5) n.yaw = Math.atan2(player.position.x - p.x, player.position.z - p.z); else if (Math.hypot(p.x - n.spot.x, p.z - n.spot.z) > .5) { n.yaw = Math.atan2(n.spot.x - p.x, n.spot.z - p.z); n.speed = 1.4; }
   } else if (n.role === 'owner' || n.party || n.quest) {
     if (p.distanceTo(player.position) < 6) n.yaw = Math.atan2(player.position.x - p.x, player.position.z - p.z);
   } else if (n.role === 'mate') saga.follow(n);
-  else if (!['dealer', 'boss', 'fence', 'crew', 'gf', 'friend', 'worker'].includes(n.role)) {
-    if (n.state === 'flee') { n.yaw = Math.atan2(p.x - player.position.x, p.z - player.position.z); n.speed = 4.4; if (n.t <= 0) n.state = 'idle'; }
+  else if (n.path && n.state !== 'flee' && people.follow(n, dt)) { if (!npcs.includes(n)) return; }
+  else if (!['dealer', 'boss', 'fence', 'crew', 'friend', 'worker', 'gast'].includes(n.role)) {
+    if (n.state === 'flee') { n.yaw = Math.atan2(p.x - player.position.x, p.z - player.position.z); n.speed = n.pace || 4.4; if (n.t <= 0) n.state = 'idle'; }
     else if (n.state === 'walk') { n.speed = 1.6; if (n.t <= 0) { n.state = 'idle'; n.t = rnd(1, 5); } }
     else if (n.t <= 0) {
       n.state = 'walk'; n.t = rnd(2, 7); n.yaw += rnd(-2.5, 2.5); n.idle = pick(IDLES);
@@ -394,7 +379,7 @@ function updateNPC(n, dt) {
     }
   } else if (n.role === 'crew' && biz.deal(n, dt)) {
     // verkauft gerade
-  } else if (Math.hypot(p.x - n.spot.x, p.z - n.spot.z) > 1.5) {
+  } else if (n.role === 'gast') { if (n.state === 'flee') { n.yaw = Math.atan2(p.x - player.position.x, p.z - player.position.z); n.speed = 3; } } else if (Math.hypot(p.x - n.spot.x, p.z - n.spot.z) > 1.5) {
     // zurück an den Stammplatz
     if (p.distanceTo(player.position) > 60) p.set(n.spot.x, 0, n.spot.z);
     else { n.yaw = Math.atan2(n.spot.x - p.x, n.spot.z - p.z); n.speed = 2; }
@@ -406,14 +391,13 @@ function updateNPC(n, dt) {
     if (world.inWater(nx, nz)) n.yaw += Math.PI;
     else { p.x = nx; p.z = nz; }
     const bx = p.x, bz = p.z;
-    world.collide(p, 0.4);
+    world.collide(p, n.path ? .28 : 0.4, !!n.inside);
     if (n.state === 'walk' && Math.hypot(p.x - bx, p.z - bz) > 0.01) n.yaw += 1.6;
   }
   keepOut(n, p);
   n.obj.rotation.y = n.yaw;
   const far = p.distanceTo(player.position), u = n.obj.userData;
-  n.obj.visible = far < Math.min(70, level.far);
-  for (const e of u.eyes) e.visible = far < 12;
+  n.obj.visible = far < Math.min(78, level.far);
   u.mesh.castShadow = far < 18;
   if (n.state === 'fight') { n.consume = null; n.idle = 'Idle_Loop'; n.hook = n.role === 'bulle'; }
   // ferne Figuren nur jedes dritte Bild neu stellen, unsichtbare fast nie
@@ -431,12 +415,27 @@ function jump() {
   P.air = true; P.vy = fx.koks > 0 ? 8.6 : 6.2; P.airTime = 0;
 }
 
-const crime = makeCrime({ npcs, player, world, say, toast, spawnNPC, P });
-const biz = makeBiz({ missions: () => saga.list(), toVan: () => { closeMenu(); setRoute('pin', { x: VAN.x - 1, z: VAN.z + 4 }); toast('📍 Navi zu deinem Wohnwagen.'); },
-  buyVan: () => { estate.van = true; world.refresh(Math.floor(VAN.x / CHUNK), Math.floor(VAN.z / CHUNK)); }, world, npcs, player, say, toast, spawnNPC, removeNPC, P, state: () => S, add: (k, v) => add(k, v), openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), addWanted: v => { wanted += v; }, story: { xp: v => story.xp(v) }, fade: t => fade(t) });
+const districts = makeDistricts(() => S, (d, st, why) => { toast(st === 2 ? `🌻 ${DISTRICTS[d].n} blüht auf!` : st === 0 ? `🏚️ ${DISTRICTS[d].n} verkommt.` : `${DISTRICTS[d].n} verändert sich.`); for (const c of [...world.chunks.values()]) if (districtOf(c.cx, c.cz) === d) stale.add(c.cx + ',' + c.cz); });
+const stale = new Set(); // Kacheln, die neu gebaut werden müssen
+const redraw = (cx, cz) => stale.add(cx + ',' + cz);
+const wantedUp = v => { if (S.cop?.duty) { S.cop.heat = clamp(S.cop.heat + v * 2.5, 0, 100); return; } wanted += v; };
+const inTown = () => districtAt(player.position);
+const eco = makeEconomy({ state: () => S, player, toast, sfx, districts, inside: () => !!inside.now, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), route: at => { closeMenu(); setRoute('pin', at); toast('📍 Navi ist an.'); }, wanted: wantedUp, xp: v => story.xp(v), save: () => save(), laws: t => careers.laws(t), trade: () => careers.trade(), bought: k => careers.bought(k), taxRate: () => careers.taxRate(),
+  landChanged: (id, whole) => { land.build(id); if (whole && id !== 'garten') { const [a, b] = id.split(':').map(Number); if (!S.land[id]) land.drop(id); redraw(a, b); } save(); }, propChanged: id => { const p = S.props[id], L = Object.entries(S.land).find(([, l]) => l.items.some(i => i.id === id)); if (L) { land.build(L[0]); if (inside.now?.room.id === id) { const v = land.views.get(L[0]), r = v?.rooms.find(q => q.id === id); if (r) { inside.swap(r); } } } else { const [a, b] = id.split(':').map(Number); if (inside.now?.room.id === id) { const r = inside.now.room; r.own = !!p; r.type = p?.use ? USES[p.use].room : r.base0 || r.type; r.shop = p?.use && USES[p.use].dem ? USES[p.use].room : p ? null : r.shop0 ?? r.shop; inside.rebuild(); } redraw(a, b); } save(); }, propSold: id => { for (const [pid, l] of Object.entries(S.land)) { const i = l.items.findIndex(q => q.id === id); if (i >= 0) { if (inside.now?.room.id === id) inside.leave(true); l.items.splice(i, 1); land.build(pid); if (pid !== 'garten') { const [a, b] = pid.split(':').map(Number); redraw(a, b); } } } },
+  monthly: (book, notes) => { careers.monthly(book, notes); street.monthly(book, notes); gangs.monthly(book, notes); } });
+const careers = makeCareers({ state: () => S, npcs, player, P, toast, districts, eco, spawnNPC, removeNPC, doors: (a, b) => people.doors(a, b), inside: () => !!inside.now, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), mark: at => { duty = at; }, wanted: v => { wanted += v; }, getWanted: () => wanted, clearWanted: () => { wanted = 0; for (const n of [...npcs]) if (n.role === 'bulle') removeNPC(n); }, dress: () => dress(), xp: v => story.xp(v), save: () => save(), skip: m => skip(m), gangs: { raid: () => gangs.raid() } });
+let duty = null;
+const gangs = makeGangs({ state: () => S, npcs, player, P, toast, districts, eco, spawnNPC, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), redraw, kind: chunkKind, xp: v => story.xp(v) });
+const street = makeStreet({ state: () => S, npcs, player, P, say, toast, sfx, ITEMS, districts, eco, gangs, inside: () => !!inside.now, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), wanted: wantedUp, xp: v => story.xp(v), save: () => save(), add: (k, v) => add(k, v), skip: m => skip(m), removeNPC, describe: n => people.describe(n), chat: n => chat(n), carNear: () => !!P.car || !!nearParked() || Math.hypot(truck.position.x - player.position.x, truck.position.z - player.position.z) < 14, laws: () => careers.laws(DISTRICTS[inTown()].t === 'city' ? 'city' : ['town', 'rost'].includes(inTown()) ? inTown() : 'umland'), caught: w => under.caughtByCop(w), turfCheck: () => under.turfCheck(), special: (k, r) => special(k, r) });
+const inside = makeInside({ scene, world, player, P, npcs, glow: GLOW, time: () => S.time, spawnNPC, removeNPC, person: (q, room) => people.staff(q, room), resident: (room, f) => people.resident(room, f), mine: room => !!S.props[room.id] || room.home, finish: room => room.home ? { fill: fillHome(S.home, stageOf), plan: PLAN, paint: WALLS[S.home.wall][2], ground: FLOORS[S.home.floor][2] } : null, later: (t, f) => later(t, f), collide: (p, r) => world.collide(p, r), cam: y => { camYaw = y; }, entered: r => entered(r), left: r => left(r) });
+const people = makePeople({ npcs, player, world, spawnNPC, removeNPC, under: { ambient: p => under.ambient(p) }, districts, state: () => S, inside: () => !!inside.now, storm: () => weather.rain, max: () => touch ? 17 : 26 });
+const hunt = makeHunt({ scene, player, P, toast, has: ANIMALS, goods: GOODS, state: () => S, inside: () => !!inside.now, hurt: d => hurt(d), xp: v => story.xp(v), save: () => save(), ranger: () => { const p = player.position, n = spawnNPC(p.x + 14, p.z + 9, 'owner', null, { shirt: '#3f6a3a', pants: '#4a3a24', style: 'hat', beard: true }); n.name = 'Förster Tannert'; n.state = 'fight'; n.target = P; n.brave = true; toast('🌲 Der Förster! Ohne Jagdschein wird das teuer.'); wantedUp(2.5); } });
+const traffic = makeTraffic({ scene, player, P, npcs, state: () => S, max: () => inside.now ? 0 : Math.round((touch ? 9 : 12) * (when(S.time).h < 5 ? .3 : when(S.time).h > 22 ? .5 : 1)), hit: c => { hurt(26); toast('🚗 Augen auf im Straßenverkehr!'); } });
+hooks.bloom = id => 50; hooks.bloomAt = (cx, cz) => districts.bloom(districtOf(cx, cz)); hooks.prop = id => S.props[id]; hooks.covers = (x, z) => land.covers(x, z); hooks.sign = p => USES[p.use]?.sign; hooks.type = p => USES[p.use].room; hooks.demand = p => !!USES[p.use].dem; hooks.owned = id => !!S.land[id]; hooks.price = id => eco.landPrice(id); hooks.home = () => S.home;
+const biz = makeBiz({ missions: () => saga.list(), extra: () => S.hostage ? line('🪢', S.hostage.name, 'ist dein „Gast“', 'st:hostage', 'Ansehen') : '', world, npcs, player, say, toast, spawnNPC, removeNPC, P, state: () => S, add: (k, v) => add(k, v), openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), addWanted: wantedUp, story: { xp: v => story.xp(v) }, fade: t => fade(t) });
 const saga = makeSaga({ scene, route: at => { closeMenu(); setRoute('pin', at); toast('📍 Navi ist an.'); }, npcs, player, say, toast, spawnNPC, removeNPC, P, state: () => S, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), story: { xp: v => story.xp(v) }, save: () => save(), takeCar: () => { exitCar(); sellNearest(); }, ownCar: () => P.car === truck });
 const story = makeStory({ saga: () => saga.marker(), npcs, player, scene, world, say, toast, sfx, spawnNPC, removeNPC, state: () => S, add: (k, v) => add(k, v), openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu() });
-const under = makeUnderworld({ npcs, player, scene, world, say, toast, spawnNPC, removeNPC, animate, P, story, state: () => S, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), addWanted: v => { wanted += v; }, dress: () => wear(S.outfit), gunRows: () => arms.shopRows('guns'), nearCar: () => !!((P.car && P.car !== truck) || nearParked()), sellCar: () => { const t = nearParked(); if (P.car === truck) exitCar(); else if (P.car) { exitCar(); return sellNearest(); } if (t) { world.takeCar(t); freeCar(t.car.mesh); return true; } return false; } });
+const under = makeUnderworld({ npcs, player, scene, world, say, toast, spawnNPC, removeNPC, animate, P, story, state: () => S, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), addWanted: v => wantedUp(v), peace: g => gangs.peace(g), dress: () => dress(), gunRows: () => arms.shopRows('guns'), nearCar: () => !!((P.car && P.car !== truck) || nearParked()), sellCar: () => { const t = nearParked(); if (P.car === truck) exitCar(); else if (P.car) { exitCar(); return sellNearest(); } if (t) { world.takeCar(t); freeCar(t.car.mesh); return true; } return false; } });
 const nearParked = () => world.loose.things.find(t => !t.car.mesh.userData.own && Math.hypot(t.x - player.position.x, t.z - player.position.z) < 14);
 function sellNearest() { const t = nearParked(); if (!t) return false; world.takeCar(t); freeCar(t.car.mesh); return true; }
 
@@ -456,7 +455,7 @@ function stealCar(t) {
   enterCar(t);
 }
 function alarm() {
-  many('car_horn', 4, 0.6, { vol: 0.8 }); wanted += 2.5; toast('🚨 Die Alarmanlage geht los!');
+  many('car_horn', 4, 0.6, { vol: 0.8 }); wantedUp(2.5); toast('🚨 Die Alarmanlage geht los!');
   if (Math.random() < 0.65) { const p = player.position, n = spawnNPC(p.x + 6, p.z + 6, 'owner'); n.state = 'fight'; n.target = P; n.brave = true; say(n.obj, L.alarm[0]); }
 }
 function enterCar(t) {
@@ -482,7 +481,7 @@ function punch() {
   const p = player.position;
   let best = null, bd = 2.4;
   for (const n of npcs) {
-    if (n.ko || ['gf', 'crew', 'friend', 'mate', 'worker'].includes(n.role)) continue;
+    if (n.ko || ['crew', 'friend', 'mate', 'worker'].includes(n.role) || !!n.inside !== !!inside.now) continue;
     const dx = n.obj.position.x - p.x, dz = n.obj.position.z - p.z, d = Math.hypot(dx, dz);
     const front = (dx * Math.sin(P.yaw) + dz * Math.cos(P.yaw)) / (d || 1);
     if (d < bd && (front > 0.1 || d < 1.3)) { best = n; bd = d; }
@@ -491,7 +490,7 @@ function punch() {
   P.yaw = Math.atan2(best.obj.position.x - p.x, best.obj.position.z - p.z);
   P.hook = Math.random() < 0.4; best.hit = 0.4;
   under.hitBy(best); best.hp -= rnd(10, 17) * (S.gear.ring ? 1.35 : 1) * (S.high > 35 ? 1.35 : 1) * (fx.ana > 0 ? 2.2 : 1);
-  sfx.hit(best.obj.position); wanted += best.foe ? 0.05 : best.gang || best.mugger ? 0.15 : 0.6; shake = 0.25;
+  sfx.hit(best.obj.position); wantedUp(best.foe || best.role === 'taeter' ? 0.05 : best.gang || best.mugger ? 0.15 : 0.6); shake = 0.25;
   if (Math.random() < 0.5) say(best.obj, pick(L.ouch));
   const q = best.obj.position;
   puff(q.x, height(q.x, q.z) + 1.9, q.z, '#ffe04a', 0.45, 0.5, 0.35);
@@ -500,8 +499,8 @@ function punch() {
   else if (best.brave) { if (best.state !== 'fight') say(best.obj, pick(L.angry)); best.state = 'fight'; best.target = P; }
   else { best.state = 'flee'; best.t = 5; say(best.obj, pick(L.scared)); }
 }
-const arms = makeWeapons({ scene, camera, world, npcs, player, P, say, toast, spawnNPC, removeNPC, state: () => S, knockOut: (n, me) => knockOut(n, me), hurt: (d, n) => hurt(d, n), shake: v => { shake = v; }, route: (a, b) => crime.route(a, b), under: { hitBy: n => under.hitBy(n) },
-  busted: text => { const q = nearest('police', player.position, moped.position); blackout(text, false, q ? { x: q.x, z: q.z + 6 } : { x: 22, z: 30 }); } });
+const arms = makeWeapons({ scene, camera, world, npcs, player, P, say, toast, spawnNPC, removeNPC, state: () => S, knockOut: (n, me) => knockOut(n, me), hurt: (d, n) => hurt(d, n), shake: v => { shake = v; }, route: (a, b) => b, game: hunt.herd, hunt, floor: p => floorAt(p), under: { hitBy: n => under.hitBy(n) },
+  busted: text => { const q = nearest('police', player.position, moped.position); blackout(text, false, q ? { x: q.x, z: q.z + 6 }   : { x: 36, z: 33 }); } });
 function hurt(dmg, from) {
   if (P.ko) return;
   S.hp -= dmg * (fx.schmerz > 0 ? 0.35 : 1); shake = 0.35; standUp(); P.hit = 0.4;
@@ -509,8 +508,8 @@ function hurt(dmg, from) {
   if (from && P.car) exitCar();
   flash('#ff2a2a');
   if (S.hp <= 0) {
-    if (from?.role === 'bulle') { wanted = 0; const f = Math.min(S.money, 15); S.money -= f; blackout(`Krause hat dich verknackt. ${f} € Strafe.`, true); }
-    else blackout('K.O.! Du wachst auf deinem Grundstück auf.', true);
+    if (from?.role === 'bulle') { const f = careers.bought('richter') ? 0 : Math.min(S.money, Math.round(15 + wanted * 14)); wanted = 0; S.money -= f; blackout(`Krause hat dich verknackt. ${f} € Strafe.`, true); }
+    else { const f = Math.min(S.money, 45); eco.book('Krankenhaus', -f); blackout(`K.O.! Du wachst zu Hause auf. Das Krankenhaus will ${f} €.`, true); }
   }
 }
 // kurze Schwarzblende mit Text
@@ -521,19 +520,19 @@ let flashT = 0;
 function flash(c) { $('flash').style.background = c; flashT = 0.35; }
 function blackout(msg, home, spot) {
   if (P.ko) return;
-  exitCar(); P.ko = true; P.ride = false; standUp(); closeMenu();
+  exitCar(); inside.leave(true); P.ko = true; P.ride = false; standUp(); closeMenu();
   $('black').textContent = msg; $('black').classList.add('on');
   setTimeout(() => {
     if (spot) { player.position.set(spot.x, 0, spot.z); world.update(spot.x, spot.z, true); world.collide(player.position, 0.5); }
-    else if (home) player.position.set(22, 0, 30);
+    else if (home) player.position.set(36, 0, 33);
     else {
       player.position.x += rnd(-90, 90); player.position.z += rnd(-90, 90);
       world.update(player.position.x, player.position.z, true);
       world.collide(player.position, 0.5);
     }
-    if (!spot) S.money = Math.floor(S.money * 0.9); S.hp = 60; S.high = 0; S.food = Math.max(S.food, 35); S.drink = Math.max(S.drink, 35);
+    skip(180, true); S.hp = 60; S.energy = Math.max(S.energy, 45); S.high = 0; S.food = Math.max(S.food, 35); S.drink = Math.max(S.drink, 35);
     for (const k in fx) fx[k] = 0;
-    wanted = 0; for (const n of npcs) if (n.target === P) { n.state = 'idle'; n.target = null; }
+    wanted = 0; careers.job(); for (const n of npcs) if (n.target === P) { n.state = 'idle'; n.target = null; }
     P.ko = false; $('black').classList.remove('on'); world.update(player.position.x, player.position.z, true);
   }, 2600);
 }
@@ -565,6 +564,7 @@ function consume(id) {
   if (id === 'schnaps') { under.consumed(); booze(45, 34); add('fun', 18); add('hp', -4); later(0.9, sfx.drink); later(2.4, () => say(player, L.ahh[1], 'Du')); }
   if (id === 'cola') { add('high', -20); add('hp', 4); later(0.9, sfx.drink); }
   if (id === 'wurst') { add('food', 40); add('hp', 18); add('fun', 6); }
+  if (id === 'broetchen') { add('food', 34); add('hp', 4); } if (id === 'burger') { add('food', 60); add('fun', 8); } if (id === 'eintopf') { add('food', 55); add('hp', 20); } if (id === 'kuchen') { add('food', 20); add('fun', 14); } if (id === 'kaffee') { add('energy', 22); later(0.9, sfx.drink); } if (id === 'pflaster') { add('hp', 55); }
   if (id === 'chips') { add('food', 18); add('drink', -6); }
   if (id === 'kippe') { add('fun', 10); add('hp', -2); }
   if (DRUGS[id]) {
@@ -587,7 +587,8 @@ const used = new Map(); // id -> Zeitpunkt, ab dem es wieder geht
 let clock = 0, sitting = null;
 function standUp() { if (sitting) { sitting = null; P.sit = false; } }
 const LABEL = {
-  forsale: ['🏷️', 'Kaufen'], stash: ['💰', 'Klauen'], hire: ['💼', 'Anheuern'], flirt: ['💘', 'Flirten'], gf: ['❤️', 'Schatzi'], puff: ['💋', 'Puff'], friend: ['🤝', 'Reden'], worker: ['💋', 'Freier'], grow: ['🌱', 'Anbau'], car: ['🚗', 'Klauen'], exit: ['🚗', 'Aussteigen'], pockets: ['👖', 'Taschen'], van: ['💋', 'Wagen'], mode: ['👕', 'Klamotten'], barber: ['💈', 'Friseur'], sell: ['💵', 'Verkaufen'], boss: ['🤝', 'Boss'], fence: ['♻️', 'Hehler'], loot: ['📦', 'Durchsuchen'],
+  door: ['🚪', 'Rein'], raus: ['🚪', 'Raus'], stairs: ['🛗', 'Etage'], immo: ['🏠', 'Haus'], kasse: ['🛒', 'Kasse'], parzelle: ['🏷️', 'Kaufen'], rathaus: ['🏛️', 'Rathaus'], bank: ['🏦', 'Bank'], tresor: ['🔐', 'Tresor'], klinik: ['🏥', 'Behandeln'], kirche: ['🙏', 'Beichten'], slot: ['🎰', 'Zocken'], table: ['🃏', 'Karten'], herd: ['🍳', 'Kochen'], dusche: ['🚿', 'Duschen'], spass: ['🎱', 'Spielen'], pump: ['⛽', 'Tanken'], game: ['🔪', 'Ausnehmen'], traffic: ['🚗', 'Kapern'], meet: ['💬', 'Ansprechen'],
+  stash: ['🗄️', 'Suchen'], loot: ['🎒', 'Suchen'], hire: ['💼', 'Anheuern'], puff: ['💋', 'Puff'], friend: ['🤝', 'Reden'], worker: ['💋', 'Reden'], grow: ['🌱', 'Anbau'], car: ['🚗', 'Klauen'], exit: ['🚗', 'Aussteigen'], pockets: ['👖', 'Taschen'], boss: ['🏴', 'Boss'], fence: ['♻️', 'Hehler'],
   pet: ['🐶', 'Streicheln'], fridge: ['🧊', 'Kühlschrank'], tv: ['📺', 'Glotzen'],
   bottle: ['🍾', 'Flasche'], grill: ['🔥', 'Grillen'], kiosk: ['🏪', 'Kiosk'], sofa: ['🛋️', 'Sitzen'], trash: ['🗑️', 'Wühlen'],
   toilet: ['🚽', 'Dixi'], bed: ['🛏️', 'Pennen'], fire: ['♨️', 'Wärmen'], dealer: ['🕶️', 'Dealer'],
@@ -596,20 +597,25 @@ const LABEL = {
 };
 function target() {
   const p = player.position;
+  if (inside.busy) return null;
   if (sitting) return { type: 'stand' };
   if (P.car) return { type: 'exit' };
   if (P.ride) return { type: 'off' };
   let best = null, bd = 9;
+  const prey = !inside.now && hunt.nearest(p); if (prey) return { type: 'game', a: prey };
   for (const c of world.near(p.x, p.z)) for (const t of c.things) {
-    if ((used.get(t.id) || 0) > clock) continue;
+    if ((used.get(t.id) || 0) > clock || t.type === 'boss' || t.type === 'fence') continue;
     const d = Math.hypot(t.x - p.x, t.z - p.z);
     if (d < t.r && d < bd) { best = t; bd = d; }
   }
-  if (Math.hypot(moped.position.x - p.x, moped.position.z - p.z) < Math.min(2, bd)) return { type: 'moped' };
-  const pet = !best && life.nearPet(p);
+  if (!inside.now && Math.hypot(moped.position.x - p.x, moped.position.z - p.z) < Math.min(2, bd)) return { type: 'moped' };
+  if (!inside.now && !best) { const c = traffic.near(p); if (c) best = { type: 'traffic', c }; }
+  const pet = !best && !inside.now && life.nearPet(p);
   if (pet && pet.happy <= 0) best = { type: 'pet', a: pet };
   for (const n of npcs) {
-    const d = n.obj.position.distanceTo(p);
+    if (!!n.inside !== !!inside.now) continue;
+    const d = Math.hypot(n.obj.position.x - p.x, n.obj.position.z - p.z);
+    if (n.fixed && !n.ko) continue;
     if (n.ko && n.lootable && d < 2.2) return { type: 'pockets', n };
     if ((n.offer || n.client) && d < 2.4 && !n.ko && n.state !== 'fight' && (!best || best.type === 'npc' || n.offer)) return { type: 'npc', n };
     if ((n.role === 'boss' || n.role === 'fence') && d < 2.8 && !n.ko && n.state !== 'fight') return { type: n.role, n };
@@ -618,7 +624,8 @@ function target() {
     if (['mate', 'friend', 'worker'].includes(n.role)) continue;
     const own = (!best || best.type === 'npc') && d < 2.2 && !n.ko && n.state !== 'fight' && biz.actionFor(n);
     if (own) return { type: own, n };
-    if ((!best || best.type === 'npc') && under.canSell(n) && d < 2 && !n.ko && n.state !== 'fight') return { type: 'sell', n };
+    if ((!best || best.type === 'npc') && n.role === 'bewohner' && !n.homeless && !n.mugger && !n.offer && !n.client && !n.robbed && d < 2 && !n.ko && n.state !== 'fight' && n.state !== 'flee') return { type: 'meet', n };
+    if ((!best || best.type === 'npc') && under.canSell(n) && d < 2 && !n.ko && n.state !== 'fight') return { type: 'meet', n };
     if (n.role === 'dealer' && d < 2.6 && !n.ko && n.state !== 'fight') return { type: 'dealer', n };
     if (!best && d < 2 && !n.ko && n.state !== 'fight') best = { type: 'npc', n };
   }
@@ -628,61 +635,50 @@ function act() {
   if (!running || menuOpen || P.ko) return;
   const t = target(); if (!t) return;
   switch (t.type) {
+    case 'door': if (careers.doorTalk(t.room)) break; if (canEnter(t.room)) inside.enter(t.room); break;
+    case 'raus': inside.leave(); break;
+    case 'stairs': floorMenu(t); break;
+    case 'immo': eco.open(inside.now.room); break;
+    case 'kasse': { const r = inside.now.room; if (r.special === 'police') { careers.station(); break; } if (t.shop === 'casino' && r.shop !== 'casino') break; street.till(r, r.shop || t.shop); break; }
+    case 'parzelle': openMenu('🏗️ Grundstück', `<p><b>${DISTRICTS[inTown()].n}</b></p><p>Hier kannst du fertige Gebäude aufstellen, vom Wohnwagen bis zum Hochhaus.</p>` + big('eco:buyland:' + t.parcel, `Kaufen · ${euro(eco.landPrice(t.parcel))}`, S.money < eco.landPrice(t.parcel))); break;
+    case 'rathaus': isOpen('rathaus', S.time) ? careers.townhall() : toast(`🏛️ Geöffnet ${hoursText('rathaus')}.`); break;
+    case 'bank': eco.bank(); break;
+    case 'tresor': vault(); break;
+    case 'klinik': openMenu('🏥 Krankenhaus', `<p>Dein Geld: <b>${euro(S.money)}</b></p>` + line('🩺', 'Komplett zusammenflicken', 'Gesundheit wieder voll', 'me:heal', '35 €', S.money < 35 || S.hp > 98) + line('💉', 'Ausnüchtern', 'Rausch sofort weg', 'me:sober', '15 €', S.money < 15)); break;
+    case 'kirche': used.set(t.id, clock + 60); add('fun', 12); districts.respect(inTown(), 1.5); toast(pick(['🙏 „Mein Sohn, das dauert jetzt länger.“', '🙏 Der Pfarrer hört zu. Und schluckt.', '🙏 Dir ist leichter ums Herz.'])); break;
+    case 'slot': gamble('slot'); break;
+    case 'table': gamble('karten'); break;
+    case 'herd': if (S.inv.roh) { S.inv.roh--; S.inv.wurst = (S.inv.wurst || 0) + 1; sfx.sizzle(); P.action = 'Interact'; P.use = 1.2; toast('🌭 In der Pfanne gebraten. Geht auch.'); } else if (S.goods.wild) { S.goods.wild--; S.inv.eintopf = (S.inv.eintopf || 0) + 2; sfx.sizzle(); toast('🍲 Zwei Portionen Wildeintopf!'); } else toast('🍳 Rohe Wurst oder Wildfleisch wäre gut.'); break;
+    case 'dusche': used.set(t.id, clock + 60); add('fun', 10); add('high', -15); play('splash'); toast('🚿 Frisch wie lange nicht.'); break;
+    case 'spass': used.set(t.id, clock + 25); add('fun', 20); play('wood'); toast(pick(['🎱 Du gewinnst gegen dich selbst.', '⚽ Tooor!', '🎱 Die Acht fällt. Aus Versehen.'])); break;
+    case 'pump': used.set(t.id, clock + 30); if (eco.spend(12, 'Tanken')) toast('⛽ Vollgetankt. Riecht nach Freiheit.'); break;
+    case 'game': hunt.skin(t.a); break;
+    case 'traffic': hijack(t.c); break;
+    case 'meet': street.meet(t.n); break;
     case 'grow': {
-      const b = t.p, g = GROW[b.t], sup = SUPPLY[g.need];
-      if (b.g === undefined) {
-        if ((S.supply[g.need] || 0) < g.n) { toast(`Dir fehlt ${g.n}× ${sup.n}. Gibt's im Baumarkt.`); break; }
-        S.supply[g.need] -= g.n; b.g = g.time; play(b.t === 'brenner' ? 'pour' : 'paper'); toast(`${PIECES[b.t].i} Läuft. Fertig in ${Math.round(g.time / 60 * 10) / 10} Minuten.`);
-      } else if (b.g > 0) { toast(`Noch ${Math.ceil(b.g)} Sekunden.`); break; }
-      else {
-        S.inv[g.out] = (S.inv[g.out] || 0) + g.yield; S.stats.brewed = (S.stats.brewed || 0) + 1; if (S.stats.brewed === 1) toast('👥 Eigene Ware! Jetzt kannst du Leute mit 💼 anheuern.'); delete b.g; story.xp(10); play(b.t === 'brenner' ? 'clink' : 'paper'); toast(`${ITEMS[g.out].i} Geerntet: ${g.yield}× ${ITEMS[g.out].n}`);
-      }
-      P.action = 'PickUp_Table'; P.use = 1; plot.rebuild(S.build, PAINTS[S.paint]); save(); break;
+      const o = t.p, k = o.k || o.t, g = GROW[k], sup = SUPPLY[g.need];
+      if (o.g === undefined) {
+        if ((S.supply[g.need] || 0) < g.c) { toast(`Dir fehlt ${g.c}× ${sup.n}. Gibt's im Baumarkt.`); break; }
+        S.supply[g.need] -= g.c; o.g = g.time; play(k === 'brenner' ? 'pour' : 'paper'); toast(`${g.i} Läuft. Fertig in ${Math.round(g.time / 60 * 10) / 10} Minuten.`);
+      } else if (o.g > 0) { toast(`Noch ${Math.ceil(o.g)} Sekunden.`); break; }
+      else { S.inv[g.out] = (S.inv[g.out] || 0) + g.yield; S.stats.brewed = (S.stats.brewed || 0) + 1; if (S.stats.brewed === 1) toast('👥 Eigene Ware! Jetzt kannst du Leute mit 💼 anheuern.'); delete o.g; story.xp(10); play(k === 'brenner' ? 'clink' : 'paper'); toast(`${ITEMS[g.out].i} Geerntet: ${g.yield}× ${ITEMS[g.out].n}`); }
+      P.action = 'PickUp_Table'; P.use = 1; showGrow(o); save(); break;
     }
     case 'car': stealCar(t); break;
     case 'pockets': P.yaw = Math.atan2(t.n.obj.position.x - player.position.x, t.n.obj.position.z - player.position.z); searchPockets(t.n); break;
     case 'hire': biz.hireMenu(t.n); break;
-    case 'flirt': biz.flirtMenu(t.n); break;
-    case 'gf': t.n.yaw = Math.atan2(player.position.x - t.n.obj.position.x, player.position.z - t.n.obj.position.z); biz.gfMenu(t.n); break;
     case 'puff': biz.puffMenu(); break;
-    case 'van': biz.crewMenu(); break;
-    case 'forsale': buyLot(); break;
     case 'friend': saga.talk(t.n); break;
     case 'worker': t.n.yaw = Math.atan2(player.position.x - t.n.obj.position.x, player.position.z - t.n.obj.position.z); biz.workerMenu(t.n); break;
     case 'exit': exitCar(); break;
-    case 'mode': case 'barber': openTailor(t.type, t); break;
-    case 'sell': under.sell(t.n); break;
     case 'boss': play('lever', { vol: 0.4 }); if (S.gang?.id !== t.n.spot.gang) say(t.n.obj, L.boss[0]); else say(t.n.obj, L.boss[S.gang.debt ? 3 : 1]); under.bossMenu(t.n.spot.gang); break;
     case 'fence': say(t.n.obj, pick(L.fence)); under.fenceMenu(); break;
     case 'pet': { const a = t.a; a.happy = 3; P.yaw = Math.atan2(a.obj.position.x - player.position.x, a.obj.position.z - player.position.z); P.action = 'PickUp_Table'; P.use = 1.2; add('fun', 6); play(a.kind === 'dog' ? 'dog_bark' : 'cat_meow', { at: a.obj.position }); for (let i = 0; i < 4; i++) puff(a.obj.position.x, 1 + i * 0.2, a.obj.position.z, '#ff6a9a', 0.14, 0.9, 1); toast(a.kind === 'dog' ? 'Guter Hund! Er liebt dich. Als Einziger.' : 'Die Katze duldet dich. Kurz.'); break; }
-    case 'stash': case 'loot': {
-      used.set(t.id, clock + 240); P.action = 'PickUp_Table'; P.use = 1; story.xp(6);
-      play('wood', { vol: 0.5 }); play('paper', { delay: 0.25 });
-      const k = Math.random();
-      if (t.type === 'stash' && k < 0.55) { const m = 3 + (Math.random() * 14 | 0); S.money += m; sfx.coin(); toast(`💰 ${m} € aus der Schublade`); }
-      else if (k < 0.7) { const r = pick(['holz', 'stein', 'schrott']), m = 3 + (Math.random() * 5 | 0); S.res[r] += m; sfx.coin(); toast(`${RES[r].i} ${m} ${RES[r].n} eingesackt`); }
-      else if (k < 0.82) { const d = pick(Object.keys(DRUGS)); S.inv[d] = (S.inv[d] || 0) + 1; sfx.coin(); toast(`${DRUGS[d].i} ${DRUGS[d].n} gefunden`); }
-      else toast('Nur alte Socken.');
-      if (Math.random() < 0.55) { const g = pick(t.type === 'stash' ? ['schmuck', 'handy', 'handy'] : ['radio', 'tv', 'kupfer', 'kupfer']); S.goods[g] = (S.goods[g] || 0) + 1; later(0.7, () => toast(`${GOODS[g].i} ${GOODS[g].n} für den Hehler`)); }
-      crime.steal(); break;
-    }
-    case 'fridge': {
-      used.set(t.id, clock + 120); P.action = 'Interact'; P.use = 1;
-      play('lever', { vol: 0.6 }); play('thud', { vol: 0.35, delay: 0.1 }); many('clink', 2, 0.18, { delay: 0.3, vol: 0.4 }); play('thud', { vol: 0.5, delay: 1.1 });
-      const got = pick(['bier', 'bier', 'cola', 'roh', 'chips']); S.inv[got] = (S.inv[got] || 0) + 1; sfx.coin();
-      if (t.own) toast(`Aus deinem Kühlschrank: ${ITEMS[got].i} ${ITEMS[got].n}`);
-      else {
-        toast(`Geklaut: ${ITEMS[got].i} ${ITEMS[got].n}`); story.xp(4); crime.steal();
-      }
-      break;
-    }
-    case 'tv': used.set(t.id, clock + 30); add('fun', 14); play('lever', { vol: 0.5 }); toast(pick(['Verkaufssender: Messerblock nur heute 19,99.', 'Talkshow: „Mein Nachbar grillt mein Sofa!“', 'Autorennen. Du fieberst mit.', 'Testbild. Irgendwie beruhigend.'])); break;
+    case 'stash': case 'loot': case 'fridge': street.search(t); break;
+        case 'tv': used.set(t.id, clock + 30); add('fun', 14); play('lever', { vol: 0.5 }); toast(pick(['Verkaufssender: Messerblock nur heute 19,99.', 'Talkshow: „Mein Nachbar grillt mein Sofa!“', 'Autorennen. Du fieberst mit.', 'Testbild. Irgendwie beruhigend.'])); break;
     case 'tree': gather(t, 'holz', 'TreeChopping_Loop'); break;
     case 'rock': gather(t, 'stein', 'TreeChopping_Loop'); break;
     case 'scrap': gather(t, 'schrott', 'Interact'); break;
-    case 'store': openStore(); break;
-    case 'police': openPolice(); break;
-    case 'gunshop': openGuns(); break;
     case 'bottle': play('glass'); story.xp(1); P.action = 'PickUp_Table'; P.use = 0.9; used.set(t.id, clock + 180); t.mesh.visible = false; S.inv.leer = (S.inv.leer || 0) + 1; S.stats.bottles++; toast(`Pfandflasche! (${S.inv.leer} im Beutel)`); break;
     case 'trash': {
       used.set(t.id, clock + 90); P.action = 'PickUp_Table'; P.use = 1.1;
@@ -696,14 +692,14 @@ function act() {
       else toast('Nur Windeln und Werbung.');
       break;
     }
-    case 'sofa': play('thud', { vol: 0.5 }); sitting = t; P.sit = true; player.position.set(t.x, 0, t.z); P.yaw = t.yaw ?? (t.face > 0 ? 0 : Math.PI) + (t.rot || 0); toast('Füße hoch. Du erholst dich.'); break;
+    case 'sofa': play('thud', { vol: 0.5 }); sitting = t; P.sit = true; player.position.set(t.x, 0, t.z); P.seatY = t.seatY || 0; P.yaw = t.yaw ?? (t.face > 0 ? 0 : Math.PI) + (t.rot || 0); toast('Füße hoch. Du erholst dich.'); break;
     case 'stand': standUp(); break;
     case 'grill': if (S.inv.roh > 0) { P.action = 'Interact'; P.use = 1.5; openGrill(); } else toast('Keine rohe Wurst. Kauf welche am Kiosk.'); break;
     case 'kiosk': play('clink', { vol: 0.5 }); openShop(); break;
     case 'dealer': say(t.n.obj, pick(L.dealer)); openDealer(t.n.spot); break;
     case 'toilet': used.set(t.id, clock + 40); add('fun', 5); add('high', -8); play('toilet'); toast(pick(['Du willst nicht wissen, wie es da drin aussah.', 'Erleichtert. Kein Klopapier.'])); break;
     case 'fire': add('fun', 8); used.set(t.id, clock + 20); toast('Schön warm. Riecht nach verbranntem Reifen.'); break;
-    case 'bed': S.hp = 100; add('high', -100); add('food', -12); add('drink', -10); for (const k in fx) fx[k] = 0; day = 0.3; wanted = 0; grow(120); flash('#000000'); flashT = 1.2; toast('Ausgeschlafen. Spielstand gespeichert.'); save(); break;
+    case 'bed': bedMenu(); break;
     case 'moped': P.ride = true; play('car_start', { vol: 0.25, rate: 1.5 }); break;
     case 'off': P.ride = false; P.sit = false; later(0, persist); moped.position.set(player.position.x, 0, player.position.z); player.position.x += Math.cos(P.yaw) * 1.1; player.position.z -= Math.sin(P.yaw) * 1.1; world.collide(player.position, 0.45); break;
     case 'npc': {
@@ -738,7 +734,7 @@ function drive(dt, steer) {
   P.vel = v; P.roll = sp; P.steer = clamp(steer, -1, 1);
   if (sp > 2) {
     if (Math.random() < dt * 7) puff(p.x - Math.sin(P.yaw) * (car ? 2.3 : 1), height(p.x, p.z) + 0.4, p.z - Math.cos(P.yaw) * (car ? 2.3 : 1), '#888888', 0.3, 0.6, 0.8);
-    for (const n of [...npcs]) if (!n.ko && n.role !== 'biker' && !companion(n) && n.obj.position.distanceTo(p) < (car ? 2 : 1.2) && sp > 6) { sfx.hit(n.obj.position); wanted += 1.5; if (car) { shake = 0.25; runOver(n); } else knockOut(n, true); }
+    for (const n of [...npcs]) if (!n.ko && n.role !== 'biker' && !companion(n) && n.obj.position.distanceTo(p) < (car ? 2 : 1.2) && sp > 6) { sfx.hit(n.obj.position); wantedUp(1.5); if (car) { shake = 0.25; runOver(n); } else knockOut(n, true); }
   }
   if (look.id === null && opt.follow !== 0) camYaw += Math.atan2(Math.sin(P.yaw - camYaw), Math.cos(P.yaw - camYaw)) * dt * 2.2;
 }
@@ -749,21 +745,9 @@ for (const [id, key] of [['bGas', 'gas'], ['bBrake', 'brake']]) {
 }
 
 // ---------- Anbau ----------
-function grow(dt) {
-  let changed = false;
-  for (const b of S.build) if (b.g > 0) {
-    const before = stage(b); b.g = Math.max(0, b.g - dt);
-    if (stage(b) !== before) { changed = true; if (b.g === 0) toast(`${PIECES[b.t].i} ${PIECES[b.t].n} ist fertig!`); }
-  }
-  if (changed) plot.rebuild(S.build, PAINTS[S.paint]);
-  rentT += dt;
-  if (rentT >= 60) {
-    rentT = 0;
-    const sum = S.build.reduce((v, b) => v + (PIECES[b.t]?.income || 0), 0);
-    if (sum) { S.money += sum; sfx.coin(); toast(`💰 Einnahmen aus deinem Imperium: ${sum} €`); }
-  }
-}
-let rentT = 0;
+const growers = function* () { for (const o of S.home.items) if (o.g > 0) yield o; for (const l of Object.values(S.land)) for (const o of l.items) if (o.g > 0) yield o; };
+function showGrow(o) { if (S.home.items.includes(o)) { if (inside.now?.room.home) inside.rebuild(); } else for (const [id, l] of Object.entries(S.land)) if (l.items.includes(o)) land.build(id); }
+function grow(dt) { for (const o of growers()) { const before = stageOf(o); o.g = Math.max(0, o.g - dt); if (stageOf(o) !== before) { showGrow(o); if (o.g === 0) toast(`${GROW[o.k || o.t].i} ${GROW[o.k || o.t].n} ist fertig!`); } } }
 
 // ---------- Sammeln ----------
 const hits = new Map();
@@ -781,168 +765,131 @@ function gather(t, res, action) {
   if (n >= 4) { hits.delete(t.id); used.set(t.id, clock + 90); toast('Hier ist erst mal nichts mehr zu holen.'); }
 }
 
-// ---------- Bauen ----------
-let building = null; // { t, r, del }
-// In welcher Baufläche stehst du? (-1: keine, die dir gehört)
-const areaAt = () => {
-  const p = player.position;
-  return AREAS.findIndex((A, g) => (g > 0 || S.lot) && p.x > A.x - 2 && p.x < A.x + A.nx * PLOT.cell + 2 && p.z > A.z - 2 && p.z < A.z + A.nz * PLOT.cell + 2);
-};
-const onPlot = () => areaAt() >= 0;
-// ---------- Einrichten im eigenen Wohnwagen ----------
-const atHome = () => !!world.roomAt(player.position.x, player.position.z)?.home;
-const STYLE = { '🎨 Wände': ['w', WALLS], '🟫 Boden': ['f', FLOORS], '🏠 Außenfarbe': ['o', OUTSIDE] };
-const HOME_CATS = [...Object.keys(FURN_CATS), ...Object.keys(STYLE)];
-function indoorPalette() {
-  $('cats').innerHTML = HOME_CATS.map(c => `<button data-cat="${c}" class="${c === building.cat ? 'on' : ''}">${c}</button>`).join('');
-  const st = STYLE[building.cat], h = S.home;
-  $('palette').innerHTML = st ? st[1].map((v, i) => {
-    const [kind] = st, on = h[kind === 'w' ? 'wall' : kind === 'f' ? 'floor' : 'paint'] === i, price = kind === 'o' ? 20 : v.p, have = h.own.includes(kind + i) || !price || i === 0;
-    return `<button data-style="${kind}:${i}" class="${on ? 'on' : ''}"><span style="color:${kind === 'o' ? v : v.c || '#d9d3c0'}">⬤</span>${kind === 'o' ? 'Farbe ' + (i + 1) : v.n}<small>${on ? 'aktiv' : have ? 'gehört dir' : price + '€'}</small></button>`;
-  }).join('') : FURN_CATS[building.cat].split(' ').map(k => `<button data-piece="${k}"><span>${FURN[k].i}</span>${FURN[k].n}<small>${h.store[k] ? 'im Lager: ' + h.store[k] : FURN[k].p + '€'}</small></button>`).join('');
+// ---------- Zeit ----------
+let dayMark = null;
+function passTime(min) {
+  const a = when(S.time); S.time += min; const b = when(S.time); day = b.h / 24;
+  if (b.d !== a.d) for (let d = a.d + 1; d <= b.d; d++) { eco.day(); if (d % MONTH === 0) { const r = eco.month(d * DAY); if (r) later(1.2, () => { if (!menuOpen && !P.car && !P.ride) eco.report(); else toast('📊 Monatsabrechnung liegt im 📱 Handy.'); }); } else toast(`🌅 ${when(d * DAY + 1).dayName}, ${when(d * DAY + 1).dom}. ${when(d * DAY + 1).monthName}`); if (seasonOf(d * DAY + 1) !== seasonOf(d * DAY - 9)) toast(`🍂 Es ist ${SEASONS[seasonOf(d * DAY + 1)]}.`); }
 }
-function applyStyle(code) {
-  const [kind, n] = code.split(':'), i = +n, h = S.home, price = kind === 'o' ? 20 : (kind === 'w' ? WALLS : FLOORS)[i].p, key = kind === 'w' ? 'wall' : kind === 'f' ? 'floor' : 'paint';
-  if (h[key] === i) return;
-  if (i && price && !h.own.includes(code.replace(':', ''))) {
-    if (S.money < price) { sfx.bad(); return toast(`Kostet ${price} €. So viel hast du nicht.`); }
-    S.money -= price; h.own.push(code.replace(':', '')); sfx.coin();
-  }
-  h[key] = i; play('paper'); world.refresh(0, 0); save(); indoorPalette(); $('bDel').classList.remove('on');
+// Zeit überspringen (Schlafen, Arbeiten): Stunden vergehen, Pflanzen wachsen weiter
+function skip(min, silent) { grow(min * (S.dayLen || 12) * 60 / DAY); passTime(min); if (!silent) { flash('#000000'); flashT = 1.1; } if (inside.now) later(.05, () => inside.now && inside.rebuild()); }
+function bedMenu() { const w = when(S.time), tomorrow = ((7 * 60 - w.m) % DAY + DAY) % DAY; openMenu('🛏️ Ab ins Bett', `<p>Es ist <b>${w.clock}</b>. Müdigkeit: ${Math.round(100 - S.energy)} %</p>` + big('me:sleep:' + Math.round(tomorrow), '🌅 Schlafen bis 7 Uhr') + big('me:sleep:120', '😴 Nickerchen, zwei Stunden') + big('me:sleep:' + Math.round(((20 * 60 - w.m) % DAY + DAY) % DAY), '🌙 Schlafen bis 20 Uhr') + (S.home.items.length ? '' : '')); }
+
+// ---------- Drinnen ----------
+const floorAt = p => inside.now ? inside.now.base : height(p.x, p.z);
+function refreshStale() { if (!stale.size) return; const k = stale.values().next().value; stale.delete(k); const [a, b] = k.split(':').length > 1 ? k.split(':').map(Number) : k.split(',').map(Number); world.refresh(a, b); }
+function canEnter(r) {
+  if (P.car || P.ride) return false; const type = r.shop || r.type, open = isOpen(type, S.time), mine = S.props[r.id] || r.home;
+  if (mine || r.special === 'police' || r.special === 'klinik') return true;
+  if (r.public && open) return true;
+  if (r.type === 'hq' && S.gang) return true;
+  // abgeschlossen: einbrechen
+  const night = when(S.time).h > 22 || when(S.time).h < 6; if (performance.now() - (r.ask || 0) > 5000) { r.ask = performance.now(); toast(r.public ? `🔒 Geschlossen (${hoursText(type)}). Nochmal drücken: einbrechen.` : r.type === 'hq' ? '🔒 Nur für Mitglieder. Nochmal drücken: einbrechen.' : '🔒 Fremde Wohnung. Nochmal drücken: einbrechen.'); return false; }
+  const quiet = S.gear.brech; play(quiet ? 'metal_light' : 'crash', { vol: .5 }); story.xp(3); r.broke = S.time; if (Math.random() < (quiet ? .08 : night ? .2 : .38)) { wantedUp(2.6); toast('👀 Das hat jemand gesehen!'); } return true;
 }
-const newItem = () => placeAt(building.t, player.position, P.yaw, building.r);
-function victimHome() {
-  const x = player.position.x - HOME.x + Math.sin(P.yaw) * 1.0, z = player.position.z - HOME.z + Math.cos(P.yaw) * 1.0;
-  let best = -1, bd = 1.9;
-  S.home.items.forEach((o, n) => { const d = Math.hypot(o.x - x, o.z - z) + (FURN[o.t].flat ? 0.6 : 0); if (d < bd) { bd = d; best = n; } });
-  return best;
+function entered(r) { const n = r.title || r.name; if (inside.now.floor === 0) toast(`${r.home ? '🔑' : '🚪'} ${n}${r.floors > 1 ? ` · ${r.floors} Etagen` : ''}`); camPitch = Math.min(camPitch, .42); tip('drin', '🚪 Raus geht es wieder an der Tür. Mit 🗄️ kannst du Schränke durchsuchen.'); if (r.home) tip('heim', '🛋️ Unten auf 🔨 tippen: Möbel kaufen, umstellen, Wände streichen.'); }
+function left(r) { world.update(player.position.x, player.position.z); }
+function floorMenu(t) { const { room, floor } = inside.now; if (room.floors === 2) return inside.toFloor(floor ? 0 : 1); openMenu(t.lift ? '🛗 Aufzug' : '🪜 Treppenhaus', Array.from({ length: room.floors }, (_, i) => room.floors - 1 - i).map(i => line(i ? '🏢' : '🚪', i ? `${i}. Etage` : 'Erdgeschoss', i === floor ? 'Hier bist du' : '', 'me:floor:' + i, 'Hin', i === floor)).join('')); }
+function copInside() { const d = inside.doorOf(inside.now.room).in, c = spawnNPC(d.x, d.z, 'bulle'); c.inside = true; c.state = 'fight'; c.target = P; say(c.obj, pick(L.cop)); toast('🚓 Die Polizei kommt rein!'); }
+function vault() { const r = inside.now.room, w = when(S.time); if (used.get('tresor') > clock) return toast('🔐 Leer. Das warst du.'); if (isOpen('bank', S.time)) return toast('🔐 Während der Öffnungszeit? Mutig, aber nein.'); if (!S.gear.brech) return toast('🔐 Ohne Brechstange keine Chance. Die hat Schrott-Ede.'); used.set('tresor', clock + 3000); const v = Math.round(rnd(700, 1900)); eco.book('Beute', v); play('crash'); wantedUp(8); toast(`🔐 ${euro(v)}! Und jetzt nichts wie weg!`); void r; void w; }
+const bet = { v: 10 };
+function gamble(k, text = '') { const m = Math.max(5, bet.v); openMenu(k === 'slot' ? '🎰 Einarmiger Bandit' : '🃏 Höchste Karte', `<p>Dein Geld: <b>${euro(S.money)}</b></p>${text}` + chips([5, 10, 25, 100, 500].map(v => chip(`me:bet:${v}:${k}`, v + ' €', bet.v === v))) + big('me:spin:' + k, k === 'slot' ? `Ziehen · ${m} €` : `Karte ziehen · ${m} €`, S.money < m)); }
+function special(k, r) {
+  if (k === 'waffen') return openGuns(); if (k === 'baumarkt') return openStore(); if (k === 'mode' || k === 'barber') return openTailor(k, player.position); if (k === 'bank') return eco.bank(); if (k === 'casino') return gamble('karten'); if (k === 'puff') return biz.puffMenu();
+  if (k === 'werkstatt') return openMenu('🔧 Werkstatt', `<p>Dein Geld: <b>${euro(S.money)}</b></p>` + [['🛞', 'Bessere Reifen', 'Mehr Halt in Kurven', 'reifen', 220], ['⚙️', 'Motor aufbohren', 'Dein Truck wird schneller', 'motor', 480]].map(([i, n, d, id, p]) => line(i, n, d, 'me:tune:' + id, S.gear[id] ? '✓' : p + ' €', S.gear[id] || S.money < p)).join(''));
 }
-function placeHome() {
-  const h = S.home;
-  if (STYLE[building.cat]) return toast('Einfach oben antippen.');
-  if (building.del) {
-    const n = victimHome(); if (n < 0) return toast('Da steht nichts zum Einpacken.');
-    const [gone] = h.items.splice(n, 1);
-    h.store[gone.t] = (h.store[gone.t] || 0) + 1; toast(`${FURN[gone.t].n} ins Lager gepackt.`); play('wood');
-  } else {
-    const it = newItem(), why = whyNot(it, h.items, player.position), stored = h.store[it.t] > 0;
-    if (why) { sfx.bad(); return toast(why); }
-    if (!stored && S.money < FURN[it.t].p) { sfx.bad(); return toast(`Kostet ${FURN[it.t].p} €. So viel hast du nicht.`); }
-    if (stored) h.store[it.t]--; else { S.money -= FURN[it.t].p; story.xp(3); sfx.coin(); }
-    h.items.push(it); play('plank', { vol: 0.6 }); P.action = 'Interact'; P.use = 0.6;
-  }
-  indoor3d.ghostKey = '-'; indoor3d.rebuild(h.items); indoorPalette(); markPiece(); save();
+function hijack(c) { P.action = 'Interact'; P.use = .8; const mesh = traffic.take(c); wantedUp(3); story.xp(10); play('car_horn', { vol: .5 }); const n = spawnNPC(mesh.position.x + 1.8, mesh.position.z + 1.8, 'bewohner'); if (Math.random() < .35) { n.brave = true; n.state = 'fight'; n.target = P; } else { n.state = 'flee'; n.t = 8; } say(n.obj, pick(L.alarm)); world.parkCar(mesh, mesh.rotation.y); const t = world.loose.things.find(q => q.car.mesh === mesh); if (t) enterCar(t); }
+function chat(n) {
+  if (story.deliver(n) || story.talk(n)) return; n.yaw = Math.atan2(player.position.x - n.obj.position.x, player.position.z - n.obj.position.z); n.state = 'idle'; n.t = 4; const ruf = districts.ruf(inTown());
+  if (S.pol.run && !n.voted) { n.voted = true; const ok = Math.random() < .6 + ruf / 200; S.pol.run.v = clamp(S.pol.run.v + (ok ? 1.6 : -.6), 0, 95); toast(ok ? '🗳️ „Meine Stimme hast du!“' : '🗳️ „Politiker? Pfui.“'); }
+  if (ruf < -35) { say(n.obj, pick(L.snob)); toast(`😠 In ${DISTRICTS[inTown()].n} mag dich keiner.`); } else if (Math.random() < 0.25 && S.inv.kippe > 0) { S.inv.kippe--; S.money += 2; say(n.obj, L.kippe[0]); } else if (Math.random() < 0.2) { S.inv.bier = (S.inv.bier || 0) + 1; say(n.obj, L.gift[0]); } else say(n.obj, pick(n.snob ? L.snob : n.homeless ? L.homeless : n.gang ? L.gangchat : L.chat));
+  add('fun', 3); districts.respect(inTown(), .8);
 }
-const worth = k => k === 'geld' ? S.money : S.res[k];
-const pay = (k, v) => { if (k === 'geld') S.money += v; else S.res[k] += v; };
-const costText = c => Object.entries(c).map(([k, v]) => `${v}${k === 'geld' ? '€' : RES[k].i}`).join(' ') || 'gratis';
+
+// ---------- Handy und Befehle ----------
+function phone() {
+  const d = inTown(), ruf = districts.ruf(d); openMenu('📱 Dein Handy', `<p>📍 <b>${placeName(player.position)}</b> · ${when(S.time).dayName}, ${when(S.time).clock}</p>` + bar('Zustand hier', districts.bloom(d)) + bar('Dein Ruf hier', 50 + ruf / 2) +
+    line('🏢', 'Immobilien', 'Häuser, Mieter, Läden, Land, Bank', 'eco:list', 'Öffnen') + line('👥', 'Deine Leute', 'Anheuern, einteilen, Missionen', 'me:crew', 'Öffnen') + line('🏴', 'Gangs und Gebiete', 'Frieden, Angriff, eigene Gebiete', 'gang:menu', 'Öffnen') + line('🏢', S.firm ? S.firm.n : 'Firma', S.firm ? 'Chefetage' : 'im Rathaus oder hier gründen', 'job:firm', 'Öffnen') + line('🤫', 'Einfluss kaufen', 'Polizei, Richter, Zeitung', 'job:influence', 'Öffnen') + line('🪢', 'Entführung', S.hostage ? S.hostage.name : 'niemand da', 'st:hostage', 'Öffnen', !S.hostage) + line('📊', 'Viertel', 'Wie geht es den Orten?', 'me:places', 'Ansehen'));
+}
+function places() { openMenu('📊 Viertel und Orte', Object.entries(DISTRICTS).filter(([, d]) => d.t !== 'gang' && d.t !== 'land').map(([k, d]) => `<p><b>${d.n}</b></p>` + bar('Zustand', districts.bloom(k)) + bar('Ruf', 50 + districts.ruf(k) / 2)).join('')); }
+function command(cmd) {
+  const a = cmd.split(':'), [area, ...rest] = a;
+  if (area === 'eco') return eco.button(rest); if (area === 'st') return street.button(rest); if (area === 'job') return careers.button(rest); if (area === 'gang') return gangs.button(rest);
+  const [what, x, y] = rest;
+  if (what === 'crew') return biz.crewMenu(); if (what === 'phone') return phone(); if (what === 'places') return places(); if (what === 'floor') { closeMenu(); return inside.toFloor(+x); }
+  if (what === 'sleep') { const m = +x || 1440; closeMenu(); skip(m); S.energy = clamp(S.energy + m / 4.4, 0, 100); S.hp = clamp(S.hp + m / 5, 0, 100); add('high', -100); add('food', -m / 34); add('drink', -m / 40); for (const k in fx) fx[k] = 0; wanted = Math.max(0, wanted - m / 90); toast(`😴 Aufgewacht um ${when(S.time).clock}. Spielstand gespeichert.`); return save(); }
+  if (what === 'heal' && eco.spend(35, 'Krankenhaus')) { S.hp = 100; toast('🩺 Wie neu. Fast.'); return closeMenu(); } if (what === 'sober' && eco.spend(15, 'Krankenhaus')) { S.high = 0; return closeMenu(); }
+  if (what === 'bet') { bet.v = +x; return gamble(y); } if (what === 'spin') { if (S.money < bet.v) return; eco.book('Glücksspiel', -bet.v); let txt; if (x === 'slot') { const I = ['🍺', '🍒', '🔔', '💎', '7️⃣'], q = [pick(I), pick(I), pick(I)], same = q[0] === q[1] && q[1] === q[2], two = q[0] === q[1] || q[1] === q[2] || q[0] === q[2], w = same ? bet.v * (q[0] === '7️⃣' ? 25 : 12) : two ? Math.round(bet.v * .9) : 0; if (w) eco.book('Glücksspiel', w); play('lever'); if (w > bet.v) sfx.coin(); txt = `<p style="font-size:44px;text-align:center">${q.join(' ')}</p><p style="text-align:center">${same ? `Jackpot! +${euro(w)}` : two ? `Fast. ${euro(w)} zurück` : 'Nix.'}</p>`; } else { const me = 2 + (Math.random() * 13 | 0), he = 2 + (Math.random() * 13 | 0), n = v => v > 10 ? ['Bube', 'Dame', 'König', 'Ass'][v - 11] : v; if (me > he) { eco.book('Glücksspiel', bet.v * 2); sfx.coin(); } else if (me === he) eco.book('Glücksspiel', Math.round(bet.v / 2)); play('paper'); txt = `<p style="text-align:center;font-size:20px">Du: <b>${n(me)}</b> · Bank: <b>${n(he)}</b></p><p style="text-align:center">${me > he ? 'Gewonnen!' : me === he ? 'Gleichstand. Halber Einsatz zurück.' : 'Verloren.'}</p>`; } return gamble(x, txt); }
+  if (what === 'tune' && eco.spend(x === 'motor' ? 480 : 220, 'Werkstatt')) { S.gear[x] = 1; play('wrench'); toast('🔧 Eingebaut.'); return special('werkstatt'); }
+}
+// Neues wird Schritt für Schritt erklärt, jeder Tipp nur einmal
+function tip(k, text) { if (S.tips[k]) return; S.tips[k] = 1; later(2.8, () => toast(text)); }
+let tipT = 0;
+function tips(dt) {
+  if ((tipT -= dt) > 0) return; tipT = 2; const p = player.position, k = chunkKind(Math.floor(p.x / 64), Math.floor(p.z / 64)), d = inTown();
+  if (S.tips.ort !== d && !inside.now) { S.tips.ort = d; toast(`📍 ${placeName(p)}`); } if (S.energy < 22) tip('muede', '😴 Du wirst müde. Leg dich zu Hause ins Bett.'); if (k === 'bauland') tip('bau', '🏗️ Zwischen rot-weißen Pfosten kannst du Land kaufen und bebauen.'); if (['forest', 'berg'].includes(k)) tip('jagd', '🦌 Hier gibt es Wild. Folge den Spuren am Boden und schleich dich an. Jagdschein gibt es im Rathaus.');
+  if (d === 'zentrum' || d === 'alt') tip('stadt', '🏙️ Blechstadt! Rathaus, Bank, Casino und Polizei findest du über die Karte.'); if (S.money > 700 && S.tips.drin) tip('kauf', '🏠 Du hast genug für dein erstes Haus. Such drinnen neben der Tür das 🏠.'); if (when(S.time).dom === MONTH) tip('monat', '📊 Heute Nacht ist Monatsende. Dann kommt die Abrechnung.');
+}
+
+// ---------- Bauen: fertige Gebäude und Deko draußen, Möbel im Trailer ----------
+let building = null; // { indoor, pid, cat, t, r, mode: neu | um | weg, hold }
+const atHome = () => !!inside.now?.room.home;
+const STYLE = { '🎨 Wände': ['wall', WALLS], '🟫 Boden': ['floor', FLOORS], '🏠 Außen': ['paint', OUTSIDE], '🪵 Veranda': ['porch', PORCH] }, HOME_CATS = [...Object.keys(FURN_CATS), ...Object.keys(STYLE)];
+const priceOut = k => BUILDS[k] ? Math.round(BUILDS[k].p * careers.discount()) : DECO[k].p;
 function startBuild() {
-  const a = areaAt(), home = atHome();
-  if (!running || menuOpen || P.ko || P.ride || (a < 0 && !home)) return;
-  standUp();
-  if (home) {
-    building = { indoor: true, t: 'sofa', cat: HOME_CATS[0], r: 0, del: false, at: performance.now() };
-    document.body.classList.add('building'); $('bPaint').hidden = true; fillPalette(); return markPiece();
-  }
-  $('bPaint').hidden = false;
-  building = { t: 'wand', cat: Object.keys(CATS)[0], a, r: 0, del: false, at: performance.now() }; camPitch = Math.max(camPitch, 0.75); camDist = Math.max(camDist, 11); camYaw = P.yaw;
-  document.body.classList.add('building'); plot.outline(a);
-  fillPalette();
-  markPiece();
+  if (!running || menuOpen || P.ko || P.ride || P.car || inside.busy) return; const home = atHome(), P0 = !inside.now && parcelAt(player.position.x, player.position.z); if (!home && !S.land[P0?.id]) return; standUp();
+  building = home ? { indoor: true, t: 'sofa', cat: HOME_CATS[0], r: 0, mode: 'neu', at: performance.now() } : { pid: P0.id, t: P0.id === 'garten' ? 'blumen' : 'huette', cat: P0.id === 'garten' ? '🦩 Deko' : '🏠 Gebäude', r: 0, mode: 'neu', at: performance.now() };
+  if (!home) { if (P0.id === 'garten') building.t = 'bank'; camPitch = Math.max(camPitch, 0.62); camDist = Math.max(camDist, 13); land.outline(P0); } document.body.classList.add('building'); fillPalette(); markPiece(); tip(home ? 'moebel' : 'gebaeude', home ? '🛋️ Lauf dorthin, wo es stehen soll. Grün heißt: passt.' : '🏗️ Der Rahmen vor dir zeigt, wo es hinkommt. Grün heißt: passt.');
 }
+function stopBuild() { building = null; document.body.classList.remove('building'); land.preview(null); land.outline(null); ghost(null); save(); }
 function fillPalette() {
-  if (building.indoor) { indoorPalette(); $('palette').scrollLeft = 0; return; }
-  $('cats').innerHTML = Object.keys(CATS).map(c => `<button data-cat="${c}" class="${c === building.cat ? 'on' : ''}">${c}</button>`).join('');
-  $('palette').innerHTML = CATS[building.cat].split(' ').filter(k => (PIECES[k].lv || 1) <= levelOf(S.xp).lvl).map(k => { const p = PIECES[k]; return `<button data-piece="${k}"><span>${p.i}</span>${p.n}<small>${costText(p.cost)}</small></button>`; }).join('');
+  const cats = building.indoor ? HOME_CATS : Object.keys(LAND_CATS); $('cats').innerHTML = cats.map(c => `<button data-cat="${c}" class="${c === building.cat ? 'on' : ''}">${c}</button>`).join(''); const h = S.home;
+  if (building.indoor) { const st = STYLE[building.cat]; $('palette').innerHTML = st ? st[1].map((v, i) => { const on = h[st[0]] === i, have = !v[1] || h.own.includes(st[0] + i); return `<button data-style="${st[0]}:${i}" class="${on ? 'on' : ''}"><span style="color:${st[0] === 'porch' ? '#a8804f' : st[0] === 'floor' ? v[2][0] : v[2]}">⬤</span>${v[0]}<small>${on ? 'aktiv' : have ? 'gehört dir' : v[1] + ' €'}</small></button>`; }).join('') : FURN_CATS[building.cat].split(' ').map(k => `<button data-piece="${k}"><span>${FURN[k].i}</span>${FURN[k].n}<small>${h.store[k] ? 'im Lager: ' + h.store[k] : FURN[k].p + ' €'}</small></button>`).join(''); }
+  else $('palette').innerHTML = LAND_CATS[building.cat].filter(k => building.pid !== 'garten' || !BUILDS[k] || BUILDS[k].p < 800).map(k => { const q = BUILDS[k] || DECO[k]; return `<button data-piece="${k}"><span>${q.i}</span>${q.n}<small>${priceOut(k)} €</small></button>`; }).join('');
   $('palette').scrollLeft = 0;
 }
-$('cats').addEventListener('click', e => { const c = e.target.closest('button')?.dataset.cat; if (!c || !building) return; building.cat = c; building.del = false; building.t = building.indoor ? FURN_CATS[c]?.split(' ')[0] || building.t : CATS[c].split(' ')[0]; fillPalette(); markPiece(); });
-function stopBuild() { building = null; document.body.classList.remove('building'); plot.preview(null); plot.outline(null); indoor3d.preview(null); save(); }
+$('cats').addEventListener('click', e => { const c = e.target.closest('button')?.dataset.cat; if (!c || !building) return; building.cat = c; building.mode = 'neu'; building.hold = null; building.r = 0; building.t = building.indoor ? FURN_CATS[c]?.split(' ')[0] || building.t : LAND_CATS[c][0]; fillPalette(); markPiece(); });
 function markPiece() {
-  for (const b of $('palette').children) b.classList.toggle('on', !building.del && b.dataset.piece === building.t);
-  $('bDel').classList.toggle('on', building.del);
-  $('bDel').textContent = building.indoor ? '📦 Einpacken' : '⛏️ Abriss';
-  $('bPlace').textContent = building.del ? (building.indoor ? '📦 Einpacken' : '💥 Abreißen') : '✅ Hinstellen';
+  for (const b of $('palette').children) b.classList.toggle('on', b.dataset.style ? b.classList.contains('on') : building.mode === 'neu' && b.dataset.piece === building.t); $('bDel').classList.toggle('on', building.mode === 'weg'); $('bMove').classList.toggle('on', building.mode === 'um');
+  $('bPlace').textContent = building.mode === 'weg' ? '💰 Verkaufen' : building.mode === 'um' ? (building.hold ? '✅ Absetzen' : '🤚 Aufheben') : STYLE[building.cat] ? '👆 Oben wählen' : '✅ Hinstellen'; $('bPlace').disabled = !!STYLE[building.cat] && building.mode === 'neu';
 }
-// Das Feld vor der Figur
-function spot() {
-  const p = player.position, t = building.t, A = AREAS[building.a], [w, h] = pieceSize(t, building.r);
-  const d = BIG[t] ? 6 : PIECES[t].slot !== 'obj' ? 1.6 : 2.4;
-  const x = p.x + Math.sin(P.yaw) * d, z = p.z + Math.cos(P.yaw) * d;
-  let i = Math.round((x - A.x) / PLOT.cell - w / 2), j = Math.round((z - A.z) / PLOT.cell - h / 2);
-  // wer am Rand steht, baut auf dem letzten Feld statt ins Leere
-  const near = Math.max(A.x - x, x - A.x - A.nx * PLOT.cell, A.z - z, z - A.z - A.nz * PLOT.cell) < 4;
-  if (near) { i = clamp(i, 0, A.nx - w); j = clamp(j, 0, A.nz - h); }
-  return { t, a: building.a, r: building.r, i, j };
+const turn = () => { if (building) building.r = building.indoor ? (building.r + 45) % 360 : (building.r + 1) % 4; };
+// Was gerade vor dir liegt
+const itemsHere = () => building.indoor ? S.home.items : S.land[building.pid].items;
+function aim() {
+  const p = player.position, k = building.hold ? building.hold.k || building.hold.t : building.t;
+  if (building.indoor) { const q = { t: k, r: building.r, x: 0, z: 0 }, [w, d] = foot(q), room = inside.now.room, reach = .55 + Math.max(Math.abs(Math.sin(P.yaw)) * w, Math.abs(Math.cos(P.yaw)) * d) / 2; q.x = clamp(p.x - room.cx + Math.sin(P.yaw) * reach, -HOME.W / 2 + w / 2 + .02, HOME.W / 2 - w / 2 - .02); q.z = clamp(p.z - room.cz + Math.cos(P.yaw) * reach, -HOME.D / 2 + d / 2 + .02, HOME.D / 2 - d / 2 - .02); q.x = Math.round(q.x * 20) / 20; q.z = Math.round(q.z * 20) / 20; return q; }
+  const q = { k, r: building.r, x: 0, z: 0 }, [a, b, c, d] = rectOf(q), hw = (c - a) / 2, hd = (d - b) / 2, line2 = DECO[k]?.line, reach = Math.max(1.3, Math.abs(Math.sin(P.yaw)) * hw + Math.abs(Math.cos(P.yaw)) * hd + 1.1), A = parcelById(building.pid), g = DECO[k]?.flat || line2 ? 1.25 : .5; q.x = clamp(Math.round((p.x + Math.sin(P.yaw) * reach) / g) * g, A.x0 + hw, A.x1 - hw); q.z = clamp(Math.round((p.z + Math.cos(P.yaw) * reach) / g) * g, A.z0 + hd, A.z1 - hd); return q;
 }
-function check(s) {
-  if (!inside(s)) return 'Das ist nicht mehr dein Grundstück.';
-  const taken = new Set(S.build.flatMap(cellKeys));
-  if (cellKeys(s).some(k => taken.has(k))) return 'Da steht schon was.';
-  if (s.t === 'trailer' && S.build.some(p => p.t === 'trailer')) return 'Du hast schon einen Wohnwagen gebaut. Erst abreißen.';
-  for (const [k, v] of Object.entries(PIECES[s.t].cost)) if (worth(k) < v) return k === 'geld' ? 'Dir fehlt Geld.' : `Dir fehlt ${RES[k].n}. Sammeln oder ab zum Baumarkt.`;
-  return '';
-}
-// Was würde der Abriss treffen? Erst das gewählte Feld, dann die Nachbarn
 function victim() {
-  const p = player.position, x = p.x + Math.sin(P.yaw) * 1.6, z = p.z + Math.cos(P.yaw) * 1.6;
-  let best = -1, bd = 2.6;
-  S.build.forEach((b, n) => {
-    if ((b.a || 0) !== building.a) return;
-    let [bx, bz] = pieceCentre(b);
-    if (PIECES[b.t].slot === 'wall') { const o = [[0, -1], [-1, 0], [0, 1], [1, 0]][b.r]; bx += o[0] * PLOT.cell / 2; bz += o[1] * PLOT.cell / 2; }
-    let d = Math.hypot(bx - x, bz - z) - (BIG[b.t] ? 3 : 0);
-    if (PIECES[b.t].slot === 'floor') d += 1; // Boden zuletzt
-    if (d < bd) { bd = d; best = n; }
-  });
-  return best;
+  const p = player.position; let best = -1, bd = building.indoor ? 1.7 : 5; itemsHere().forEach((o, i) => { let dx, dz, soft = 0; if (building.indoor) { const [w, d] = foot(o), x = p.x - inside.now.room.cx + Math.sin(P.yaw) * .8, z = p.z - inside.now.room.cz + Math.cos(P.yaw) * .8; dx = Math.max(0, Math.abs(o.x - x) - w / 2); dz = Math.max(0, Math.abs(o.z - z) - d / 2); soft = FURN[o.t].flat ? .5 : 0; } else { const [a, b, c, d] = rectOf(o), x = p.x + Math.sin(P.yaw) * 1.6, z = p.z + Math.cos(P.yaw) * 1.6; dx = Math.max(a - x, 0, x - c); dz = Math.max(b - z, 0, z - d); soft = DECO[o.k]?.flat ? 1.5 : 0; } const d = Math.hypot(dx, dz) + soft; if (d < bd) { bd = d; best = i; } }); return best;
 }
+const local = q => building.indoor ? { x: player.position.x - inside.now.room.cx, z: player.position.z - inside.now.room.cz } : player.position;
+const reason = q => building.indoor ? whyNot(q, S.home.items.filter(o => o !== building.hold), local()) : whyNotLand(q, parcelById(building.pid), itemsHere().filter(o => o !== building.hold), local());
+function changed(k) { if (building.indoor) inside.rebuild(); else { land.build(building.pid); if (building.pid !== 'garten' && (BUILDS[k] || DECO[k]?.tree || true)) { const [a, b] = building.pid.split(':').map(Number); if (BUILDS[k]) redraw(a, b); } } }
 function place() {
-  if (!building) return;
-  if (building.indoor) return placeHome();
-  if (building.del) {
-    const n = victim(); if (n < 0) return toast('Da ist nichts zum Abreißen.');
-    const [gone] = S.build.splice(n, 1);
-    for (const [k, v] of Object.entries(PIECES[gone.t].cost)) pay(k, Math.ceil(v / 2));
-    toast(`${PIECES[gone.t].n} abgerissen.`);
-  } else {
-    const s = spot(), why = check(s);
-    if (why) { sfx.bad(); return toast(why); }
-    for (const [k, v] of Object.entries(PIECES[s.t].cost)) pay(k, -v);
-    story.xp(3); S.build.push(s); P.action = 'Interact'; P.use = 0.6; holdProp('axt', 0.7);
+  if (!building || !running) return; const items = itemsHere();
+  if (building.mode === 'weg') {
+    const i = victim(); if (i < 0) return toast('Hier steht nichts von dir.'); const o = items[i], k = o.k || o.t; if (BUILDS[k]) { if (S.props[o.id]) { const id = o.id; stopBuild(); return eco.show(id); } }
+    items.splice(i, 1); const v = Math.floor((building.indoor ? FURN[k].p : DECO[k].p) * .6); eco.book('Möbel & Deko', v); sfx.coin(); toast(`💰 ${building.indoor ? FURN[k].n : DECO[k].n} verkauft: +${v} €`); changed(k); return save();
   }
-  if (building.del) { play('plank'); play('wood', { delay: 0.2 }); } else { many('hammer', 3, 0.22); play('plank', { delay: 0.65, vol: 0.6 }); }
-  plot.ghostKey = '-'; plot.rebuild(S.build, PAINTS[S.paint]); save();
+  if (building.mode === 'um' && !building.hold) { const i = victim(); if (i < 0) return toast('Hier steht nichts von dir.'); building.hold = items[i]; building.r = items[i].r; play('wood', { vol: .5 }); return markPiece(); }
+  const q = aim(), k = q.k || q.t, why = reason(q); if (why) { sfx.bad(); return toast(why); }
+  if (building.hold) { Object.assign(building.hold, { x: q.x, z: q.z, r: q.r }); const p = S.props[building.hold.id]; if (p) { p.x = q.x; p.z = q.z; } building.hold = null; play('plank', { vol: .6 }); changed(k); markPiece(); return save(); }
+  const price = building.indoor ? FURN[k].p : priceOut(k); if (building.indoor && S.home.store[k] > 0) S.home.store[k]--; else if (!eco.spend(price, BUILDS[k] ? 'Gebäude' : 'Möbel & Deko')) return;
+  if (!building.indoor) q.id = 'b' + Date.now().toString(36) + (Math.random() * 99 | 0); items.push(q); story.xp(BUILDS[k] ? 40 : 2); P.action = 'Interact'; P.use = .6; many('hammer', BUILDS[k] ? 4 : 2, .22); play('plank', { delay: .5, vol: .6 });
+  if (BUILDS[k]) { eco.built(q.id, k, q.x, q.z); districts.grow(districtAt(q), 1.5); toast(`🏗️ ${BUILDS[k].n} steht! Geh rein und such dir eine Nutzung aus.`); } else if (!building.indoor) districts.grow(districtAt(q), .15); changed(k); fillPalette(); markPiece(); save();
 }
+function applyStyle(code) {
+  const [key, n] = code.split(':'), i = +n, h = S.home, v = STYLE[building.cat][1][i]; if (h[key] === i) return; if (v[1] && !h.own.includes(key + i)) { if (!eco.spend(v[1], 'Trailer')) return; h.own.push(key + i); } h[key] = i; play('paper'); if (key === 'paint' || key === 'porch') { redraw(0, 0); toast('🏠 Draußen siehst du es sofort.'); } else inside.rebuild(); fillPalette(); markPiece(); save();
+}
+let shadow = null, shadowK = '';
+function ghost(q, ok) { if (!q) { if (shadow) scene.remove(shadow); shadow = null; shadowK = ''; return; } const f = FURN[q.t]; if (shadowK !== q.t) { if (shadow) scene.remove(shadow); shadow = new THREE.Mesh(new THREE.BoxGeometry(f.w, f.flat ? .06 : .75, f.d), new THREE.MeshBasicMaterial({ transparent: true, opacity: .45, depthWrite: false })); shadowK = q.t; scene.add(shadow); } const r = inside.now.room; shadow.position.set(r.cx + q.x, inside.now.base + (f.flat ? .08 : .42), r.cz + q.z); shadow.rotation.y = q.r * Math.PI / 180; shadow.material.color.set(ok ? '#7dff8a' : '#ff5a4a'); }
 function updateBuild() {
-  plot.update(player.position.x, player.position.z);
-  if (!building) return;
-  if (building.indoor) {
-    if (!atHome() || P.ko) return stopBuild();
-    if (STYLE[building.cat]) return indoor3d.preview(null);
-    if (building.del) { const n = victimHome(); return indoor3d.preview(n < 0 ? null : S.home.items[n], false); }
-    const it = newItem(); return indoor3d.preview(it, !whyNot(it, S.home.items, player.position));
-  }
-  const A = AREAS[building.a], q = player.position;
-  const far = Math.max(A.x - q.x, q.x - A.x - A.nx * PLOT.cell, A.z - q.z, q.z - A.z - A.nz * PLOT.cell);
-  if (far > 15 || P.ko) return stopBuild();
-  if (building.del) {
-    const n = victim(); plot.preview(n < 0 ? null : S.build[n], false);
-  } else { const s = spot(); plot.preview(s, !check(s)); }
+  if (!building) return; if (P.ko || (building.indoor ? !atHome() : inside.now || !parcelNear())) return stopBuild(); const show = building.indoor ? ghost : land.preview;
+  if (building.mode === 'neu' && STYLE[building.cat]) return show(null); if (building.mode !== 'neu' && !building.hold) { const i = victim(); return show(i < 0 ? null : itemsHere()[i], building.mode === 'um'); } const q = aim(); show(q, !reason(q));
 }
-// Grundstück nebenan kaufen (zweimal drücken)
-const LOT_PRICE = 800;
-let lotAsk = 0;
-function buyLot() {
-  if (S.money < LOT_PRICE) { sfx.bad(); return toast(`Das Grundstück kostet ${LOT_PRICE} €. Dir fehlen noch ${LOT_PRICE - S.money} €.`); }
-  if (performance.now() - lotAsk > 5000) { lotAsk = performance.now(); return toast(`Grundstück für ${LOT_PRICE} € kaufen? Nochmal drücken.`); }
-  S.money -= LOT_PRICE; S.lot = estate.lot = true; sfx.coin(); story.xp(60); world.refresh(Math.floor(PLOT.x / CHUNK), Math.floor(PLOT.z / CHUNK)); save();
-  toast('🏗️ Gehört dir! Hier kannst du jetzt dein Imperium bauen.');
-}
-function paintTrailer() {
-  if (S.money < 5) return toast('Farbe kostet 5 €.');
-  S.money -= 5; S.paint = (S.paint + 1) % PAINTS.length; sfx.coin(); plot.rebuild(S.build, PAINTS[S.paint]); save();
-}
+const parcelNear = () => { const A = parcelById(building.pid), p = player.position; return p.x > A.x0 - 12 && p.x < A.x1 + 12 && p.z > A.z0 - 12 && p.z < A.z1 + 12; };
 
 // ---------- Baumarkt und Wache ----------
 function openGuns() { openMenu('🔫 Waffenladen „Big Buck Guns“', `<p>Dein Geld: <b>${S.money} €</b></p>` + arms.shopRows('all')); }
@@ -952,17 +899,10 @@ function openStore() {
     `<div class="row"><span class="ico">${r.i}</span><span class="grow"><b>10 × ${r.n}</b><small>Du hast ${S.res[k]}</small></span><button data-res="${k}" ${S.money < r.p * 5 ? 'disabled' : ''}>${r.p * 5} €</button></div>`).join('') + '<p><b>Gartenecke</b></p>' + Object.entries(SUPPLY).map(([k, r]) =>
     `<div class="row"><span class="ico">${r.i}</span><span class="grow"><b>${r.n}</b><small>Du hast ${S.supply[k] || 0}</small></span><button data-supply="${k}" ${S.money < r.p ? 'disabled' : ''}>${r.p} €</button></div>`).join(''));
 }
-function openPolice() {
-  const fine = Math.ceil(wanted) * 4;
-  openMenu('🚓 Wache', wanted >= 1
-    ? `<p>„Die Nachbarn haben sich beschwert.“ Bußgeld: <b>${fine} €</b></p><p><button data-fine="${fine}" ${S.money < fine ? 'disabled' : ''}>Bezahlen</button></p>`
-    : '<p>„Gegen dich liegt nichts vor. Heute. Raus jetzt.“</p>');
-}
-
 // ---------- Klamottenladen ----------
 const BASE = { skin: '#e0a57a', hair: '#5a3618', build: 'belly', beard: true };
 function dress() {
-  const look = { ...myLook(), ...(S.gang && { ...UNIFORM[S.gang.id], hat: null, print: null, tie: null, sleeves: null, pattern: null, legPattern: null, legStripe: null, boots: false }) };
+  const look = { ...myLook(), ...(S.cop?.duty ? { shirt: '#2c4a8f', pants: '#1c2540', shoe: '#17171c', hat: 'cap', capColor: '#1c2540', tank: false, shorts: false, stain: false, stripes: false, print: null, vest: null } : S.gang && { ...UNIFORM[S.gang.id], hat: null, print: null, tie: null, sleeves: null, pattern: null, legPattern: null, legStripe: null, boots: false }) };
   const fresh2 = makeCharacter(look);
   disposeCharacter(player); player.clear();
   player.add(...fresh2.children); player.userData = fresh2.userData; player.userData.voice = 'm1'; player.userData.pitch = 0.92;
@@ -985,7 +925,7 @@ let shop = { kind: 'mode', fine: false }, shopCat = 'sets';
 const shelves = () => shop.kind === 'barber' ? BARBER : WARD;
 const stock = () => shelves()[shopCat].items.filter(o => sells(o, shop.fine));
 function openTailor(kind, pos) {
-  const fine = regionOf(Math.floor(pos.x / CHUNK), Math.floor(pos.z / CHUNK)).type === 'town';
+  const fine = regionOf(Math.floor(pos.x / CHUNK), Math.floor(pos.z / CHUNK)).type !== 'redneck';
   shop = { kind, fine }; shopCat = kind === 'barber' ? 'cut' : 'sets'; showShop();
 }
 function showShop() {
@@ -1013,7 +953,7 @@ function buyCloth(i) {
 }
 
 // ---------- Große Karte ----------
-const bigMap = new BigMap($('bigmap'), $('bigcanvas'), () => ({ player: player.position, yaw: P.yaw, moped: moped.position, truck: truck.position, mark: story.marker(), route: route?.pts, shapes: (cx, cz) => world.chunks.get(cx + ',' + cz)?.map || [] }));
+const bigMap = new BigMap($('bigmap'), $('bigcanvas'), () => ({ player: player.position, yaw: P.yaw, moped: moped.position, truck: truck.position, mark: duty || story.marker(), route: route?.pts, lands: Object.keys(S.land).map(parcelById).filter(Boolean).map(a => [a.x0, a.z0, a.x1 - a.x0, a.z1 - a.z0]), houses: Object.values(S.props).map(p => [p.k ? BUILDS[p.k].i : '🏠', p.x, p.z]), shapes: (cx, cz) => world.chunks.get(cx + ',' + cz)?.map || [] }));
 $('legend').innerHTML = '<button data-goal="">✖ Route aus</button>' + Object.entries(GOALS).map(([k, g]) => `<button data-goal="${k}">${g[0]} ${g[1]}</button>`).join('');
 
 // ---------- Wegweiser ----------
@@ -1062,14 +1002,13 @@ function closeMenu() { menuOpen = false; grill = null; $('menu').hidden = true; 
 const row = (id, label, btn, attr, off) => `<div class="row"><span class="ico">${ITEMS[id].i}</span><span class="grow"><b>${label}</b><small>${ITEMS[id].d}</small></span><button ${attr}="${id}" ${off ? 'disabled' : ''}>${btn}</button></div>`;
 function openInv() {
   const ids = Object.keys(ITEMS).filter(i => S.inv[i] > 0);
-  openMenu('🎒 Plastiktüte', arms.bagRows() + (ids.map(i => row(i, `${ITEMS[i].n} × ${S.inv[i]}`, 'Nehmen', 'data-use')).join('') || '<p>Gähnende Leere. Ab zum Kiosk.</p>') + `<p>Leergut: ${S.inv.leer || 0} (am Kiosk abgeben)</p><button class="big" data-biz="crew">👥 Deine Leute</button>`);
+  openMenu('🎒 Plastiktüte', arms.bagRows() + (ids.map(i => row(i, `${ITEMS[i].n} × ${S.inv[i]}`, 'Nehmen', 'data-use')).join('') || '<p>Gähnende Leere. Ab zum Kiosk.</p>') + `<p>Leergut: ${S.inv.leer || 0} (am Kiosk abgeben)</p><button class="big" data-cmd="me:phone">📱 Handy: Häuser, Leute, Macht</button>`);
 }
 function openShop() {
   let html = `<p>Dein Geld: <b>${S.money} €</b></p>`;
   html += `<div class="row"><span class="ico">♻️</span><span class="grow"><b>Pfand abgeben</b><small>${S.inv.leer || 0} Flaschen × 1 €</small></span><button data-pfand="1" ${S.inv.leer ? '' : 'disabled'}>Abgeben</button></div>`;
   html += SHOP.map(i => row(i, `${ITEMS[i].n} (hast ${S.inv[i] || 0})`, `${ITEMS[i].p} €`, 'data-buy', S.money < ITEMS[i].p)).join('');
-  const key = `kiosk_${Math.round(player.position.x / 64)}_${Math.round(player.position.z / 64)}`;
-  html += `<button class="big" data-biz="racket:${key}" ${biz.protect(key.replace(/_/g, ':')) ? '' : 'disabled'}>🤜 Schutzgeld eintreiben</button>`;
+
   openMenu('🏪 Kiosk „Zum Pfandkönig“', html);
 }
 let dealing = null;
@@ -1097,6 +1036,7 @@ function flip() {
 $('menu').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   play('metal_light', { vol: 0.12, rate: 1.8 });
+  if (b.dataset.cmd) return command(b.dataset.cmd);
   if (b.dataset.saga) return saga.button(b.dataset.saga);
   if (b.dataset.reset) return askReset(b);
   if (b.dataset.biz) return biz.button(b.dataset.biz);
@@ -1105,7 +1045,7 @@ $('menu').addEventListener('click', e => {
     const what = b.dataset.weap.split(':')[0], title = $('menuTitle').textContent;
     arms.button(b.dataset.weap);
     if (what === 'equip') return closeMenu();
-    if (title.startsWith('🧱')) return openStore();
+    if (title.startsWith('🧱') || title.startsWith('🌱')) return openStore();
     if (title.startsWith('♻')) return under.fenceMenu();
     return openGuns();
   }
@@ -1119,6 +1059,7 @@ $('menu').addEventListener('click', e => {
   if (b.id === 'flip') return flip();
   if (b.dataset.job) return story.accept();
   if (b.dataset.res) { const r = RES[b.dataset.res]; if (S.money >= r.p * 5) { S.money -= r.p * 5; S.res[b.dataset.res] += 10; sfx.coin(); openStore(); } return; }
+  if (b.dataset.len) { S.dayLen = +b.dataset.len; save(); return openHelp(); }
   if (b.dataset.fine) { S.money -= +b.dataset.fine; wanted = 0; for (const n of [...npcs]) if (n.role === 'bulle') removeNPC(n); toast('Bezahlt. Du bist wieder sauber.'); return closeMenu(); }
   if (b.dataset.use) { closeMenu(); consume(b.dataset.use); return; }
   if (b.dataset.pfand) { S.money += S.inv.leer; toast(`+${S.inv.leer} € Pfand`); S.inv.leer = 0; sfx.coin(); openShop(); return; }
@@ -1129,11 +1070,11 @@ $('menu').addEventListener('click', e => {
 });
 // Grafikstufen: Schärfe, Schatten, Sichtweiten
 const LEVELS = [
-  { pr: 1.25, shadow: false, lod: 30, small: 45, near: 45, far: 95 },
-  { pr: 1.5, shadow: false, lod: 38, small: 52, near: 52, far: 115 },
-  { pr: 1.75, shadow: true, lod: 42, small: 60, near: 60, far: 140 },
-  { pr: 2, shadow: true, lod: 50, small: 70, near: 68, far: 165 },
-  { pr: 2.5, shadow: true, lod: 58, small: 90, near: 75, far: 185 },
+  { pr: 1.25, shadow: false, lod: 26, small: 40, near: 45, far: 105 },
+  { pr: 1.5, shadow: false, lod: 32, small: 46, near: 55, far: 125 },
+  { pr: 1.75, shadow: true, lod: 36, small: 52, near: 65, far: 145 },
+  { pr: 2, shadow: true, lod: 42, small: 60, near: 75, far: 165 },
+  { pr: 2.5, shadow: true, lod: 50, small: 76, near: 85, far: 185 },
 ];
 let autoLevel = 3, ceiling = 4, fpsFrames = 0, fpsTime = 0, fpsGood = 0, fpsBefore = 0, noHelp = 0, capped = false, level = LEVELS[3];
 function applyLevel(i) {
@@ -1141,7 +1082,7 @@ function applyLevel(i) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, level.pr));
   sun.castShadow = level.shadow;
   blob.visible = !sun.castShadow;
-  scene.fog.near = level.near; scene.fog.far = level.far;
+  scene.fog.near = level.near; scene.fog.far = level.far * 2.6;
   world.lod = level.lod; world.small = level.small; world.far = level.far;
   resize();
 }
@@ -1167,13 +1108,15 @@ function autoQuality(seconds) {
 function openHelp() {
   const slider = (k, label, min = 0, max = 100, val = opt[k]) => `<label class="set"><span>${label}</span><input type="range" min="${min}" max="${max}" value="${val}" data-slide="${k}"></label>`;
   const choice = (k, label, names, val) => `<div class="set"><span>${label}</span><span>${names.map(([v, n]) => `<button data-opt="${k}:${v}" class="${val === v ? 'on' : ''}">${n}</button>`).join('')}</span></div>`;
-  openMenu('⚙️ Einstellungen', `<h4>Spiel</h4><p><button data-reset="1">🗑️ Neues Spiel</button></p><h4>Ton</h4>${slider('master', 'Gesamt')}${slider('sfx', 'Geräusche')}${slider('voice', 'Stimmen')}${slider('amb', 'Umgebung & Motoren')}
+  openMenu('⚙️ Einstellungen', `<h4>Spiel</h4><p><button data-reset="1">🗑️ Neues Spiel</button></p><div class="set"><span>Ein Spieltag dauert</span><span>${LENGTHS.map(([m, n]) => `<button data-len="${m}" class="${(S.dayLen || 12) === m ? 'on' : ''}">${n}</button>`).join('')}</span></div><h4>Ton</h4>${slider('master', 'Gesamt')}${slider('sfx', 'Geräusche')}${slider('voice', 'Stimmen')}${slider('amb', 'Umgebung & Motoren')}
   <h4>Bild</h4>${choice('q', 'Grafik', [[-1, 'Automatik'], [0, 'Sparsam'], [1, 'Mittel'], [2, 'Schön']], opt.q ?? -1)}${choice('eco', 'Akkusparmodus (30 Bilder)', [[1, 'An'], [0, 'Aus']], opt.eco ?? 0)}${choice('subs', 'Untertitel', [[1, 'An'], [0, 'Aus']], opt.subs ?? 1)}
   <h4>Steuerung</h4>${slider('sens', 'Kamera-Tempo', 40, 200, opt.sens ?? 100)}${choice('follow', 'Kamera dreht mit', [[1, 'An'], [0, 'Aus']], opt.follow ?? 1)}
   <h4>So geht's</h4><p><b>Handy:</b> links wischen zum Laufen (ganz außen = rennen), rechts wischen zum Umschauen.</p>
   <p><b>PC:</b> WASD, Shift rennen, E benutzen, F schlagen, Leertaste springen, I Tasche, M Karte, B Bauen (R drehen).</p>
-  <p><b>👥 oben rechts:</b> deine Leute einteilen (verkaufen, begleiten, Pause) und dein Wohnwagen-Business. Wen du umhaust, dem kannst du die 👖 Taschen durchsuchen. Wen du mit dem Auto überfährst, der ist nur noch platt. Unter 👥 → ⭐ Missionen siehst du, wer gerade Arbeit für dich hat: Ralle und seine Leute oder deine Kumpels in den vier Gangs. Begleiter steigen mit ein.</p>
-  <p>Autos knacken, Beute und Karren bei Schrott-Ede verkaufen. Gangs haben Reviere: beim Boss beitreten, Ware verkaufen, abzahlen. Auf dem Grundstück kannst du Hanftöpfe, Pilzkisten und eine Brennerei bauen (Zubehör im Baumarkt). Verkauf nicht in fremden Gang-Revieren. Nachbarn mit ❗ haben Aufträge. Halte deinen 🍺-Pegel oben.</p>`);
+  <p><b>📱 oben rechts:</b> dein Handy. Dort findest du Immobilien, Abrechnung, Bank, deine Leute, Gangs, Firma und gekauften Einfluss.</p>
+  <p><b>🚪 Türen:</b> Fast jedes Haus kannst du betreten. In Treppenhäusern geht es mit 🛗 in andere Etagen. Drinnen neben der Tür steht 🏠: Da kaufst du das Haus.</p>
+  <p><b>🏗️ Bauen:</b> Auf eigenem Land und im Trailer erscheint unten der Bauknopf. Läuft ein Rahmen grün mit, passt es.</p>
+  <p><b>🕐 Zeit:</b> Läden haben Öffnungszeiten, nachts schlafen die Leute. Nach ${MONTH} Tagen ist Monatsende, dann kommt die Abrechnung.</p>`);
 }
 $('menu').addEventListener('input', e => { const k = e.target.dataset.slide; if (k) { opt[k] = +e.target.value; saveOpt(); } });
 
@@ -1186,7 +1129,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyM') return $('bigmap').hidden ? openMap() : closeMenu();
   if (building && !menuOpen) {
     if (e.code === 'KeyB') return stopBuild();
-    if (e.code === 'KeyR') { building.r = (building.r + 1) % 4; return; }
+    if (e.code === 'KeyR') { turn(); return; }
     if (e.code === 'KeyE' || e.code === 'Enter') { if (!e.repeat) place(); return; }
   } else if (e.code === 'KeyB') return startBuild();
   if (e.code === 'KeyQ') return arms.cycle();
@@ -1224,14 +1167,14 @@ canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercanc
 canvas.addEventListener('wheel', e => { e.preventDefault(); camDist = clamp(camDist + e.deltaY * 0.01, 4, 18); }, { passive: false });
 const tap = (id, fn) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); if (running) fn(); });
 tap('bPunch', () => { arms.trigger(true); punch(); }); for (const e of ['pointerup', 'pointercancel', 'pointerleave']) $('bPunch').addEventListener(e, () => arms.trigger(false)); tap('bWeapon', () => arms.cycle()); tap('bJump', jump); tap('bHorn', punch);
-tap('bBuild', startBuild); tap('bPlace', place); tap('bDone', stopBuild); tap('bPaint', paintTrailer);
-tap('bRot', () => { if (building) building.r = (building.r + 1) % 4; });
-tap('bDel', () => { if (building) { building.del = !building.del; markPiece(); } });
-$('palette').addEventListener('click', e => { const b = e.target.closest('button'); if (b?.dataset.style && building) return applyStyle(b.dataset.style); if (b && building && performance.now() - building.at > 400) { building.t = b.dataset.piece; building.del = false; markPiece(); } });
+tap('bBuild', startBuild); tap('bPlace', place); tap('bDone', stopBuild); 
+tap('bRot', turn);
+tap('bDel', () => { if (building) { building.mode = building.mode === 'weg' ? 'neu' : 'weg'; building.hold = null; markPiece(); } }); tap('bMove', () => { if (building) { building.mode = building.mode === 'um' ? 'neu' : 'um'; building.hold = null; markPiece(); } });
+$('palette').addEventListener('click', e => { const b = e.target.closest('button'); if (b?.dataset.style && building) return applyStyle(b.dataset.style); if (b && building && performance.now() - building.at > 400) { building.t = b.dataset.piece; building.mode = 'neu'; building.hold = null; building.r = 0; markPiece(); } });
 $('map').addEventListener('click', openMap);
 $('mClose').addEventListener('click', closeMenu); $('mMe').addEventListener('click', () => bigMap.centre());
 $('mIn').addEventListener('click', () => bigMap.scale(1.4)); $('mOut').addEventListener('click', () => bigMap.scale(1 / 1.4));
-addEventListener('resize', () => bigMap.draw()); tap('bAct', act); tap('bInv', () => menuOpen ? closeMenu() : openInv()); tap('bHelp', () => menuOpen ? closeMenu() : openHelp()); tap('bCrew', () => menuOpen ? closeMenu() : biz.crewMenu());
+addEventListener('resize', () => bigMap.draw()); tap('bAct', act); tap('bInv', () => menuOpen ? closeMenu() : openInv()); tap('bHelp', () => menuOpen ? closeMenu() : openHelp()); tap('bCrew', () => menuOpen ? closeMenu() : phone());
 
 // ---------- Minikarte ----------
 const map = $('map').getContext('2d');
@@ -1242,12 +1185,12 @@ function drawMap() {
   map.translate(65, 65); map.rotate(camYaw - Math.PI); map.scale(s, s); map.translate(-p.x, -p.z);
   for (const c of world.chunks.values()) {
     if (Math.abs(c.X + 32 - p.x) > 110 || Math.abs(c.Z + 32 - p.z) > 110) continue;
-    map.fillStyle = KINDS[c.kind].c;
+    map.fillStyle = (KINDS[c.kind] || KINDS.wild).c;
     map.fillRect(c.X, c.Z, CHUNK, CHUNK);
     map.fillStyle = '#6d6a68'; if (hasRoad(c.cx, c.cz, 'top')) map.fillRect(c.X, c.Z, CHUNK, 9); if (hasRoad(c.cx, c.cz, 'left')) map.fillRect(c.X, c.Z, 9, CHUNK);
     for (const [x, z, w, d, col] of c.map) { map.fillStyle = col; map.fillRect(x, z, w, d); }
   }
-  for (const [x, z, w, d, col] of AREAS.map((A, g) => [A.x, A.z, A.nx * PLOT.cell, A.nz * PLOT.cell, g || S.lot ? '#ffd21f55' : '#ffffff22'])) { map.fillStyle = col; map.fillRect(x, z, w, d); }
+  for (const id of Object.keys(S.land)) { const A = parcelById(id); if (A) { map.fillStyle = '#ffd21f44'; map.fillRect(A.x0, A.z0, A.x1 - A.x0, A.z1 - A.z0); } } for (const v of land.views.values()) for (const [x, z, w, d, col] of v.map) { map.fillStyle = col; map.fillRect(x, z, w, d); }
   const dot = (x, z, c, r = 2.6) => { map.fillStyle = c; map.beginPath(); map.arc(x, z, r, 0, 6.29); map.fill(); };
   for (const n of npcs) dot(n.obj.position.x, n.obj.position.z, n.gang ? GANGS[n.gang].color : n.role === 'bulle' ? '#1f4fff' : n.role === 'dealer' ? '#c44dff' : n.state === 'fight' ? '#ff2a2a' : '#ffffff');
   dot(moped.position.x, moped.position.z, '#ff8a1f', 3);
@@ -1256,7 +1199,8 @@ function drawMap() {
     route.pts.forEach((q, i) => i ? map.lineTo(q.x, q.z) : map.moveTo(q.x, q.z)); map.stroke();
     const dx = route.to.x - p.x, dz = route.to.z - p.z, k = Math.min(1, 54 / (Math.hypot(dx, dz) * s || 1)); dot(p.x + dx * k, p.z + dz * k, '#ff3fa4', 6);
   }
-  const mk = story.marker();
+  for (const c of traffic.cars) dot(c.x, c.z, '#e8e4da', 2.2);
+  const mk = duty || story.marker();
   if (mk) { const dx = mk.x - p.x, dz = mk.z - p.z, d = Math.hypot(dx, dz), k = Math.min(1, 54 / (d * s || 1)); dot(p.x + dx * k, p.z + dz * k, '#ffd21f', 6); }
   map.restore();
   map.fillStyle = '#111'; map.beginPath(); const a = P.yaw - camYaw;
@@ -1264,17 +1208,16 @@ function drawMap() {
 }
 
 // ---------- Hauptschleife ----------
-let running = false, day = 0.3, shake = 0, hudT = 0, last = performance.now(), mopedSnd = 0;
+let running = false, day = 0.3, sunk = 1, shake = 0, hudT = 0, last = performance.now(), mopedSnd = 0;
 const camPos = new THREE.Vector3();
-let hidden = null, indoor = 0;
 let running2 = false;
 function update(dt) {
   clock += dt;
-  day = (day + dt / 600) % 1;
+  passTime(dt * DAY / ((S.dayLen || 12) * 60)); if (P.hold > 0) P.hold -= dt;
   const p = player.position;
   P.cool -= dt;
   let ix = 0, iy = 0, run = false;
-  if (!menuOpen && !P.ko) {
+  if (!menuOpen && !P.ko && !inside.busy) {
     ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + stick.x;
     iy = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0) + stick.y;
     running2 = Math.hypot(stick.x, stick.y) > (running2 ? 0.75 : 0.95);
@@ -1290,7 +1233,7 @@ function update(dt) {
     if (S.high > 30) yaw += Math.sin(clock * 2.3) * (S.high - 30) / 90; // Torkeln
     let d = Math.atan2(Math.sin(yaw - P.yaw), Math.cos(yaw - P.yaw));
     P.yaw += d * Math.min(1, dt * 14);
-    let sp = run ? 7.5 : 4;
+    let sp = (run && S.energy > 8 ? 7.5 : 4) * (inside.now ? .72 : 1);
     const push = run ? 1 : len > 0.7 ? 1 : len; // kleine Daumenwackler ändern das Tempo nicht
     if (fx.brause > 0) sp *= 1.7; else if (fx.koks > 0) sp *= 1.35; else if (fx.tuete > 0) sp *= 0.8; else if (fx.schmerz > 0) sp *= 0.85;
     if (S.food <= 0 || S.drink <= 0) sp *= 0.9;
@@ -1298,11 +1241,12 @@ function update(dt) {
     sp *= push;
     p.x += Math.sin(P.yaw) * sp * dt; p.z += Math.cos(P.yaw) * sp * dt;
     P.speed = sp; S.stats.dist += sp * dt;
-    world.collide(p, 0.45);
+    world.collide(p, inside.now ? .3 : 0.45);
     // beim Spazieren dreht die Kamera sanft mit
     if (look.id === null && iy < 0.3) if (opt.follow !== 0) camYaw += Math.atan2(Math.sin(P.yaw - camYaw), Math.cos(P.yaw - camYaw)) * dt * 0.5;
   }
-  world.update(p.x, p.z);
+  if (!inside.now) { p.x = clamp(p.x, WORLD.x0 * 64 + 90, (WORLD.x1 + 1) * 64 - 90); p.z = clamp(p.z, WORLD.z0 * 64 + 90, (WORLD.z1 + 1) * 64 - 90); }
+  world.update(p.x, p.z); if (!inside.now) refreshStale(); land.update(dt, p.x, p.z);
   P.sit = !!sitting;
   if (P.ride) {
     const turn = Math.atan2(Math.sin(P.yaw - (P.lastYaw ?? P.yaw)), Math.cos(P.yaw - (P.lastYaw ?? P.yaw))) / Math.max(dt, 0.001);
@@ -1312,12 +1256,12 @@ function update(dt) {
     const turn = Math.atan2(Math.sin(P.yaw - (P.lastYaw ?? P.yaw)), Math.cos(P.yaw - (P.lastYaw ?? P.yaw))) / Math.max(dt, 0.001);
     P.car.position.set(p.x, 0, p.z); P.car.rotation.order = 'YXZ'; P.car.rotation.y = P.yaw; P.car.rotation.x = slopeAt(p, P.yaw); rollCar(P.car, P.vel, clamp(turn / 2, -1, 1), dt, P.steer);
   }
-  player.visible = !P.car;
+  player.visible = !P.car && !(inside.now?.first);
   P.lastYaw = P.yaw;
-  const ground = height(p.x, p.z);
+  const ground = floorAt(p);
   moped.position.y = height(moped.position.x, moped.position.z);
   if (P.car) P.car.position.y = ground;
-  player.position.y = ground + (P.ride ? 0 : sitting ? 0.16 : world.inWater(p.x, p.z) ? -0.45 : 0);
+  player.position.y = ground + (P.ride ? 0 : sitting ? 0.16 + (P.seatY || 0) : world.inWater(p.x, p.z) ? -0.45 : 0);
   // Sprung: Höhe und Schwerkraft
   P.land = Math.max(0, (P.land || 0) - dt);
   if (P.air) {
@@ -1354,24 +1298,26 @@ function update(dt) {
   if (sitting) { add('hp', dt * 4); add('fun', dt * 1.5); }
   else if (S.food > 40 && S.drink > 40) add('hp', dt * 0.4);
   if (S.food <= 0 || S.drink <= 0) { S.hp -= dt * 0.8; if (S.hp <= 0) blackout('Umgekippt. Iss was und halt deinen Pegel!', true); }
-  wanted = Math.max(0, wanted - dt * 0.08);
+  S.energy = clamp(S.energy - dt * (DAY / ((S.dayLen || 12) * 60)) / 60 * 4.6, 0, 100); if (S.energy <= 0) { S.energy = 18; blackout('Vor Müdigkeit umgekippt.', true); }
+  wanted = Math.max(0, wanted - dt * 0.08 * (careers.bought('polizei') ? 3 : 1));
   arms.update(dt); arms.pose();
 
-  updateBuild();
-  grow(dt);
+  updateBuild(); grow(dt); careers.update(dt); street.update(dt); gangs.update(dt); hunt.update(dt); traffic.update(dt); people.update(dt); inside.update(dt, sunk, scene.background); tips(dt);
+  if (P.car && !inside.now) traffic.push(p, 1.3);
+  { const bx = world.moving.boxes; bx.length = 0; for (const c of traffic.cars) if (Math.hypot(c.x - p.x, c.z - p.z) < 14 && !P.car) { const h = c.d % 2 === 0; bx.push([c.x - (h ? 2 : .9), c.z - (h ? .9 : 2), c.x + (h ? 2 : .9), c.z + (h ? .9 : 2)]); } }
   under.update(dt);
   biz.update(dt);
   saga.update(dt);
-  ambience.update(dt, { day, storm: story.storm(), yaw: camYaw });
-  crime.update(dt); story.update(dt, clock); ripple(dt);
+  ambience.update(dt, { day, storm: weather.storm || weather.kind === 'regen', yaw: camYaw });
+  story.update(dt, clock); ripple(dt);
   populate(dt);
   for (const a of life.list) { const q = a.obj.position, h = height(q.x, q.z); q.y += h - (a.floor || 0); a.floor = h; }
   for (const n of [...npcs]) {
     updateNPC(n, dt); if (!npcs.includes(n)) continue; // platte Leute verschwinden irgendwann
-    n.obj.position.y = n.riding ? n.ry : height(n.obj.position.x, n.obj.position.z) + (n.flat ? 0.09 : 0);
+    n.obj.position.y = n.riding ? n.ry : (n.inside && inside.now ? inside.now.base + (n.floorY || 0) + (n.sit ? .14 : 0) : height(n.obj.position.x, n.obj.position.z)) + (n.flat ? 0.09 : 0);
     // Schatten nur für Leute in der Nähe (spart Leistung am Handy)
     n.obj.userData.mesh.castShadow = n.obj.position.distanceTo(p) < 24;
-    n.obj.userData.head.scale.setScalar(fx.pilz > 0 ? 1.8 + Math.sin(clock * 3 + n.yaw) * 0.3 : 1);
+    n.obj.userData.bones.Head.scale.setScalar(fx.pilz > 0 ? 1.8 + Math.sin(clock * 3 + n.yaw) * 0.3 : 1);
   }
 
   // Feuer qualmen
@@ -1397,30 +1343,30 @@ let camRise = 0;
 function environment(dt) {
   const p = player.position;
   // Tag/Nacht: 0.25 morgens, 0.5 mittags, 0.75 abends
-  const h = Math.sin((day - 0.2) * Math.PI * 2 * 0.8);
-  const light = clamp(h * 1.6 + 0.25, 0, 1), dusk = clamp(1 - Math.abs(light - 0.45) * 2.4, 0, 1);
-  scene.background.copy(NIGHT).lerp(DAYSKY, light).lerp(DUSK, dusk * 0.6);
-  if (story.storm()) scene.background.lerp(new THREE.Color('#4a5568'), 0.75);
-  scene.fog.color.copy(scene.background);
-  skyU.top.value.set('#4f9fe8').multiplyScalar(0.15 + light * 0.85).lerp(scene.background, story.storm() ? 0.9 : dusk * 0.5);
-  sky.position.set(p.x, 0, p.z); hills.position.set(p.x, height(p.x, p.z) * 0.7, p.z);
-  for (const m of hillMats) m.color.copy(GREEN).multiplyScalar(0.25 + light * 0.75).lerp(scene.background, m.userData.mix);
-  rockMat.color.setScalar(0.25 + light * 0.75).lerp(scene.background, 0.2);
-  sunBall.position.set(p.x + 150, 30 + light * 80, p.z - 210); sunBall.visible = light > 0.1 && !story.storm();
+  const light = sunk = daylight(S.time), dusk = clamp(1 - Math.abs(light - 0.42) * 2.6, 0, 1), grey = weather.mood.grey, indoors = inside.now;
+  weather.update(dt, S.time, camera.position, !!indoors);
+  scene.background.copy(NIGHT).lerp(DAYSKY, light).lerp(DUSK, dusk * 0.6 * (1 - grey)); CLOUDY.set('#8f9aa6').multiplyScalar(.12 + light * .88); scene.background.lerp(CLOUDY, grey * .85); if (weather.bolt > .5) scene.background.lerp(WHITE, .5);
+  scene.fog.color.copy(scene.background); scene.fog.near = level.near * (1 - weather.mood.fog * .8); scene.fog.far = level.far * (2.6 - weather.mood.fog * 1.75);
+  skyU.top.value.set('#4f9fe8').multiplyScalar(0.1 + light * 0.9).lerp(scene.background, Math.max(grey * .92, dusk * 0.5));
+  sky.position.set(p.x, 0, p.z); sky.scale.setScalar(6); horizon.update(p, scene.background, light * (1 - grey * .3), level.far, uSnow.value);
+  { const a = clamp((when(S.time).h - 5.5) / 15, 0, 1) * Math.PI; sunBall.position.set(p.x + Math.cos(a) * 900, 60 + Math.sin(a) * 620, p.z - 560); sunBall.scale.setScalar(4); sunBall.visible = light > 0.1 && grey < .6; }
   uTime.value = clock;
+  uNight.value = clamp(1.15 - light * 1.7, 0, 1);
   uSky.value.copy(scene.background).multiplyScalar(0.25 + light * 0.75);
-  hemi.intensity = 0.75 + light * 0.75; sun.intensity = 0.55 + light * 2.65;
+  signLight(.08 + uNight.value * .62);
+  hemi.intensity = indoors ? 1.35 : 0.72 + light * 0.78 + grey * .15; sun.intensity = indoors ? 1.1 : (0.5 + light * 2.7) * (1 - grey * .78);
   if (light < 0.12) sun.color.copy(MOON); else sun.color.copy(SUNDAY).lerp(SUNLOW, dusk);
   const sh = height(p.x, p.z);
-  sun.position.set(p.x + 26, sh + 20 + light * 14, p.z + 16); sun.target.position.set(p.x, sh, p.z);
+  { const a = clamp((when(S.time).h - 5.5) / 15, .12, .88) * Math.PI; sun.position.set(p.x + Math.cos(a) * 30, sh + 16 + Math.sin(a) * 22, p.z + 17); } sun.target.position.set(p.x, sh, p.z);
   clouds.position.set(p.x, 0, p.z);
   for (const c of clouds.children) { c.position.x += dt * 1.5; if (c.position.x > 230) c.position.x = -230; }
 
-  const room = world.roomAt(p.x, p.z);
-  if (hidden !== (room?.top || null)) { if (hidden) hidden.visible = true; hidden = room?.top || null; }
-  if (hidden) hidden.visible = false;
-  indoor += ((room ? 1 : 0) - indoor) * Math.min(1, dt * 4);
-  const pitch = camPitch + (Math.max(camPitch, 0.98) - camPitch) * indoor, dist = camDist + (Math.min(camDist, 7) - camDist) * indoor;
+  GLOW.color.setScalar(indoors ? 1.1 : 1.25 - light * 0.45);
+  clouds.visible = !indoors; if (camera.near !== (indoors ? .06 : .3)) { camera.near = indoors ? .06 : .3; camera.updateProjectionMatrix(); }
+  shake = Math.max(0, shake - dt); world.detail(p.x, p.z);
+  if (indoors) { inside.camera(camera, camYaw, Math.min(camPitch - .12, building ? .62 : .55), building ? 3.3 : camDist < 5 ? camDist * .5 : 2.7, dt); if (shake > 0) camera.position.y += rnd(-shake, shake) * .06; }
+  const pitch = camPitch, dist = camDist;
+  if (!indoors) {
   const cp = Math.cos(pitch);
   camPos.set(p.x - Math.sin(camYaw) * cp * dist, 1.8 + Math.sin(pitch) * dist, p.z - Math.cos(camYaw) * cp * dist);
   // Kamera über die Hügel heben, damit der Hang nichts verdeckt
@@ -1429,12 +1375,10 @@ function environment(dt) {
   for (const t of [0.35, 0.65, 1]) { const x = p.x + (camPos.x - p.x) * t, z = p.z + (camPos.z - p.z) * t; lift = Math.max(lift, height(x, z) + 1.4 - (1.8 + Math.sin(pitch) * dist * t)); }
   camRise += (lift - camRise) * Math.min(1, dt * 6);
   camPos.y += camRise;
-  GLOW.color.setScalar(1.25 - light * 0.45);
-  world.detail(p.x, p.z);
   camera.position.copy(camPos);
-  shake = Math.max(0, shake - dt);
   if (shake > 0 || fx.brause > 0) { const a = shake * 0.5 + (fx.brause > 0 ? 0.05 : 0); camera.position.x += rnd(-a, a); camera.position.y += rnd(-a, a); }
   camera.lookAt(p.x, gh + (building ? -1.6 : 1.9), p.z); // beim Bauen rutscht das Bild über die Leiste
+  }
   camera.updateMatrixWorld();
   uHero.value.set(p.x, player.position.y + 1.1, p.z).applyMatrix4(camera.matrixWorldInverse);
   const drunk = clamp((S.high - 20) / 80, 0, 1);
@@ -1463,19 +1407,20 @@ function hud(dt) {
   const icon = arms.label(); if ($('bPunch').dataset.icon !== icon) { $('bPunch').dataset.icon = icon; $('bPunch').innerHTML = icon; }
   $('bWeapon').hidden = !(running && arms.has() && !building && !menuOpen && !P.ride && !P.car);
   if (!P.car && !P.ride) pedal.gas = pedal.brake = false;
-  $('money').textContent = S.money + ' €' + (S.gang ? ` · ${GANGS[S.gang.id].i}` : '');
+  { const w = when(S.time); $('clock').innerHTML = `<b>${w.clock}</b> ${SKIES[weather.kind][0]} ${w.dayName.slice(0, 2)}, ${w.dom}. ${w.monthName}`; $('m_energy').style.width = S.energy + '%'; $('m_wanted').textContent = wanted >= .8 ? '🚨'.repeat(Math.min(5, Math.ceil(wanted / 1.6))) : S.cop?.duty ? '👮 im Dienst' : ''; }
+  $('money').textContent = euro(S.money) + (S.gang ? ` · ${GANGS[S.gang.id].i}` : '');
   $('fx').textContent = Object.keys(fx).filter(k => fx[k] > 0).map(k => `${DRUGS[k].i}${Math.ceil(fx[k])}s`).join(' ');
   $('res').textContent = Object.entries(RES).map(([k, r]) => r.i + S.res[k]).join(' ');
   const inHome = atHome();
-  $('bBuild').hidden = !(running && !building && !menuOpen && !P.ride && !P.car && (onPlot() || inHome));
+  $('bBuild').hidden = !(running && !building && !menuOpen && !P.ride && !P.car && (S.land[parcelAt(player.position.x, player.position.z)?.id] && !inside.now || inHome));
   if ($('bBuild').dataset.home !== String(inHome)) { $('bBuild').dataset.home = inHome; $('bBuild').textContent = inHome ? '🛋️' : '🔨'; }
   const L = levelOf(S.xp);
   $('lvl').textContent = `⭐ ${L.lvl} ${RANKS[Math.min(L.lvl - 1, RANKS.length - 1)]}`; $('xp').style.width = L.rest / L.next * 100 + '%';
   updateRoute();
-  $('quest').textContent = route ? `${goalOf(route)[0]} ${goalOf(route)[1]} · ${Math.round(length(route.pts))} m ✖` : story.line() || saga.line();
+  $('quest').textContent = route ? `${goalOf(route)[0]} ${goalOf(route)[1]} · ${Math.round(length(route.pts))} m ✖` : duty ? `📻 Einsatz · ${Math.round(Math.hypot(duty.x - player.position.x, duty.z - player.position.z))} m` : story.line() || saga.line();
   $('quest').classList.toggle('routing', !!route);
   const t = running && !menuOpen && !P.ko && !building ? target() : null;
-  $('bAct').hidden = !t; const lab = t && (t.type === 'car' && t.car.mesh.userData.own ? ['🛻', 'Fahren'] : LABEL[t.type]); if (t) { const h = `<b>${lab[0]}</b><small>${lab[1]}${touch ? '' : ' [E]'}</small>`; if ($('bAct').dataset.h !== h) { $('bAct').dataset.h = h; $('bAct').innerHTML = h; } }
+  $('bAct').hidden = !t; const lab = t && (t.type === 'car' && t.car.mesh.userData.own ? ['🛻', 'Fahren'] : t.type === 'door' && t.room.home ? ['🔑', 'Heim'] : LABEL[t.type] || ['👉', 'Los']); if (t) { const h = `<b>${lab[0]}</b><small>${lab[1]}${touch ? '' : ' [E]'}</small>`; if ($('bAct').dataset.h !== h) { $('bAct').dataset.h = h; $('bAct').innerHTML = h; } }
   drawMap();
 }
 
@@ -1496,17 +1441,13 @@ function frame(now) {
 function boot(data) {
   load(data && data.S);
   player.userData.voice = 'm1'; player.userData.pitch = 0.92; if (S.look || S.outfit || S.gang) dress(); applyOpt();
-  // alte Spielstände: aus dem übernommenen Laden wird dein eigener Wohnwagen
-  if (S.puff) { S.van ||= { girls: VAN_GIRLS.slice(0, S.puff.staff).map(g => ({ ...g })), cash: S.puff.cash }; delete S.puff; }
-  estate.van = !!S.van; estate.lot = S.lot; estate.home = S.home;
+  gangs.sync(); hooks.bloom = hooks.bloomAt;
   player.position.set(S.x, 0, S.z);
   // Motorrad und Truck stehen dort, wo du sie zuletzt gelassen hast
-  const bike = S.moped || { x: 31, z: 31.5, yaw: 0 }, pick2 = S.truck || { x: 30.3, z: 24.6, yaw: 0 };
+  const bike = S.moped || { x: 30, z: 44, yaw: 0 }, pick2 = S.truck || { x: 23, z: 51.5, yaw: 1.57 };
   moped.position.set(bike.x, height(bike.x, bike.z), bike.z); moped.rotation.y = bike.yaw;
   truck.position.set(pick2.x, height(pick2.x, pick2.z), pick2.z); world.parkCar(truck, pick2.yaw);
-  plot.rebuild(S.build, PAINTS[S.paint]);
-  indoor3d.rebuild(S.home.items);
-  world.update(S.x, S.z, true);
+  for (const c of world.chunks.values()) void c; world.update(S.x, S.z, true); land.build('garten'); for (const id of Object.keys(S.land)) land.update(1, S.x, S.z);
   requestAnimationFrame(frame);
   $('reset').hidden = !localStorage.getItem(SAVE);
   const ready = () => { if (!$('start').disabled) return; $('start').disabled = false; $('start').textContent = 'Los geht\'s'; if (data && data.running) begin(); };
@@ -1520,16 +1461,16 @@ function askReset(b) {
 }
 $('reset').addEventListener('click', e => askReset(e.currentTarget));
 function begin() { running = true; initAudio(); $('title').hidden = true; document.body.classList.add('playing'); }
-$('start').addEventListener('click', () => { begin(); toast('Dein Grundstück! Nebenan wohnt Onkel Ralle. Folg der gelben Säule ⭐.'); });
+$('start').addEventListener('click', () => { begin(); toast('Willkommen im Dosenparadies! Der große Trailer gehört dir. Geh mal rein: 🔑'); land.t = 0; });
 function persist() {
   if (!running) return;
   const spot = m => ({ x: m.position.x, z: m.position.z, yaw: m.rotation.y });
   S.moped = spot(moped); S.truck = spot(truck);
-  if (!P.ko) { S.x = player.position.x; S.z = player.position.z; }
+  if (!P.ko) { const o = inside.now ? inside.doorOf(inside.now.room).out : player.position; S.x = o.x; S.z = o.z; }
   save();
 }
 setInterval(persist, 5000);
 addEventListener('pagehide', persist);
 window.claude?.hot?.snapshot(() => ({ running, S: { ...S, x: player.position.x, z: player.position.z } }));
-if (location.hostname === 'localhost') window.__game = { saga, npcs, spawnNPC, player, P, dress, openTailor, rebuild: () => plot.rebuild(S.build, PAINTS[S.paint]), indoor3d, getS: () => S, truck, arms, ambience, under, stolen, story, crime, moped, openDealer, dealerAt, getWanted: () => wanted, setDay: v => { day = v; }, life, setCam: (y, pi, d) => { if (y === null) { camPitch = 0.42; camDist = 8.5; } else { camYaw = y; camPitch = pi; camDist = d; } }, jump, plot, bigMap, openMap, startBuild, place, stopBuild, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, P, fx, player, npcs, world, act, punch, consume, openInv, openShop, openGrill, closeMenu, chunkKind };
+if (location.hostname === 'localhost') window.__game = { saga, npcs, spawnNPC, player, P, dress, openTailor, inside, eco, careers, street, gangs, people, hunt, traffic, land, districts, weather, target, act, skip, command, startBuild, stopBuild, place, get building() { return building; }, removeNPC, enterCar, exitCar, setMode: m => { building.mode = m; }, saveNow: persist, load, closeMenu, menu: () => menuOpen, getS: () => S, truck, arms, ambience, under, stolen, story, moped, openDealer, dealerAt, getWanted: () => wanted, setDay: v => { S.time = Math.floor(S.time / DAY) * DAY + v * DAY; }, life, setCam: (y, pi, d) => { if (y === null) { camPitch = 0.42; camDist = 8.5; } else { camYaw = y; camPitch = pi; camDist = d; } }, jump, bigMap, openMap, startBuild, place, stopBuild, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, P, fx, player, npcs, world, act, punch, consume, openInv, openShop, openGrill, closeMenu, chunkKind };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});

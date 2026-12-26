@@ -1,6 +1,7 @@
 // Autos zum Klauen: eigene Netze mit drehenden Rädern
 import * as THREE from 'three';
 import { Builder, MAT, clamp } from './util.js';
+import { CARS, CARSIZE, carGeo, geo, wheelsOf } from './models.js';
 
 const tyre = new THREE.CylinderGeometry(0.46, 0.46, 0.34, 18).rotateZ(Math.PI / 2);
 const tyreMat = new THREE.MeshLambertMaterial({ color: '#1d1f23' });
@@ -31,22 +32,13 @@ export function carBody(b, color, o = {}, small = b) {
   at(small, 'box', 0, 0.5, 2.08, 1.7, 0.2, 0.18, '#c6cbd0'); at(small, 'box', 0, 0.52, -2.09, 1.7, 0.2, 0.18, '#c6cbd0');
   at(small, 'box', 0, 0.72, 2.07, 0.8, 0.16, 0.08, '#22252a'); at(small, 'box', 0, 0.76, -2.1, 0.48, 0.14, 0.03, '#f4f1e6');
 }
-// Auto zeigt nach +Z
+// Auto aus dem Paket, zeigt nach +Z. '#f4f4f4' ist ein Streifenwagen, 'taxi' ein Taxi
+let turnNo = 0;
 export function makeCar(color) {
-  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
-  const b = new Builder(), chrome = '#c6cbd0';
-  carBody(b, color);
-  b.add('box', 0.985, 0.6, -0.55, 0.02, 0.24, 0.4, '#8a5230'); // Rostfleck
-  body.add(b.mesh());
-  const wheels = [[-0.98, 1.35], [0.98, 1.35], [-0.98, -1.35], [0.98, -1.35]].map(([x, z]) => {
-    const w = new THREE.Group(); w.position.set(x, 0.46, z); g.add(w);
-    const t = new THREE.Mesh(tyre, tyreMat); t.castShadow = true; w.add(t);
-    const h = new Builder(); h.add('cyl', 0, 0, 0, 0.45, 0.38, 0.45, chrome, 0, 0, Math.PI / 2).add('box', 0, 0, 0, 0.4, 0.5, 0.08, '#8d9296').add('box', 0, 0, 0, 0.4, 0.08, 0.5, '#8d9296');
-    tread(h, 0.46, 0.34);
-    w.add(h.mesh(MAT, false, false)); w.rotation.order = 'YXZ'; return w;
-  });
-  g.userData = { body, wheels, color };
-  return g;
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body); const h = [...color].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, turnNo++), kind = color === '#f4f4f4' ? 'cop' : color === 'taxi' ? 'taxi' : CARS[Math.abs(h) % CARS.length], name = 'auto_' + kind, own = kind !== 'cop' && kind !== 'taxi';
+  const m = new THREE.Mesh(own ? carGeo(name, color) : geo(name), MAT); m.scale.setScalar(CARSIZE); m.castShadow = m.receiveShadow = true; body.add(m);
+  const wheels = wheelsOf(name).map(([wm, x, y, z]) => { const w = new THREE.Group(), t = new THREE.Mesh(geo(wm), MAT); t.scale.setScalar(CARSIZE); t.castShadow = true; w.position.set(x * CARSIZE, y * CARSIZE, z * CARSIZE); w.add(t); w.rotation.order = 'YXZ'; g.add(w); return w; });
+  g.userData = { body, wheels, color, front: wheelsOf(name).map(q => q[4]) }; return g;
 }
 // Dein Redneck-Pick-up: hochgelegt, dicke Reifen, Überrollbügel, Geweih am Kühler
 export function makeTruck() {
@@ -89,8 +81,8 @@ export function rollCar(car, speed, turn, dt, steer = 0) {
   const u = car.userData, fast = Math.abs(speed), r = u.own ? 0.62 : 0.46;
   u.steer = (u.steer || 0) + (-steer * 0.5 - (u.steer || 0)) * Math.min(1, dt * 9);
   u.spin = ((u.spin || 0) + clamp(speed / r, -11, 11) * dt) % (Math.PI * 2); // gedeckelt, sonst scheint das Rad rückwärts zu laufen
-  u.wheels.forEach((w, i) => w.rotation.set(u.spin, i < 2 ? u.steer : 0, 0));
+  u.wheels.forEach((w, i) => w.rotation.set(u.spin, (u.front ? u.front[i] : i < 2) ? u.steer : 0, 0));
   u.body.rotation.z += (turn * Math.min(1, fast / 12) * 0.07 - u.body.rotation.z) * Math.min(1, dt * 6);
   u.body.position.y = fast > 0.1 ? Math.sin(performance.now() / 45) * 0.008 : 0;
 }
-export function freeCar(car) { car.traverse(o => { if (o.geometry && o.geometry !== tyre) o.geometry.dispose(); }); }
+export function freeCar(car) { car.traverse(o => { if (o.geometry && o.geometry !== tyre && !o.geometry.userData.shared) o.geometry.dispose(); }); }

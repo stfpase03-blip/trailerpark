@@ -1,5 +1,5 @@
 // Wohngebiet, Obdachlosenlager, Gang-Hauptquartier und Schrottplatz
-import { GANGS, zoneOf } from './zones.js';
+import { GANGS, gangOf } from './zones.js';
 import { RIBS } from './util.js';
 
 function house(c, x, z, color, roof, face) {
@@ -16,13 +16,14 @@ function house(c, x, z, color, roof, face) {
     for (let i = 0; i < 6; i++) d.add('rock', x + s - 1 + i * 0.4, 1.25, f + face * 0.2, 0.28, 0.26, 0.28, i % 2 ? '#e8483a' : '#ff85b0');
   }
   c.map.push([x - w / 2, z - dp / 2, w, dp, color]);
+  c.enterable(x, z, w, dp, face > 0 ? 0 : 2, { type: 'wohnung', name: 'Einfamilienhaus', free: true });
 }
 const hedge = (c, x, z, w, dp) => { c.solid(x, z, w, 0.9, dp, '#3f7f38'); };
 
 export const PLACES = {
   friend(c) {
     const X = c.X, Z = c.Z, r = c.r;
-    const who = c.cx === 1 ? 'ralle' : c.cz === 1 ? 'tina' : 'kalle';
+    const who = c.cx === 1 ? 'ralle' : c.cx === -3 ? 'tina' : 'kalle';
     c.rect(18, 22, 36, 24, 0.035, '#a98c5c');
     c.trailer(X + 36, Z + 18, { ralle: '#e8a15c', tina: '#9fd0c7', kalle: '#c9d98f' }[who], 1, 12);
     if (who === 'ralle') { c.sofa(X + 27, Z + 30, 1); c.grill(X + 46, Z + 28); c.flamingo(X + 24, Z + 24); c.fire(X + 33, Z + 40); c.car(X + 50, Z + 46, '#b34a3a'); c.gnome(X + 45, Z + 22); }
@@ -42,7 +43,7 @@ export const PLACES = {
     c.cyl(X + 33, Z + 31, 0.3, 1.1, '#e0b21c', true); c.cyl(X + 39, Z + 31, 0.3, 1.1, '#e0b21c', true);
     for (const x of [18, 54]) c.car(X + x, Z + 48, r.pick(['#b34a3a', '#dcdcd4', '#3f6f8f']));
     c.bin(X + 52, Z + 32);
-    c.thing('puff', X + 36, Z + 31, 2.8);
+    c.enterable(X + 36, Z + 24, 22, 10, 0, { type: 'puff', name: 'Rote Laterne', public: true, shop: 'puff', step: 1.4 });
     c.map.push([X + 25, Z + 19, 22, 10, '#ff3fa4']);
   },
   suburb(c) {
@@ -69,7 +70,7 @@ export const PLACES = {
     }
     d.add('box', X + 36, 1.3, Z + 29.55, 2.4, 2.6, 0.08, '#3a5a6a').add('box', X + 36, 2.9, Z + 30.3, 4, 0.14, 1.8, '#c4398a');
     for (const s of [-1, 1]) { c.tree(X + 36 + s * 15, Z + 36, 0.9); d.add('box', X + 36 + s * 7, 0.5, Z + 42, 3, 0.14, 0.9, '#8a6a48').add('box', X + 36 + s * 7, 0.9, Z + 41.6, 3, 0.6, 0.12, '#8a6a48'); }
-    c.thing('mode', X + 36, Z + 31.2, 2.8);
+    c.enterable(X + 36, Z + 24, 22, 11, 0, { type: 'mode', name: 'Boutique Chic & Billig', public: true, shop: 'mode', step: 1.3 });
     for (let i = 0; i < 3; i++) c.car(X + 20 + i * 16, Z + 52, c.r.pick(['#2f5f9a', '#d8d8d8', '#9a2f2f']));
     c.map.push([X + 25, Z + 18.5, 22, 11, '#c4398a']);
   },
@@ -84,7 +85,7 @@ export const PLACES = {
     for (const s of [-1.6, 1.6]) { for (let i = 0; i < 8; i++) d.add('cyl', X + 36 + s, 0.9 + i * 0.22, Z + 29.75, 0.26, 0.22, 0.26, ['#c4262f', '#f4f1e6', '#2f5f9a', '#f4f1e6'][i % 4]); d.add('ball', X + 36 + s, 2.75, Z + 29.75, 0.34, 0.34, 0.34, '#c6cbd0'); }
     d.add('box', X + 30, 0.5, Z + 33, 2.6, 0.14, 0.8, '#8a6a48').add('box', X + 30, 0.9, Z + 32.6, 2.6, 0.6, 0.12, '#8a6a48');
     c.tree(X + 48, Z + 36, 0.9); c.bin(X + 44.5, Z + 27);
-    c.thing('barber', X + 36, Z + 31, 2.8);
+    c.enterable(X + 36, Z + 25, 14, 9, 0, { type: 'barber', name: 'Salon Schnittig', public: true, shop: 'barber', step: 1.3 });
     c.map.push([X + 29, Z + 20.5, 14, 9, '#2fb8c8']);
   },
   slum(c) {
@@ -109,7 +110,7 @@ export const PLACES = {
     DECOcart(c, X + 46, Z + 48); DECOcart(c, X + 18, Z + 18);
   },
   hq(c) {
-    const X = c.X, Z = c.Z, r = c.r, b = c.b, d = c.d, id = zoneOf(c.cx, c.cz), g = GANGS[id];
+    const X = c.X, Z = c.Z, r = c.r, b = c.b, d = c.d, id = gangOf(c.cx, c.cz) || 'ratten', g = GANGS[id];
     c.rect(12, 12, 48, 48, 0.03, '#8a857a');
     c.solid(X + 36, Z + 20, 24, 4.6, 10, g.color);
     b.add('box', X + 36, 4.8, Z + 20, 24.8, 0.4, 10.8, '#3a3a40').add('box', X + 36, 3.6, Z + 25.06, 14, 1.1, 0.12, g.accent);
@@ -119,7 +120,7 @@ export const PLACES = {
     // Palettenmauer, Feuertonnen, Sofas
     for (let x = 14; x <= 58; x += 4) if (x < 30 || x > 42) { c.solid(X + x, Z + 58, 3.4, 1.3, 0.7, '#8a6a48'); d.add('box', X + x, 0.8, Z + 57.6, 2.4, 0.5, 0.05, g.color); }
     c.fire(X + 24, Z + 40); c.fire(X + 48, Z + 40); c.sofa(X + 24, Z + 36, 1); c.sofa(X + 48, Z + 36, 1);
-    c.thing('boss', X + 36, Z + 27, 0.1, { gang: id });
+    c.enterable(X + 36, Z + 20, 24, 10, 0, { type: 'hq', name: 'Hauptquartier', sell: false }); c.thing('boss', X + 39, Z + 28, 0.1, { gang: id });
     if (!g.bikes) for (let i = 0; i < 3; i++) c.car(X + 18 + i * 18, Z + 50, g.color);
     for (let i = 0; i < 6; i++) c.bottle(X + r.range(16, 56), Z + r.range(28, 52));
     c.map.push([X + 24, Z + 15, 24, 10, g.color]);
@@ -140,7 +141,7 @@ export const PLACES = {
     for (let i = 0; i < 60; i++) d.add(r.pick(['box', 'rock', 'cyl', 'torus']), X + r.range(38, 50) , r.range(0.1, 1), Z + r.range(36, 46), r.range(0.3, 1.2), r.range(0.2, 0.9), r.range(0.3, 1.2), r.pick(RUST), r() * 3, r() * 3, r() * 3);
     c.circles.push([X + 44, Z + 41, 4]); c.thing('scrap', X + 44, Z + 41, 5.6);
     for (let i = 0; i < 5; i++) c.tire(X + 57, Z + 30, 0.14 + i * 0.28);
-    c.thing('fence', X + 50, Z + 23, 0.1);
+    c.enterable(X + 50, Z + 18, 8, 5, 0, { type: 'lager', name: 'Schrottbüro', sell: false }); c.thing('fence', X + 53, Z + 23, 0.1);
     c.map.push([X + 46, Z + 15.5, 8, 5, '#ffd23a']);
   },
 };

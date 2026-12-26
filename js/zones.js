@@ -14,4 +14,4 @@ export const UNIFORM = {
   ratten: { ...base, vest: '#1a1d1a', patch: '#4fd12f', shirt: '#4fd12f', pants: '#161616', shoe: '#4fd12f', style: 'mohawk', hair: '#4fd12f' },
   zahn: { ...base, patch: '#5a1a6a', shirt: '#e0b21c', pants: '#5a1a6a', shoe: '#e0b21c', style: 'cap', capColor: '#e0b21c', shades: true },
 };
-export { regionOf, zoneOf, hasRoad } from './layout.js';
+export { regionOf, zoneOf, gangOf, hasRoad } from './layout.js';

@@ -1,0 +1,108 @@
+// Großstadt und Kleinstadt: Häuserzeilen, Hochhäuser, Läden, Grundstücke
+import { TOWER, METAL, GLASS, LEAF } from './util.js';
+import { sizeOf } from './models.js';
+
+export const TINTS = ['#d8a25e', '#c96f4a', '#e8dcc0', '#8fae9a', '#b8c4d0', '#d9b8a0', '#a8584a', '#e6cf8a', '#9aa6b8', '#c9c2b4', '#7f9a8a', '#d08a78'];
+const SHOPS = { baecker: [['BÄCKEREI KRUSTE', 'BACKSTUBE MEHLWURM', 'DONUT-LOCH'], 'Frisch & knusprig', '#e0b070'], apotheke: [['APOTHEKE AM ECK', 'PILLEN-PAULE'], 'Alles auf Rezept', '#7fd09a'], buch: [['BUCHLADEN', 'COMIC-KELLER'], 'Gebraucht & billig', '#c4a27a'], elektro: [['ELEKTRO-ELLI', 'KABELSALAT'], 'Handys · Fernseher', '#7fb8e0'], supermarkt: [['SUPERMARKT', 'BILLIGHEIMER', 'SPÄTI 24'], 'Billig ist geil', '#ffd23a'], bar: [['ZUM LETZTEN BIER', 'DIE DURSTSTRECKE', 'BAR JEDER VERNUNFT'], 'Kneipe', '#ffb04a', 'neon'], diner: [['DINA’S DINER', 'BURGER-BUDE', 'FETTIGE GABEL'], 'Burger · Kaffee · Kuchen', '#ff5a5a', 'neon'], bank: [['NORDBANK'], 'Wir nehmen auch Pfand', '#9fc4e8'], mode: [['FUMMELBUDE'], 'Mode für alle', '#e88ac0'], barber: [['HAARSCHARF'], 'Friseur', '#8ad0dc'], waffen: [['SCHARF & RICHTIG'], 'Jagd · Waffen', '#b0a078'], werkstatt: [['SCHRAUBER-SCHORSCH'], 'Werkstatt', '#c0b8a8'], saloon: [['ZUM ROSTIGEN NAGEL'], 'Saloon', '#ffb04a', 'neon'], klinik: [['KRANKENHAUS'], 'Notaufnahme', '#e8f4f8'] };
+export const CARC = ['#2f5f9a', '#d8d8d8', '#1c1c22', '#9a2f2f', '#4a6a4a', '#d8a02a', '#7a7f86'];
+
+// Straßenzug entlang einer Blockkante: Häuser dicht an dicht. side: 0 vorne(+z) 1 rechts 2 hinten 3 links
+export function row(c, side, names, from, to, o = {}) {
+  const r = c.r, X = c.X, Z = c.Z; let at = from;
+  while (at < to - 3.4) {
+    const fit = names.filter(n => widths[n] <= to - at + .3); if (!fit.length) break;
+    const n = r.pick(fit), w = widths[n], m = at + w / 2, tint = r.pick(TINTS);
+    const [x, z] = side === 0 ? [m, 64 - 4.4] : side === 2 ? [73 - m, 9 + 5.6] : side === 1 ? [64 - 4.4, 73 - m] : [9 + 5.6, m];
+    const shop = o.shops && r() < o.shops ? r.pick(o.kinds || ['baecker', 'apotheke', 'buch', 'elektro', 'supermarkt', 'bar', 'diner']) : null, floors = +n[5] || 1, S = shop && SHOPS[shop], title = shop && r.pick(S[0]);
+    const h = c.house(n, X + x, Z + z, side, { tint, type: shop || (r() < .12 && floors > 1 && !o.homes ? 'buero' : 'wohnung'), floors, public: !!shop, shop, name: title || (floors > 2 ? 'Mietshaus' : 'Stadthaus') });
+    if (shop && !h.room.own) c.label(h, title, S[1], S[2], Math.min(4.2, w * .6), 3.45, S[3] || 'tafel');
+    at += w + .12;
+  }
+}
+const widths = {}, offs = { haus_2story_double: -.6, haus_4story: -.6 };
+for (const n of ['haus_1story_sign', 'haus_2story_2', 'haus_2story_balcony', 'haus_2story_center', 'haus_2story_columns', 'haus_2story_double', 'haus_2story_sign', 'haus_2story_slim', 'haus_2story_stairs', 'haus_2story_wide', 'haus_2story', 'haus_2story_gableroof', 'haus_3story_balcony', 'haus_3story_slim', 'haus_3story_small', 'haus_4story_center', 'haus_4story', 'haus_4story_wide_2doors', 'haus_4story_wide_2doors_roof', 'haus_2story_wide_2doors', 'haus_6story_stack']) widths[n] = sizeOf(n)[0];
+export const HIGH = ['haus_4story_center', 'haus_4story', 'haus_6story_stack', 'haus_3story_slim', 'haus_3story_small', 'haus_3story_balcony'], MID = ['haus_2story_balcony', 'haus_2story_center', 'haus_2story_double', 'haus_2story_slim', 'haus_3story_slim', 'haus_3story_balcony', 'haus_2story_columns', 'haus_2story_stairs'], SHOPROW = ['haus_2story_sign', 'haus_1story_sign', 'haus_2story_2', 'haus_2story_wide', 'haus_2story_slim'];
+
+// Pflaster, Bordstein, Laternen, Bäume, Hydranten, Mülleimer
+export function pavement(c, color = '#a9a59c') {
+  const { X, Z, r, d, b } = c;
+  c.rect(9, 9, 55, 55, .02, color);
+  for (let i = 0; i < 11; i++) { c.rect(9, 9 + i * 5, 55, .06, .03, '#8f8b82'); c.rect(9 + i * 5, 9, .06, 55, .03, '#8f8b82'); }
+  for (const [x, z, w, dp] of [[36.5, 9.1, 55, .3], [9.1, 36.5, .3, 55], [36.5, 63.9, 55, .3], [63.9, 36.5, .3, 55]]) b.add('box', X + x, .06, Z + z, w, .14, dp, '#c9c5ba');
+  for (const [x, z] of [[10.3, 24], [10.3, 48], [26, 10.3], [50, 10.3]]) lamp(c, X + x, Z + z);
+  for (const [x, z] of [[10.6, 34], [38, 10.6]]) { c.cyl(X + x, Z + z, .6, .95, '#4a5a52', true); c.thing('trash', X + x, Z + z, 1.5); }
+  c.cyl(X + 10.4, Z + 14, .34, .8, '#c4392f', true); d.add('ball', X + 10.4, .82, Z + 14, .36, .3, .36, '#c4392f');
+}
+export function lamp(c, x, z) { c.cyl(x, z, .16, 4.6, '#3a4048', true); c.b.add('box', x + .5, 4.6, z, 1.2, .1, .16, '#3a4048'); c.glow.add('box', x + .95, 4.52, z, .5, .08, .24, '#ffe7a8'); }
+export const cars = (c, list) => { for (const [x, z] of list) if (c.r() < .75) c.car(c.X + x, c.Z + z, c.r.pick(CARC)); };
+// Glasturm: wenige Dreiecke, aber hoch hinaus. Unten ein begehbares Foyer
+export function tower(c, x, z, w, dp, h, color, name, type = 'buero') {
+  const { b, d, r } = c, face = 0;
+  c.shell(x, z, w, dp, face, { type, floors: Math.min(9, Math.round(h / 3.5)), public: type !== 'wohnung', name, shop: type === 'bank' ? 'bank' : null, step: 1.3 }, () => {
+    c.b.add('box', x, h / 2 + 3.5, z, w, h - 7 + 7, dp, color, 0, 0, 0, TOWER).add('box', x, 1.75, z, w - .6, 3.5, dp - .6, '#6f8fa3', 0, 0, 0, GLASS).add('box', x, 3.55, z, w + .5, .4, dp + .5, '#d8d4c8');
+    c.b.add('box', x, h + 3.8, z, w + .3, .7, dp + .3, '#5a5f66').add('box', x - w * .15, h + 5.3, z, w * .4, 2.6, dp * .4, '#7a8088');
+    for (const [a, e] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) c.b.add('box', x + a * (w / 2 - .35), 1.75, z + e * (dp / 2 - .35), .7, 3.5, .7, '#d8d4c8');
+    c.b.add('box', x, 1.4, z + dp / 2 - .25, 2.6, 2.8, .1, '#22303a').add('box', x, 2.95, z + dp / 2 + .8, 4.4, .16, 1.8, '#5a5f66');
+    if (r() < .5) c.b.add('cyl', x, h + 9, z, .12, 6, .12, '#c4392f');
+  }, name);
+}
+
+export const CITY = {
+  downtown(c) {
+    const { X, Z, r } = c; pavement(c, '#b4b0a6');
+    const hot = (Math.abs(c.cx * 7 + c.cz * 13)) % 4, T = [['#c9d2d8', 'NORDBANK'], ['#8a6f5a', 'HOTEL KRONE'], ['#5f7f94', 'MEGACORP'], ['#d9cdb4', 'STADTTURM']];
+    tower(c, X + 24, Z + 23, 17, 14, 34 + r() * 24, T[hot][0], T[hot][1], hot === 0 ? 'bank' : 'buero');
+    tower(c, X + 49, Z + 22, 14, 13, 24 + r() * 22, T[(hot + 1) % 4][0], T[(hot + 2) % 4][1], 'wohnung');
+    row(c, 0, HIGH, 10, 63.5, { shops: .45 });
+    c.rect(12, 34, 48, 14, .035, '#8f9a6a');
+    for (const [x, z] of [[17, 40], [27, 43], [45, 40], [55, 43]]) c.tree(X + x, Z + z, 1);
+    c.b.add('cyl', X + 36, .3, Z + 41, 6, .6, 6, '#c9c5ba').add('cyl', X + 36, .5, Z + 41, 5.2, .3, 5.2, '#4fb0d8', 0, 0, 0, GLASS).add('cyl', X + 36, 1.1, Z + 41, .8, 1.6, .8, '#c9c5ba').add('ball', X + 36, 2, Z + 41, 1.3, .5, 1.3, '#c9c5ba'); c.circles.push([X + 36, Z + 41, 3.1]);
+    cars(c, [[14, 12.2], [30, 12.2], [44, 12.2]]);
+  },
+  cityblock(c) {
+    pavement(c); row(c, 0, HIGH, 10, 63.5, { shops: .25 }); row(c, 2, MID, 10, 63.5, { shops: .2 }); row(c, 1, HIGH, 19, 55, { shops: .15 }); row(c, 3, MID, 21, 53, { shops: .15 });
+    const { X, Z, r } = c; c.rect(22, 22, 30, 32, .035, '#7fae55'); for (let i = 0; i < 5; i++) c.tree(X + r.range(25, 49), Z + r.range(25, 50), 1); c.sofa(X + 30, Z + 40, 1); c.bin(X + 45, Z + 28); c.line(X + 38, Z + 34); c.grill(X + 34, Z + 45);
+  },
+  cityshops(c) {
+    pavement(c, '#b0a99a'); row(c, 0, SHOPROW, 10, 63.5, { shops: 1 }); row(c, 2, SHOPROW, 10, 63.5, { shops: 1 }); row(c, 1, MID, 20, 54, { shops: .5 });
+    const { X, Z, r } = c; for (let i = 0; i < 5; i++) { const x = X + 17 + i * 6.5, z = Z + 34 + (i % 2) * 8; c.d.add('cyl', x, .7, z, 1.4, .08, 1.4, '#e8e4da').add('cyl', x, .35, z, .12, .7, .12, '#8d9499').add('cone', x, 2.5, z, 3, .8, 3, r.pick(['#c4392f', '#2f8a5a', '#3f6fc4', '#ffd23a'])).add('cyl', x, 1.4, z, .08, 2.4, .08, '#c6cbd0'); c.circles.push([x, z, .7]); }
+    c.kiosk(X + 27, Z + 27); cars(c, [[14, 12.2], [46, 12.2]]);
+  },
+  citypark(c) {
+    const { X, Z, r, b } = c; c.rect(9, 9, 55, 55, .02, '#6fae48'); c.rect(34.5, 9, 4, 55, .035, '#c9b48a'); c.rect(9, 34.5, 55, 4, .036, '#c9b48a');
+    for (let i = 0; i < 26; i++) { const x = r.range(13, 61), z = r.range(13, 61); if (Math.abs(x - 36.5) > 4 && Math.abs(z - 36.5) > 4) c.tree(X + x, Z + z, r.range(.85, 1.35), r() < .2); }
+    for (const [x, z, f] of [[32, 30, 1], [41, 30, 1], [32, 43, -1], [41, 43, -1]]) { b.add('box', X + x, .5, Z + z, 2.4, .1, .6, '#8a5a34').add('box', X + x, .85, Z + z - f * .3, 2.4, .5, .08, '#8a5a34'); c.boxes.push([X + x - 1.2, Z + z - .35, X + x + 1.2, Z + z + .35]); }
+    b.add('box', X + 36.5, .8, Z + 36.5, 2, 1.6, 2, '#c9c5ba').add('cyl', X + 36.5, 2.6, Z + 36.5, .7, 2.2, .7, '#5f8f7a', 0, 0, 0, METAL).add('ball', X + 36.5, 3.9, Z + 36.5, .6, .7, .6, '#5f8f7a', 0, 0, 0, METAL).add('box', X + 36.9, 3.2, Z + 36.8, .2, 1.1, .2, '#5f8f7a', -.9, 0, 0, METAL); c.boxes.push([X + 35.5, Z + 35.5, X + 37.5, Z + 37.5]);
+    for (let i = 0; i < 60; i++) c.grow(r() < .3 ? 'Flower_3_Group' : 'Grass_Common_Short', X + r.range(10, 63), Z + r.range(10, 63), r.range(.35, .6));
+    for (const [x, z] of [[33, 14], [33, 58], [14, 33], [58, 33]]) lamp(c, X + x, Z + z);
+  },
+  rathaus(c) {
+    const { X, Z, b } = c; pavement(c, '#beb8aa');
+    c.shell(X + 36, Z + 24, 24, 12, 0, { type: 'rathaus', floors: 1, public: true, name: 'Rathaus', sell: false, step: 8.2, ceil: 3.6, special: 'rathaus' }, () => {
+      c.b.add('box', X + 36, 5.3, Z + 24, 24, 10, 12, '#e2d8c0', 0, 0, 0, TOWER).add('box', X + 36, .4, Z + 24, 24.6, .8, 12.6, '#c9c0aa').add('box', X + 36, 10.6, Z + 24, 25.2, .7, 13.2, '#c9c0aa');
+      for (let i = 0; i < 6; i++) c.b.add('cyl', X + 28.5 + i * 3, 3.9, Z + 31.6, .9, 7.4, .9, '#efe8d6'); c.b.add('box', X + 36, 7.9, Z + 31.2, 18, .8, 3, '#efe8d6').add('box', X + 36, 1.5, Z + 30.1, 2.6, 3, .1, '#5a3a24');
+      c.b.add('box', X + 36, 14, Z + 24, 5, 6.5, 5, '#e2d8c0').add('cone', X + 36, 19, Z + 24, 6.6, 4, 6.6, '#5f8f7a').add('cyl', X + 36, 15.4, Z + 26.55, 2.4, .1, 2.4, '#f4f1e6', Math.PI / 2).add('box', X + 36, 15.8, Z + 26.65, .14, .9, .04, '#222222').add('box', X + 36.3, 15.4, Z + 26.65, .6, .14, .04, '#222222');
+    }, 'RATHAUS');
+    for (const s of [-1, 1]) { c.cyl(X + 36 + s * 10, Z + 42, .14, 7, '#c6cbd0', true); b.add('box', X + 36 + s * 10 + .9, 6.2, Z + 42, 1.7, 1.1, .05, s < 0 ? '#2f5f9a' : '#d8b23a'); c.tree(X + 36 + s * 20, Z + 40, 1.1); c.tree(X + 36 + s * 20, Z + 54, 1.1); }
+    cars(c, [[22, 56], [34, 56], [46, 56]]);
+  },
+  casino(c) {
+    const { X, Z } = c; pavement(c, '#a89a94');
+    const h = c.house('haus_4story_wide_2doors', X + 36, Z + 24, 0, { tint: '#8a2f3a', type: 'casino', floors: 1, public: true, shop: 'casino', name: 'Casino Royal' });
+    c.label(h, 'CASINO ROYAL', 'Glück auf Raten', '#ffd23a', 9, 6.6, 'neon'); for (let i = 0; i < 24; i++) c.glow.add('ball', X + 26 + i * .87, 5.2 + (i % 2) * .3, Z + 28.6, .24, .24, .2, i % 2 ? '#ffd23a' : '#ff4a6a');
+    for (const s of [-1, 1]) { c.cyl(X + 36 + s * 9, Z + 33, .5, 1, '#e0b21c', true); c.tree(X + 36 + s * 18, Z + 40, .9); } cars(c, [[16, 50], [28, 50], [40, 50], [52, 50]]);
+  },
+  strip(c) {
+    const { X, Z, r } = c; pavement(c, '#9a8f98'); row(c, 2, MID, 10, 63.5, { shops: .3 });
+    c.shell(X + 36, Z + 34, 18, 11, 0, { type: 'strip', floors: 1, public: true, shop: 'strip', name: 'Pink Flamingo', step: 1.4 }, () => {
+      c.b.add('box', X + 36, 2.7, Z + 34, 18, 5.4, 11, '#3a2440', 0, 0, 0, 4).add('box', X + 36, 5.5, Z + 34, 18.8, .4, 11.8, '#1a1420').add('box', X + 36, 1.4, Z + 39.55, 2.6, 2.8, .1, '#6a1a3a').add('box', X + 36, 3.1, Z + 40.4, 5, .16, 2, '#c4398a');
+      for (const y of [.4, 5.1]) c.glow.add('box', X + 36, y, Z + 39.58, 18, .1, .06, '#ff3fa4'); for (const x of [-8.9, 8.9]) c.glow.add('box', X + 36 + x, 2.7, Z + 39.58, .1, 4.8, .06, '#3fd0ff');
+      c.glow.add('ball', X + 30, 3.2, Z + 39.7, 1.4, 1, .1, '#ff85b0').add('ball', X + 31, 4.2, Z + 39.7, .5, .45, .1, '#ff85b0').add('box', X + 30.7, 3.8, Z + 39.7, .16, 1, .06, '#ff85b0', 0, 0, -.4).add('box', X + 30, 2.1, Z + 39.7, .08, 1.4, .06, '#ff85b0');
+    }, 'PINK FLAMINGO', '#ff6ab0'); cars(c, [[16, 52], [28, 52], [44, 52], [56, 52]]); c.cyl(X + 32, Z + 42, .3, 1.1, '#e0b21c', true); c.cyl(X + 40, Z + 42, .3, 1.1, '#e0b21c', true);
+  },
+  mainstreet(c) {
+    const kinds = ['baecker', 'supermarkt', 'apotheke', 'diner', 'bar', 'bank', 'buch', 'elektro', 'werkstatt'];
+    pavement(c, '#b8b09c'); row(c, 0, SHOPROW, 10, 63.5, { shops: .85, kinds }); row(c, 2, [...SHOPROW, 'haus_2story_gableroof', 'haus_2story'], 10, 63.5, { shops: .7, kinds });
+    const { X, Z } = c; for (const [x, z] of [[18, 36], [36, 34], [54, 36]]) c.tree(X + x, Z + z, 1); c.kiosk(X + 28, Z + 36); cars(c, [[16, 42], [46, 42], [30, 12.2]]);
+  },
+};

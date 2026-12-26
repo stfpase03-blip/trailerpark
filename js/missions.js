@@ -3,16 +3,16 @@
 //       holen (at, thing: hinfahren, einsammeln, zurückbringen), fahrt (at: der Auftraggeber fährt mit), taschen (gang, n)
 const C = 64, at = (cx, cz) => ({ x: cx * C + 36, z: cz * C + 36 });
 export const SPOT = {
-  park: { x: 36, z: 100 }, camp: at(1, 0), baumarkt: at(-1, 0), waffen: at(-1, 1), schrott: at(-2, 0), stadt: { x: 324, z: 30 }, slum: { x: -251, z: -12 }, puff: { x: 100, z: 116 },
-  kartell: at(0, -4), geier: at(0, 3), ratten: at(5, 4), zahn: at(-5, -6),
+  park: { x: 36, z: 100 }, camp: at(1, 0), baumarkt: at(-12, 7), waffen: at(-9, 7), schrott: at(-6, 4), stadt: { x: 1028, z: 5 }, slum: { x: 1350, z: -122 }, puff: { x: 164, z: 236 },
+  kartell: at(1, -8), geier: at(4, 5), ratten: at(9, 3), zahn: at(-9, -4),
 };
 const P = SPOT;
 
 export const PALS = {
-  mike: { n: 'Kutten-Mike', gang: 'geier', chunk: [1, 4], female: false, voice: 'm2', look: { build: 'belly', beard: true, hair: '#4a3020' } },
-  rico: { n: 'Rico', gang: 'kartell', chunk: [1, -4], female: false, voice: 'm1', look: { build: 'slim', beard: false, hair: '#141414' } },
-  jule: { n: 'Schlangen-Jule', gang: 'ratten', chunk: [6, 5], female: true, voice: 'f3', look: { beard: false, style: 'bun', hair: '#4fd12f' } },
-  dario: { n: 'Don Dario', gang: 'zahn', chunk: [-4, -5], female: false, voice: 'm3', look: { beard: true, hair: '#141414' } },
+  mike: { n: 'Kutten-Mike', gang: 'geier', chunk: [3, 5], female: false, voice: 'm2', look: { build: 'belly', beard: true, hair: '#4a3020' } },
+  rico: { n: 'Rico', gang: 'kartell', chunk: [0, -8], female: false, voice: 'm1', look: { build: 'slim', beard: false, hair: '#141414' } },
+  jule: { n: 'Schlangen-Jule', gang: 'ratten', chunk: [8, 3], female: true, voice: 'f3', look: { beard: false, style: 'bun', hair: '#4fd12f' } },
+  dario: { n: 'Don Dario', gang: 'zahn', chunk: [-10, -4], female: false, voice: 'm3', look: { beard: true, hair: '#141414' } },
 };
 
 // m(von, Art, Titel, Text, Lohn, Ruf, Rest)
@@ -32,7 +32,7 @@ export const STORY = [
   m('kalle', 'fahrt', 'Opa will raus', 'Seit drei Jahren sitz ich hier. Fahr mich in die Stadt. Und fahr nicht wie ein Irrer. Na gut, ein bisschen.', 70, 90, { at: P.stadt }),
   m('ralle', 'rennen', 'Bier wird warm', 'Die Kiste Bier steht am Camp und die Sonne knallt. Du hast neunzig Sekunden!', 80, 90, { at: P.camp, secs: 90 }),
   m('tina', 'bring', 'Nervennahrung', 'Ich schraub seit heute früh. Bring mir zwei Grillwürste, sonst schraub ich an dir weiter.', 45, 60, { item: 'wurst', n: 2 }),
-  m('kalle', 'holen', 'Kalles Gebiss', 'Frag nicht, wie es dahin gekommen ist. Mein Gebiss liegt drüben im Obdachlosenviertel. Hol es. Mit Handschuhen.', 80, 90, { at: P.slum, thing: 'Gebiss' }),
+  m('kalle', 'holen', 'Kalles Gebiss', 'Frag nicht, wie es dahin gekommen ist. Mein Gebiss liegt drüben in den Blöcken. Hol es. Mit Handschuhen.', 80, 90, { at: P.slum, thing: 'Gebiss' }),
   m('ralle', 'fahrt', 'Ralle braucht Munition', 'Fahr mich zum Waffen-Willi. Ich will mich nur umgucken. Sagt man so.', 70, 90, { at: P.waffen }),
   m('tina', 'rennen', 'Probefahrt', 'Ich hab was am Vergaser gedreht. Schaff es in zwei Minuten bis in die Stadt, dann weiß ich, dass er läuft.', 140, 120, { at: P.stadt, secs: 120 }),
   m('kalle', 'tour', 'Flaschen-Tour', 'Stammkunden beliefern: Park, Camp und die Damen an der Laterne. In der Reihenfolge, die Damen werden sonst zickig.', 130, 120, { stops: [P.park, P.camp, P.puff] }),
@@ -48,7 +48,7 @@ export const STORY = [
 export const CHAINS = {
   mike: [
     m('mike', 'bring', 'Aufnahmeprüfung', 'Du willst mit den Geiern rumhängen? Erst mal drei Dosenbier auf den Tisch.', 30, 60, { item: 'bier', n: 3 }),
-    m('mike', 'holen', 'Die Kutte', 'Irgendein Trottel hat meine zweite Kutte im Obdachlosenviertel liegen lassen. Der Trottel war ich.', 90, 90, { at: P.slum, thing: 'Kutte' }),
+    m('mike', 'holen', 'Die Kutte', 'Irgendein Trottel hat meine zweite Kutte in den Blöcken liegen lassen. Der Trottel war ich.', 90, 90, { at: P.slum, thing: 'Kutte' }),
     m('mike', 'rennen', 'Geier-Sprint', 'Echte Geier sind schnell. Zwei Minuten bis zur Stadt. Los!', 120, 120, { at: P.stadt, secs: 150 }),
     m('mike', 'ueberfall', 'Schlangenjagd', 'Die Green Snakes haben unsere Bikes angepinkelt. Das klären wir persönlich.', 170, 160, { at: P.ratten, gang: 'ratten', foes: 4 }),
     m('mike', 'tour', 'Schutzrunde', 'Dreh die Runde und zeig die Kutte: Waffen-Willi, Baumarkt, Schrottplatz.', 130, 120, { stops: [P.waffen, P.baumarkt, P.schrott] }),
@@ -82,7 +82,7 @@ export const CHAINS = {
     m('dario', 'holen', 'Die Plastikkrone', 'Meine zweitbeste Krone liegt im Geier-Revier. Ein Don ohne Krone ist nur ein Mann in Gelb.', 150, 140, { at: P.geier, thing: 'Krone' }),
     m('dario', 'auto', 'Die Limousine', 'Ein Don geht nicht zu Fuß. Besorg mir eine Karre. Sie darf rosten, aber mit Würde.', 140, 120),
     m('dario', 'ueberfall', 'Exempel', 'Die Boys lachen über meine Krone. Heute lacht keiner.', 200, 180, { at: P.kartell, gang: 'kartell', foes: 5 }),
-    m('dario', 'tour', 'Tribut einsammeln', 'Stadt, Puff, Obdachlosenviertel. Überall nickst du bedeutungsvoll.', 180, 150, { stops: [P.stadt, P.puff, P.slum] }),
+    m('dario', 'tour', 'Tribut einsammeln', 'Stadt, Puff, die Blöcke. Überall nickst du bedeutungsvoll.', 180, 150, { stops: [P.stadt, P.puff, P.slum] }),
     m('dario', 'fahrt', 'Der Don reist', 'Fahr mich zum Baumarkt. Ich kaufe Gartenzwerge. Große Gartenzwerge.', 130, 110, { at: P.baumarkt }),
     m('dario', 'ueberfall', 'Thronfolge', 'Die Snakes wollen meinen Thron, also meinen Liegestuhl. Verteidige ihn mit mir.', 350, 320, { at: P.zahn, gang: 'ratten', foes: 7 }),
   ],

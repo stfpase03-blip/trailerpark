@@ -11,8 +11,8 @@ import { PALS, STORY, CHAINS, endless } from './missions.js';
 
 export const FRIENDS = {
   ralle: { n: 'Onkel Ralle', chunk: [1, -1], female: false, voice: 'm2', look: { shirt: '#b34a3a', pants: '#4a3a2a', build: 'belly', style: 'bald', beard: true, tank: true, stain: true, shorts: false, shades: false, stripes: false, hair: '#8a5a32' } },
-  tina: { n: 'Schrauber-Tina', chunk: [-2, 1], female: true, voice: 'f2', look: { shirt: '#3a6a8a', pants: '#2b2f38', style: 'bun', beard: false, tank: false, stain: true, shorts: false, shades: false, stripes: false, hair: '#c4472f', female: true } },
-  kalle: { n: 'Opa Kalle', chunk: [-2, -2], female: false, voice: 'm3', look: { shirt: '#6a7a3a', pants: '#5a4a3a', style: 'hat', beard: true, hair: '#d8d4cc', tank: false, stain: false, shorts: false, shades: false, stripes: false } },
+  tina: { n: 'Schrauber-Tina', chunk: [-3, -3], female: true, voice: 'f2', look: { shirt: '#3a6a8a', pants: '#2b2f38', style: 'bun', beard: false, tank: false, stain: true, shorts: false, shades: false, stripes: false, hair: '#c4472f', female: true } },
+  kalle: { n: 'Opa Kalle', chunk: [3, -3], female: false, voice: 'm3', look: { shirt: '#6a7a3a', pants: '#5a4a3a', style: 'hat', beard: true, hair: '#d8d4cc', tank: false, stain: false, shorts: false, shades: false, stripes: false } },
 };
 for (const [id, p] of Object.entries(PALS)) FRIENDS[id] = { ...p, look: { ...UNIFORM[p.gang], ...p.look, female: p.female } };
 export const home = id => ({ x: FRIENDS[id].chunk[0] * CHUNK + 36, z: FRIENDS[id].chunk[1] * CHUNK + 30 });

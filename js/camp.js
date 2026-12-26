@@ -1,9 +1,8 @@
 // Trailerparks wie in echt: Reihen schmaler Mobilheime an einer Schotterpiste
-import * as THREE from 'three';
 import { seeded, SIDING, RIBS } from './util.js';
 import { carBody } from './vehicles.js';
-import { OUTSIDE } from './home.js';
-import { estate } from './world.js';
+import { HOME, OUTSIDE } from './home.js';
+import { hooks } from './world.js';
 import { DECO, YARD } from './deco.js';
 import { GANGS, regionOf, hasRoad } from './zones.js';
 
@@ -13,20 +12,7 @@ const CAR = ['#8a5a3c', '#5d6b73', '#b34a3a', '#3f6f8f', '#c2a33a', '#dcdcd4', '
 const NAMES = ['SUNSET PARK', 'PINE GROVE', 'LUCKY ACRES', 'RUSTY MEADOWS', 'WHISKEY CREEK', 'SHADY PINES', 'EAGLE’S NEST', 'DUSTY ROAD ESTATES', 'BEAVER LAKE', 'GOLDEN YEARS'];
 
 // Schild mit Schrift (Leinwand als Textur)
-export function sign(c, x, y, z, text, sub = '', w = 4.2) {
-  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 160;
-  const g = cv.getContext('2d');
-  g.fillStyle = '#5a3a24'; g.fillRect(0, 0, 512, 160); g.fillStyle = '#f2e3b8'; g.fillRect(12, 12, 488, 136);
-  g.fillStyle = '#7a2a1c'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = `900 ${sub ? 56 : 64}px sans-serif`; g.fillText(text, 256, sub ? 60 : 84, 460);
-  if (sub) { g.font = '700 40px sans-serif'; g.fillStyle = '#3a2a1a'; g.fillText(sub, 256, 116, 460); }
-  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.MeshLambertMaterial({ map: tex });
-  for (const a of [0, Math.PI]) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.3125), mat);
-    m.position.set(x, y, z + (a ? -0.04 : 0.04)); m.rotation.y = a; m.userData.sign = true; c.group.add(m);
-  }
-}
+const sign = (c, x, y, z, text, sub = '', w = 4.2) => c.sign(x, y, z, text, sub, w);
 
 // Stehendes Auto (nur Kulisse)
 function wreck(c, x, z, color) {
@@ -73,6 +59,7 @@ function home(c, x, z, len, face, gang) {
   if (r() < 0.5) d.add('cyl', x + len / 2 - 0.6, 0.55, f + face * 0.4, 0.5, 0.9, 0.5, '#e8e4da').add('ball', x + len / 2 - 0.6, 1.0, f + face * 0.4, 0.5, 0.3, 0.5, '#e8e4da');
   for (let i = r() * 4 | 0; i > 0; i--) d.add('box', x + r.range(-len / 2 + 0.8, len / 2 - 0.8), r.range(3.17, 3.22), z + face * r.range(0.6, 1.4), r.range(0.6, 2), 0.04, r.range(0.4, 1), '#96643f', face * 0.15);
   c.map.push([x - len / 2, z - W / 2, len, W, wall]);
+  c.enterable(x, z, len, W, face > 0 ? 0 : 2, { type: 'trailer', name: 'Trailer', door: (door - x) * face, y: .5, ceil: 2.35, free: true, step: 2.35, pad: .5 });
 }
 
 // Zeug im Hof zwischen zwei Heimen
@@ -106,7 +93,7 @@ function drive(c) {
 function slot(c, x, z, side, i, gang, enter, cars) {
   const r = c.r, len = r.range(11, 14.5), face = r() < 0.5 ? 1 : -1;
   const hx = x + r.range(-1, 1), hz = z + r.range(-0.5, 0.5);
-  if (enter) c.trailer(hx, hz, r.pick(WALL), face, Math.min(12, len));
+  if (enter || r() < .3) c.mobile(hx, hz, face, { len: Math.min(14.5, len + 1), tint: r.pick(['#ffffff', '#d8e8f0', '#e8d8c8', '#dce8d0', '#f0d8d8']) });
   else home(c, hx, hz, len, face, gang);
   // Stellfläche zur Piste
   c.rect(side < 0 ? x - c.X + 1 : 39.4, z - c.Z + 3.1, side < 0 ? 32.4 - (x - c.X + 1) : x - c.X + 6 - 39.4, 3, 0.033 + i * 0.0001, '#a8976f');
@@ -144,17 +131,20 @@ export function* camp(c) {
   if ((R.centre[0] === c.cx && R.z1 === c.cz) || (c.cx === 0 && c.cz === 1)) arch(c, parkName(c), gang ? `Revier: ${gang.n}` : 'Residents only');
 }
 
-// Dein Park: dein Wohnwagen mit Vorgarten links, Kiosk rechts, Nachbarn drumherum
+// Dein Platz: dein großer Trailer mit Garten, Kiosk gegenüber, Nachbarn unten
 export function homeCamp(c) {
-  const X = c.X, Z = c.Z, r = c.r;
-  drive(c);
-  arch(c, 'REDNECK PARK', 'Home sweet trailer');
-  const home = estate.home;
-  c.trailer(X + 22, Z + 26, OUTSIDE[home?.paint || 0], 1, 11, true, home || { wall: 0, floor: 0 });
-  c.kiosk(X + 49, Z + 22);
-  const cars = { n: 2 };
-  // dein Heim steckt mitten in der Reihe: Nachbarn direkt davor und dahinter
-  [[50.5, 34.5], [50.5, 45.5], [50.5, 56.5], [21.5, 16], [21.5, 47.5], [21.5, 58]].forEach(([x, z], i) => slot(c, X + x, Z + z, x < 36 ? -1 : 1, i, null, i === 1, cars));
-  c.car(X + 44, Z + 29, '#b34a3a'); c.fire(X + 43, Z + 41); c.bin(X + 10.5, Z + 30); c.toilet(X + 10.5, Z + 35);
-  for (let i = 0; i < 12; i++) c.bottle(X + r.range(40, 60), Z + r.range(26, 56));
+  const X = c.X, Z = c.Z, r = c.r, h = hooks.home?.() || { paint: 0, porch: 0 };
+  c.rect(9.5, 9, 6, 45, .03, '#b6a582'); c.rect(9.5, 48.5, 54, 6, .031, '#b6a582'); c.rect(32.4, 54, 7.2, 10, .032, '#b6a582'); c.rect(33, 27, 5, 22, .033, '#b9a884');
+  for (let i = 0; i < 30; i++) c.rect(r.range(10, 60), r.range(49, 53.5), r.range(.4, 1.4), r.range(.3, 1), .036 + i * .0001, r.pick(['#a8956f', '#c4b494', '#8a7a5a']), true);
+  c.sign(X + 24, 3.2, Z + 57, 'DOSENPARADIES', 'Hier wohnt der Adel', 6.4); for (const x of [21.2, 26.8]) c.cyl(X + x, Z + 57, .26, 4.4, '#6e543a', true);
+  // dein Trailer
+  const w = c.wagon('mobile-home-trailer', X + HOME.x, Z + HOME.z, 0, [HOME.len, HOME.high, HOME.deep], OUTSIDE[h.paint][2]), cz = Z + HOME.z - .8, hx = X + HOME.x;
+  c.boxes.push([hx - HOME.len / 2 + .35, cz - 3.1, hx + HOME.len / 2 - .35, cz + 3.1], [hx - 2, cz + 2, hx + 2.2, cz + 4.4]); c.map.push([hx - HOME.len / 2, cz - 3, HOME.len, 6, '#ffd21f']);
+  const room = c.enterable(hx, cz, HOME.W + .3, HOME.D + .3, 0, { type: 'eigen', name: 'Dein Trailer', y: HOME.y, ceil: 2.7, free: true, free2: true, step: 4.4 + .4 - 0, special: 'home' }); room.own = true; room.home = true; room.hide = { get visible() { return true; }, set visible(v) { this.w ||= c.hider(w); this.w.visible = v; } };
+  if (h.porch) { const big = h.porch > 1, wd = big ? 9 : 6, zz = cz + 4.75; for (let i = 0; i < 7; i++) if (Math.abs(i - 3) > 3 || true) for (const s of [-1, 1]) c.b.add('box', hx + s * (wd / 4 + 1.15), .72, zz - 1.55 + i * .42, wd / 2 - 1.2, .09, .38, i % 2 ? '#a8804f' : '#96704a'); for (const s of [-1, 1]) { c.boxes.push([Math.min(hx + s * 2, hx + s * (wd / 2 + .6)), zz - 1.8, Math.max(hx + s * 2, hx + s * (wd / 2 + .6)), zz + 1.3]); for (let i = 0; i < 6; i++) c.d.add('box', hx + s * (2.3 + i * (wd / 2 - 1.9) / 5), 1.2, zz + 1.2, .07, .9, .07, '#f1ede2'); c.d.add('box', hx + s * (wd / 4 + 1.15), 1.66, zz + 1.2, wd / 2 - 1.1, .08, .1, '#f1ede2'); }
+    if (big) { c.b.add('box', hx, 3.75, zz - .2, wd + 1.4, .1, 3.6, '#8d9499', .1, 0, 0, RIBS); for (const s of [-1, 1]) c.cyl(hx + s * (wd / 2 + .4), zz + 1.3, .16, 3.6, '#6e4d33', true); c.b.add('box', hx + 3.4, 1.1, zz, 1.5, .1, .6, '#8a5a34').add('box', hx + 3.4, 1.4, zz - .3, 1.5, .5, .08, '#8a5a34'); for (let i = 0; i < 12; i++) c.glow.add('ball', hx - wd / 2 + i * wd / 11, 3.45, zz + 1.4, .14, .18, .14, ['#ffd23a', '#ff6a5a', '#7dff8a', '#6ac8ff'][i % 4]); } }
+  c.kiosk(X + 55, Z + 59); c.bin(X + 48.5, Z + 24); c.bin(X + 48.5, Z + 22.6); c.toilet(X + 60, Z + 40); c.fire(X + 60, Z + 30); c.sofa(X + 60.5, Z + 26.6, 1); c.b.add('box', X + 31, .55, Z + 47.6, .1, 1.1, .1, '#6e4d33').add('box', X + 31, 1.25, Z + 47.6, .3, .3, .5, '#3a5a9a');
+  c.car(X + 13, Z + 60, '#b34a3a'); for (const [x, z] of [[18, 13], [54, 13], [60, 18], [20, 60]]) c.tree(X + x, Z + z, r.range(.9, 1.2), false); for (const k of [13, 34, 55]) { c.cyl(X + 62, Z + k, .24, 7, '#6e543a', true); c.b.add('box', X + 62, 6.7, Z + k, 1.7, .14, .14, '#6e543a'); for (const s of [-.7, .7]) c.b.add('box', X + 62 + s, 6.8, Z + k + 10.5, .03, .03, 21, '#2a2a2a'); }
+  c.lawn = (x, z) => z > 16 && z < 27 && x > 25 && x < 47 || x > 8 && x < 16 || z > 48 && z < 55 || x > 32 && x < 39 && z > 26 || z > 55 && x > 50;
+  for (let i = 0; i < 10; i++) c.bottle(X + r.range(18, 60), Z + r.range(49, 62));
 }

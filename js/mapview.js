@@ -1,13 +1,15 @@
 // Große Karte: die Welt ist berechenbar, also kann man auch Unbesuchtes zeigen
-import { CHUNK, ROAD, chunkKind, PLOT } from './world.js';
+import { CHUNK, ROAD, chunkKind } from './world.js';
 import { dealerAt } from './drugs.js';
 import { seeded } from './util.js';
 import { GANGS, zoneOf, regionOf, hasRoad } from './zones.js';
-import { edgesAround, isRiver, riverZ } from './layout.js';
+import { edgesAround, RIVERS, LAKES, lake, SITES, WORLD } from './layout.js';
+import { DISTRICTS } from './district.js';
 import { FRIENDS, home } from './saga.js';
 
 export const KINDS = {
-  plot: { c: '#c8e86a', i: '🏰', n: 'Dein Grundstück' },
+  plot: { c: '#c8e86a', i: '🏗️', n: 'Großes Grundstück' }, bauland: { c: '#c8d87a', i: '🏗️', n: 'Bauland' }, berg: { c: '#a8a694', n: 'Gebirge' },
+  downtown: { c: '#a8b0ba' }, cityblock: { c: '#b0aca4' }, cityshops: { c: '#bcb4a4', i: '🛍️', n: 'Läden' }, citypark: { c: '#79b458', i: '🌳', n: 'Park' }, rathaus: { c: '#d8cdb4', i: '🏛️', n: 'Rathaus' }, casino: { c: '#b88a94', i: '🎰', n: 'Casino' }, strip: { c: '#c88ab0', i: '💃', n: 'Stripclub' }, mainstreet: { c: '#c4bca8', i: '🛍️', n: 'Läden' }, villen: { c: '#93cc6a' }, industrie: { c: '#a09a8e', i: '🏭', n: 'Industrie' }, blocks: { c: '#98948a' }, klinik: { c: '#b8d0d4', i: '🏥', n: 'Krankenhaus' }, kirche: { c: '#a4c884', i: '⛪', n: 'Kirche' }, diner: { c: '#c8a89a', i: '🍔', n: 'Diner' }, dorf: { c: '#a4c46a' }, saloon: { c: '#b89a6a', i: '🥃', n: 'Saloon' }, saegewerk: { c: '#b49a6a', i: '🪚', n: 'Sägewerk' },
   home: { c: '#93c058', i: '🏪', n: 'Kiosk' },
   camp: { c: '#b9b478' },
   market: { c: '#a7a9a0', i: '🏪', n: 'Kiosk' },
@@ -93,7 +95,7 @@ export class BigMap {
   pan(dx, dy) { this.x -= dx / this.zoom; this.z -= dy / this.zoom; }
   // um den Punkt (cx, cy) zoomen, damit er unter den Fingern bleibt
   scale(f, cx = innerWidth / 2, cy = innerHeight / 2) {
-    const zoom = Math.max(0.2, Math.min(4, this.zoom * f));
+    const zoom = Math.max(0.1, Math.min(4, this.zoom * f));
     this.x += (cx - innerWidth / 2) * (1 / this.zoom - 1 / zoom); this.z += (cy - innerHeight / 2) * (1 / this.zoom - 1 / zoom);
     this.zoom = zoom; this.redraw();
   }
@@ -104,7 +106,7 @@ export class BigMap {
   fit(pts) {
     const xs = pts.map(p => p.x), zs = pts.map(p => p.z), w = Math.max(...xs) - Math.min(...xs), h = Math.max(...zs) - Math.min(...zs);
     this.x = Math.min(...xs) + w / 2; this.z = Math.min(...zs) + h / 2;
-    this.zoom = Math.max(0.2, Math.min(1.6, (innerWidth - 100) / (w + 40), (innerHeight - 120) / (h + 40)));
+    this.zoom = Math.max(0.1, Math.min(1.6, (innerWidth - 100) / (w + 40), (innerHeight - 120) / (h + 40)));
   }
   open() { this.root.hidden = false; this.last = null; this.centre(); }
   close() { this.root.hidden = true; }
@@ -119,15 +121,14 @@ export class BigMap {
     const icons = [];
     const info = this.info();
     for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) {
-      const kind = chunkKind(cx, cz), k = KINDS[kind], X = sx(cx * CHUNK), Y = sy(cz * CHUNK), s = CHUNK * z;
+      if (cx < WORLD.x0 || cx > WORLD.x1 || cz < WORLD.z0 || cz > WORLD.z1) continue; const kind = chunkKind(cx, cz), k = KINDS[kind] || KINDS.wild, X = sx(cx * CHUNK), Y = sy(cz * CHUNK), s = CHUNK * z;
       const fill = () => g.fillRect(X - 0.5, Y - 0.5, s + 1, s + 1);
       g.fillStyle = k.c; fill();
       if (kind === 'field') { g.fillStyle = '#b39a42'; for (let n = 1; n < 6; n++) g.fillRect(X, Y + n * s / 6, s, Math.max(1, s / 24)); }
       const gang = GANGS[zoneOf(cx, cz)];
-      if (gang && kind !== 'police' && kind !== 'baumarkt') { g.globalAlpha = 0.5; g.fillStyle = gang.color; fill(); g.globalAlpha = 1; }
+      if (gang && true) { g.globalAlpha = 0.5; g.fillStyle = gang.color; fill(); g.globalAlpha = 1; }
       g.fillStyle = '#6d6a68'; if (hasRoad(cx, cz, 'top')) g.fillRect(X, Y, s + 1, ROAD * z); if (hasRoad(cx, cz, 'left')) g.fillRect(X, Y, ROAD * z, s + 1);
       if (kind === 'lake') { g.fillStyle = '#2f9fd0'; g.beginPath(); g.ellipse(X + 36 * z, Y + 36 * z, 19 * z, 17 * z, 0, 0, 7); g.fill(); }
-      if (kind === 'plot') { g.strokeStyle = '#ffd21f'; g.lineWidth = 3; g.strokeRect(sx(PLOT.x), sy(PLOT.z), PLOT.n * PLOT.cell * z, PLOT.n * PLOT.cell * z); }
       if (kind === 'forest') {
         const rr = seeded(cx * 31 + 7, cz * 17 + 3), t = 8 * z;
         g.fillStyle = '#2f6a2a'; g.beginPath();
@@ -137,7 +138,7 @@ export class BigMap {
       if (kind !== 'forest') for (const [x, v, bw, bh, col] of info.shapes(cx, cz)) { g.fillStyle = col; g.fillRect(sx(x), sy(v), bw * z, bh * z); g.strokeStyle = '#0005'; g.lineWidth = 1; g.strokeRect(sx(x), sy(v), bw * z, bh * z); }
       if (z > 1.3 && hasRoad(cx, cz, 'top')) { g.fillStyle = '#ffffffcc'; g.font = `700 ${Math.min(13, 6 * z)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(street(cx, cz), X + s / 2, Y + ROAD * z / 2); }
       // weit herausgezoomt nur noch die wichtigen Orte
-      if (k.i && (z > 0.55 || ['plot', 'police', 'baumarkt', 'gunshop', 'home', 'market'].includes(kind))) {
+      if (k.i && (z > 0.55 || ['plot', 'police', 'rathaus', 'casino', 'klinik', 'home', 'bauland', 'saloon'].includes(kind))) {
         // Flecken nur einmal beschriften, Symbole nicht in Reih und Glied
         const rr = seeded(cx * 11 + 2, cz * 19 + 4), j = kind === 'plot' ? 0 : 15;
         if (!LOOSE.has(kind) || (chunkKind(cx - 1, cz) !== kind && chunkKind(cx, cz - 1) !== kind)) icons.push([k.i, cx * CHUNK + 36 + rr.range(-j, j), cz * CHUNK + 36 + rr.range(-j, j), kind === 'plot' ? 30 : 22]);
@@ -145,26 +146,16 @@ export class BigMap {
     }
     // Landstraßen und Waldwege
     g.lineCap = g.lineJoin = 'round';
-    for (let cz = z0 - 1; cz <= z1 + 1; cz++) if (isRiver(cz)) {
-      g.strokeStyle = '#3f8fb8'; g.lineWidth = Math.max(3, 15 * z); g.beginPath();
-      for (let x = x0 * CHUNK, i = 0; x <= (x1 + 1) * CHUNK; x += 12, i++) i ? g.lineTo(sx(x), sy(riverZ(x, cz))) : g.moveTo(sx(x), sy(riverZ(x, cz)));
-      g.stroke();
-    }
+    g.strokeStyle = '#3f8fb8'; g.lineWidth = Math.max(3, 15 * z); for (const r of RIVERS) { g.beginPath(); r.forEach((p, i) => i ? g.lineTo(sx(p.x), sy(p.z)) : g.moveTo(sx(p.x), sy(p.z))); g.stroke(); }
+    g.fillStyle = '#3f8fb8'; for (const l of LAKES) { g.beginPath(); for (let i = 0; i <= 60; i++) { const a = i / 60 * 6.283, k = 1 + Math.sin(a * 3 + l.s) * .09 + Math.sin(a * 5 + l.s * 2.3) * .05; const X = sx(l.x + Math.cos(a) * l.rx * k), Y = sy(l.z + Math.sin(a) * l.rz * k); i ? g.lineTo(X, Y) : g.moveTo(X, Y); } g.fill(); }
     for (const e of edgesAround(x0, z0, x1, z1)) {
       g.strokeStyle = e.road ? '#5f5c5a' : '#b59a68'; g.lineWidth = Math.max(1.5, (e.road ? 9 : 4) * z);
       g.beginPath(); e.pts.forEach((q, i) => i ? g.lineTo(sx(q.x), sy(q.z)) : g.moveTo(sx(q.x), sy(q.z))); g.stroke();
     }
     for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) { const d = dealerAt(cx, cz); if (d && z > 0.65) icons.push(['🕶️', d.x, d.z, 20]); }
-    // Ein Name je Park
-    const seen = new Set();
-    for (let cx = x0 - 2; cx <= x1 + 2; cx++) for (let cz = z0 - 2; cz <= z1 + 2; cz++) {
-      const R = regionOf(cx, cz), gang = GANGS[R.gang];
-      if ((!gang && R.type !== 'home') || seen.has(R.key) || z < 0.3) continue; seen.add(R.key);
-      const name = gang ? `${gang.i} ${gang.n}` : '🤠 Redneck Park';
-      if (R.type === 'town' || R.type === 'slum') continue;
-      const X = sx((R.centre[0] + 0.5) * CHUNK), Y = sy((R.centre[1] + 0.15) * CHUNK);
-      g.font = '800 13px sans-serif'; g.textAlign = 'center'; g.lineWidth = 4; g.strokeStyle = '#000'; g.strokeText(name, X, Y); g.fillStyle = '#fff'; g.fillText(name, X, Y);
-    }
+    // Ortsnamen, eigene Grundstücke
+    for (const [x, v, w2, h2] of info.lands || []) { g.strokeStyle = '#ffd21f'; g.lineWidth = 3; g.strokeRect(sx(x), sy(v), w2 * z, h2 * z); }
+    for (const l of [...SITES.filter(s => s.grid || s.gang || s.type === 'home').map(s => ({ n: s.gang ? `${GANGS[s.gang].i} ${s.name}` : s.name, x: (s.x0 + s.x1 + 1) * 32, z: s.z0 * 64 - 26, b: s.grid })), ...LAKES.map(l => ({ n: l.n, x: l.x, z: l.z, w: 1 }))]) { if (z < .3 && !l.b) continue; const X = sx(l.x), Y = sy(l.z); g.font = `800 ${l.b ? 16 : 13}px sans-serif`; g.textAlign = 'center'; g.lineWidth = 4; g.strokeStyle = l.w ? '#1c4a6a' : '#000'; g.strokeText(l.n, X, Y); g.fillStyle = '#fff'; g.fillText(l.n, X, Y); }
     if (info.route) {
       g.lineJoin = g.lineCap = 'round';
       for (const [col, lw] of [['#fff', 9], ['#ff3fa4', 5]]) { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); info.route.forEach((q, i) => i ? g.lineTo(sx(q.x), sy(q.z)) : g.moveTo(sx(q.x), sy(q.z))); g.stroke(); }
@@ -174,7 +165,7 @@ export class BigMap {
     if (info.mark) icons.push(['⭐', info.mark.x, info.mark.z, 30]);
     icons.push(['🛵', info.moped.x, info.moped.z, 22]);
     icons.push(['🛻', info.truck.x, info.truck.z, 24]);
-    icons.push(['🔑', 22, 18, 28, 'Mein Trailer']); // zuletzt, damit nichts darüber liegt
+    icons.push(['🔑', 36, 20, 28, 'Mein Trailer']); for (const [i, x, v] of info.houses || []) icons.push([i, x, v, 22]); // zuletzt, damit nichts darüber liegt
     g.textAlign = 'center'; g.textBaseline = 'middle';
     this.icons = icons;
     for (const [i, x, v, size, tag] of icons) {

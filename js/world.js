@@ -1,25 +1,27 @@
 import * as THREE from 'three';
 import { Builder, seeded, MAT, uDetail, SIDING, RIBS } from './util.js';
-import { buildTrailer } from './interior.js';
 import { DECO, YARD } from './deco.js';
 import { PLACES, scatter } from './outskirts.js';
-import { blob, stream } from './water.js';
+import { blob, ribbon, pond } from './water.js';
 import { GANGS } from './zones.js';
-import { chunkKind, zoneOf, hasRoad, siteAt, near, segmentsIn, otherRoad, river, riverZ, waterLevel, isRiver } from './layout.js';
-import { camp, homeCamp, sign } from './camp.js';
+import { chunkKind, gangOf, areaOf, hasRoad, siteAt, near, segmentsIn, otherRoad, river, lake, riversIn, LAKES, alpine } from './layout.js';
+import { camp, homeCamp } from './camp.js';
 import { PLACES as QUARTERS } from './districts.js';
+import { CITY } from './city.js';
+import { RURAL } from './rural.js';
 import { makeCar, freeCar } from './vehicles.js';
 import { plant } from './nature.js';
 import { height, ground as soil } from './terrain.js';
+import { houses, plan, curtain } from './models.js';
+import { wagons, hideWagon } from './wagons.js';
+import { Signs, cell } from './signs.js';
 export const stolen = new Set();
-export const estate = { lot: false, van: false }; // Grundstück nebenan und eigener Wohnwagen schon gekauft?
-export const VAN = { x: 66, z: 46 }; // Stellplatz für deinen zweiten Wohnwagen
+// Verbindungen zum Spielstand: Lage der Viertel, eigene Häuser, bebautes Land
+export const hooks = { bloom: () => 50, prop: () => null, covers: () => false, sign: () => null, home: null };
 
 export const CHUNK = 64;
 export const ROAD = 9;
 const VIEW = 3;
-// Baufeld auf dem eigenen Grundstück (Kachel 0/-1)
-export const PLOT = { x: 325, z: -316, cell: 2.5, n: 22 };
 const mod = (a, n) => ((a % n) + n) % n;
 
 export { chunkKind };
@@ -46,28 +48,37 @@ const SURFACE = `
   vec4 near = texture2D(uDetail, vW / 2.3), wide = texture2D(uDetail, vW.yx / 7.1 + 0.37);
   float turf = mix(near.a, wide.a, 0.35), dirt = near.b * 0.6 + wide.b * 0.4;
   diffuseColor.rgb *= 0.86 + big * 0.26;
-  diffuseColor.rgb = mix(diffuseColor.rgb * (0.7 + dirt * 0.6), diffuseColor.rgb * (0.5 + turf * 0.95) * mix(vec3(1.0), vec3(1.16, 1.0, 0.72), smoothstep(0.45, 0.85, big)), green);`;
+  diffuseColor.rgb = mix(diffuseColor.rgb * (0.7 + dirt * 0.6), diffuseColor.rgb * (0.5 + turf * 0.95) * mix(vec3(1.0), vec3(1.16, 1.0, 0.72), smoothstep(0.45, 0.85, big)), green);
+  float lying = texture2D(uDetail, vW / 1.7).a * 0.6 + wide.a * 0.7;
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.62, 0.3, 0.08), vec3(0.72, 0.5, 0.12), fine), uAutumn * green * smoothstep(0.62, 0.9, lying) * 0.8);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.96), uSnow * smoothstep(0.15, 0.55, big * 0.5 + fine * 0.25 + green * 0.45));
+  float road = 1.0 - smoothstep(0.02, 0.07, max(abs(diffuseColor.r - diffuseColor.g), abs(diffuseColor.g - diffuseColor.b)));
+  diffuseColor.rgb *= 1.0 - uWet * (0.18 + road * 0.22) ;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.5, 0.58), uWet * road * smoothstep(0.6, 0.72, big) * 0.75);`;
+export const uSnow = { value: 0 }, uAutumn = { value: 0 }, uWet = { value: 0 };
 const GROUND = new THREE.MeshLambertMaterial({ vertexColors: true });
 GROUND.onBeforeCompile = s => {
-  s.uniforms.uNoise = { value: noise }; s.uniforms.uDetail = uDetail;
+  s.uniforms.uNoise = { value: noise }; s.uniforms.uDetail = uDetail; s.uniforms.uSnow = uSnow; s.uniforms.uAutumn = uAutumn; s.uniforms.uWet = uWet;
   s.vertexShader = 'varying vec2 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xz;');
-  s.fragmentShader = 'uniform sampler2D uNoise; uniform sampler2D uDetail; varying vec2 vW;\n' + s.fragmentShader.replace('#include <color_fragment>',
+  s.fragmentShader = 'uniform sampler2D uNoise; uniform sampler2D uDetail; uniform float uSnow; uniform float uAutumn; uniform float uWet; varying vec2 vW;\n' + s.fragmentShader.replace('#include <color_fragment>',
     `#include <color_fragment>\nfloat fine = texture2D(uNoise, vW / 9.0).r; float big = texture2D(uNoise, vW / 37.0).g;\n${SURFACE}`);
 };
 // Hügelboden als Gitter, Kuppen heller, steile Stellen erdig
 function* terrain(X, Z, color) {
   const N = 32, g = new THREE.PlaneGeometry(CHUNK, CHUNK, N, N).rotateX(-Math.PI / 2).translate(X + CHUNK / 2, 0, Z + CHUNK / 2);
-  const p = g.attributes.position, col = [], base = new THREE.Color(color), top = new THREE.Color('#c4d65a'), dirt = new THREE.Color('#a48a55'), path = new THREE.Color('#b59a68'), rock = new THREE.Color('#8f8c80'), c = new THREE.Color(), sand = new THREE.Color('#c9b77e');
+  const p = g.attributes.position, col = [], base = new THREE.Color(color), top = new THREE.Color('#c4d65a'), dirt = new THREE.Color('#a48a55'), path = new THREE.Color('#b59a68'), rock = new THREE.Color('#8f8c80'), snowy = new THREE.Color('#eef2f6'), c = new THREE.Color(), sand = new THREE.Color('#c9b77e');
   for (let i = 0; i < p.count; i++) {
     if (i % 100 === 99) yield;
     const x = p.getX(i), z = p.getZ(i), h = soil(x, z), slope = Math.hypot(soil(x + 1, z) - h, soil(x, z + 1) - h);
     p.setY(i, h - 0.02);
-    c.copy(base).lerp(top, Math.max(0, Math.min(1, (h - 6) / 26))).lerp(dirt, Math.max(0, Math.min(1, (slope - 0.42) * 2.2))).lerp(rock, Math.max(0, Math.min(1, (slope - 0.75) * 2.5)));
+    c.copy(base).lerp(top, Math.max(0, Math.min(1, (h - 10) / 30) * .5)).lerp(rock, Math.max(0, Math.min(.85, (h - 44) / 30))).lerp(dirt, Math.max(0, Math.min(1, (slope - 0.42) * 2.2))).lerp(rock, Math.max(0, Math.min(1, (slope - 0.75) * 2.5)));
     const t = near(x, z, false).d, v = near(x, z).d;
+    if (h > 72) c.lerp(snowy, Math.min(1, (h - 72) / 14) * (slope < 1.1 ? 1 : .35));
     if (t < 2.6) c.lerp(path, Math.min(1, (2.6 - t) / 1.2));
     if (v < 8) c.lerp(dirt, Math.min(1, (8 - v) / 3));
     const w = river(x, z);
     if (w && w.d < 10) c.lerp(sand, Math.min(1, (10 - w.d) / 2.5));
+    const l = lake(x, z); if (l && l.d < 6) c.lerp(sand, Math.min(1, (6 - l.d) / 4));
     col.push(c.r, c.g, c.b);
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
@@ -118,26 +129,23 @@ export const GLOW = new THREE.MeshBasicMaterial({ vertexColors: true });
 
 export class Chunk {
   // leere Sammelstelle, auch fürs selbst Gebaute
-  static blank(r) { return Object.assign(Object.create(Chunk.prototype), { b: new Builder(), d: new Builder(), glow: new Builder(), tops: [], rooms: [], nat: [], group: new THREE.Group(), boxes: [], circles: [], things: [], map: [], r }); }
-  // Fügt die gesammelten Formen als Netze in eine Gruppe ein
+  static blank(r) { return Object.assign(Object.create(Chunk.prototype), { b: new Builder(), d: new Builder(), glow: new Builder(), tops: [], rooms: [], nat: [], gates: [], inst: [], wag: [], signs: new Signs(), group: new THREE.Group(), boxes: [], circles: [], things: [], map: [], r }); }
+  // Fügt die gesammelten Formen als Netze in eine Gruppe ein; Haushüllen werden eigene Netze
   static *finishing(o, group) {
+    const rects = o.gates.map(g => g.rect), parts = rects.length ? [o.b, o.d, o.glow].map(b => b.split(rects)) : null; yield;
     const solid = o.b.mesh(); group.add(solid); yield;
     const small = o.d.mesh(MAT, false, true), glow = o.glow.mesh(GLOW, false, false);
     group.add(small, glow); yield;
     const nature = o.nat.length ? plant(o.nat, group) : null;
     const single = new THREE.Group(); let merged = null;
-    const tops = o.tops.map(t => { const g = new THREE.Group(); g.add(t.top.mesh()); if (t.glow.pos.length) g.add(t.glow.mesh(GLOW, false, false)); single.add(g); return g; });
-    if (tops.length > 1) {
-      merged = new THREE.Group();
-      for (const [key, material] of [['top', MAT], ['glow', GLOW]]) {
-        const all = new Builder();
-        for (const t of o.tops) all.append(t[key]);
-        if (all.pos.length) merged.add(all.mesh(material, key === 'top', key === 'top'));
-      }
-      group.add(merged); single.visible = false;
+    if (parts) {
+      const all = new Builder(), shine = new Builder();
+      for (let i = 0; i < rects.length; i++) { const g = new THREE.Group(), t = parts[0][i].append(parts[1][i]); all.append(t); shine.append(parts[2][i]); g.add(t.mesh()); if (parts[2][i].count) g.add(parts[2][i].mesh(GLOW, false, false)); single.add(g); o.gates[i].room.hide = g; if (i % 3 === 2) yield; }
+      if (rects.length > 1) { merged = new THREE.Group(); merged.add(all.mesh()); if (shine.count) merged.add(shine.mesh(GLOW, false, false)); group.add(merged); single.visible = false; }
     }
-    group.add(single);
-    return { small, nature, tops, merged, single, rooms: o.rooms.map(r => ({ ...r, top: tops[r.top] })) };
+    group.add(single); yield;
+    const built = o.inst.length ? houses(o.inst, group) : null; if (o.wag.length) wagons(o.wag, group); o.signs.meshes(group);
+    return { small, nature, merged, single, built };
   }
   static finish(o, group) { const it = Chunk.finishing(o, group); let s; while (!(s = it.next()).done); return s.value; }
 
@@ -151,7 +159,7 @@ export class Chunk {
     this.boxes = []; this.circles = []; this.things = []; this.map = [];
     this.group = new THREE.Group();
     const b = this.b = new Builder(), flat = this.flat = new Builder();
-    this.d = new Builder(); this.glow = new Builder(); this.tops = []; this.rooms = []; this.nat = [];
+    this.d = new Builder(); this.glow = new Builder(); this.rooms = []; this.nat = []; this.gates = []; this.inst = []; this.wag = []; this.signs = new Signs();
     const r = this.r = seeded(cx, cz);
     const X = this.X = cx * CHUNK, Z = this.Z = cz * CHUNK;
     // Orte liegen eben auf ihrer Höhe, die Natur folgt dem Gelände
@@ -160,8 +168,8 @@ export class Chunk {
     this.group.position.y = this.base;
     if (hilly) b.lift = this.d.lift = this.glow.lift = flat.lift = height;
 
-    const turf = GANGS[zoneOf(cx, cz)];
-    const ground = { friend: '#93b85a', puff: '#9a6a78', park: '#8fbf55', wild: '#86b944', cabin: '#78ad42', camp: '#9fae5e', junk: '#b09468', forest: '#6f9f3c', field: '#a98f4a', lake: '#8fc25a', party: '#a9a35e', market: '#a7a9a0', home: '#93c058', plot: '#9cc75c', police: '#a7a9a0', baumarkt: '#b4aea2', farm: '#9a8a52', tanke: '#a3a79a', playground: '#8fbf55', bolz: '#86b552', suburb: '#79c458', mode: '#8fbf55', barber: '#8fbf55', slum: '#8a7a5c', hq: '#8a857a', schrott: '#8d7350' }[this.kind];
+    const turf = GANGS[gangOf(cx, cz)], area = this.area = areaOf(cx, cz), bloom = this.bloom = spot ? hooks.bloom(cx, cz) : 60;
+    const ground = { berg: '#7f9a52', downtown: '#b4b0a6', cityblock: '#a9a59c', cityshops: '#b0a99a', citypark: '#6fae48', rathaus: '#beb8aa', casino: '#a89a94', strip: '#9a8f98', mainstreet: '#b8b09c', bauland: '#8fae5a', villen: '#7fbf55', industrie: '#9a958a', klinik: '#a7b0a8', kirche: '#7fb552', diner: '#9a968c', dorf: '#8fb85a', saloon: '#a08a62', blocks: '#8f8c80', saegewerk: '#a08a5e', friend: '#93b85a', puff: '#9a6a78', park: '#8fbf55', wild: '#86b944', cabin: '#78ad42', camp: '#9fae5e', junk: '#b09468', forest: '#6f9f3c', field: '#a98f4a', lake: '#8fc25a', party: '#a9a35e', market: '#a7a9a0', home: '#93c058', plot: '#9cc75c', police: '#a7a9a0', baumarkt: '#b4aea2', farm: '#9a8a52', tanke: '#a3a79a', playground: '#8fbf55', bolz: '#86b552', suburb: '#79c458', mode: '#8fbf55', barber: '#8fbf55', slum: '#8a7a5c', hq: '#8a857a', schrott: '#8d7350' }[this.kind];
     this.cars = [];
     if (hilly) this.group.add(yield* terrain(X, Z, ground));
     else this.rect(ROAD, ROAD, CHUNK - ROAD, CHUNK - ROAD, 0, ground);
@@ -170,35 +178,37 @@ export class Chunk {
     if (top || !hilly) this.rect(0, 0, CHUNK, ROAD, 0, top ? '#6d6a68' : ground);
     if (left || !hilly) this.rect(0, ROAD, ROAD, CHUNK - ROAD, 0, left ? '#6d6a68' : ground);
     if (!top && !left && (hasRoad(cx - 1, cz, 'top') || hasRoad(cx, cz - 1, 'left'))) this.rect(0, 0, ROAD, ROAD, 0.01, '#6d6a68');
-    if (turf && !['police', 'baumarkt', 'gunshop'].includes(this.kind)) for (const [x, z] of [[10.5, 10.5], [62, 10.5]]) { this.cyl(X + x, Z + z, 0.16, 4.2, '#555a60', true); b.add('box', X + x + 0.75, 3.6, Z + z, 1.4, 0.9, 0.06, turf.color).add('box', X + x + 0.75, 3.6, Z + z + 0.05, 0.7, 0.22, 0.02, turf.accent); }
+    if (turf) for (const [x, z] of [[10.5, 10.5], [62, 10.5]]) { this.cyl(X + x, Z + z, 0.16, 4.2, '#555a60', true); b.add('box', X + x + 0.75, 3.6, Z + z, 1.4, 0.9, 0.06, turf.color).add('box', X + x + 0.75, 3.6, Z + z + 0.05, 0.7, 0.22, 0.02, turf.accent); }
     for (let i = 14; i < CHUNK; i += 8) { if (top) this.rect(i, 4.3, 3.5, 0.3, 0.02, '#e8d96a'); if (left) this.rect(4.3, i, 0.3, 3.5, 0.02, '#e8d96a'); }
     const ribbon = road(cx, cz);
     if (ribbon) { ribbon.position.y = -this.base; this.group.add(ribbon); }
     // Dreck, Pfützen, Müll
-    const clean = hilly || ['plot', 'suburb', 'mode', 'barber', 'cabin'].includes(this.kind);
+    const urban = ['city', 'suburb', 'villa'].includes(area), clean = hilly || ['plot', 'suburb', 'mode', 'barber', 'cabin', 'villen', 'bauland', 'kirche', 'dorf', 'klinik'].includes(this.kind) || urban, mess = Math.round((clean ? (urban ? 26 : 0) : 90) * Math.max(0, 1.75 - bloom / 60));
     for (let i = 0; i < (clean ? 0 : 26); i++) {
       const s = r.range(1, 4.5);
       this.rect(r.range(left ? ROAD + 0.5 : 1, CHUNK - 6), r.range(top ? ROAD + 0.5 : 1, CHUNK - 6), s, s * r.range(0.4, 1.2), 0.012 + i * 0.0004, r.pick(['#8d7048', '#7a6240', '#9c8456', '#6f8f40']), true);
     }
-    for (let i = 0; i < (clean ? 0 : 90); i++) {
+    for (let i = 0; i < mess; i++) {
       const x = X + r.range(left ? ROAD + 0.5 : 1, CHUNK - 1), z = Z + r.range(top ? ROAD + 0.5 : 1, CHUNK - 1);
-      if (!(this.kind === 'home' && x < 33 && z > 22 && z < 43) && !(['home', 'camp'].includes(this.kind) && i % 2)) this.litter(x, z);
+      if (!(this.kind === 'home' && z - Z < 48) && !(['home', 'camp'].includes(this.kind) && i % 2)) this.litter(x, z);
     }
 
     if (this.kind === 'home') homeCamp(this);
     else if (this.kind === 'camp') yield* camp(this);
+    else if (CITY[this.kind]) CITY[this.kind](this);
+    else if (RURAL[this.kind]) RURAL[this.kind](this);
     else if (QUARTERS[this.kind]) QUARTERS[this.kind](this);
     else if (PLACES[this.kind]) PLACES[this.kind](this);
-    else if (this.kind === 'plot') this.plot();
-    else if (this.kind === 'police') this.police();
+        else if (this.kind === 'police') this.police();
     else if (this.kind === 'baumarkt') this.baumarkt();
     else if (this.kind === 'gunshop') this.gunshop();
     else if (this.kind === 'lake') this.lake();
     else if (this.kind === 'forest') yield* this.forest();
     else if (this.kind === 'wild') this.wild();
+    else if (this.kind === 'berg') yield* this.berg();
     else if (this.kind === 'field') yield* this.field();
     else if (this.kind === 'cabin') this.cabin();
-    else if (!isRiver(cz)) {
+    else if (['junk', 'market', 'party', 'park'].includes(this.kind)) {
       const plan = [
         [[22, 22], [50, 25], [24, 49], [48, 51]], [[22.7, 22.7], [50, 19], [42, 50]], [[22.7, 22.7], [51, 40], [27, 51]],
         [[22.7, 22.7], [49, 47]], [[22.7, 22.7], [50, 23], [23, 46], [51, 51]],
@@ -214,27 +224,22 @@ export class Chunk {
         q++;
       }
     }
-    if (isRiver(cz)) this.river();
-    if (estate.van && cx === Math.floor(VAN.x / CHUNK) && cz === Math.floor(VAN.z / CHUNK)) {
-      this.trailer(VAN.x, VAN.z, '#c86a86', 1, 8);
-      sign(this, VAN.x + 5.2, 1.9, VAN.z + 2.4, 'BEI DIR', '💋');
-      this.thing('van', VAN.x - 1.2, VAN.z + 3.4, 2.4);
-    }
+    this.waters();
+    if (this.bloom < 34 && !hilly) this.shabby(); else if (this.bloom > 66 && !hilly) this.pretty();
     // Findlinge zum Steine klopfen
-    if (!['plot', 'lake', 'home', 'camp', 'wild', 'forest', 'field'].includes(this.kind)) for (let i = r() * 3 | 0; i >= 0; i--) this.rock(X + r.range(11, 15), Z + r.range(12, 60));
+    if (['junk', 'party', 'cabin', 'berg'].includes(this.kind)) for (let i = r() * 3 | 0; i >= 0; i--) this.rock(X + r.range(11, 15), Z + r.range(12, 60));
     // Laterne am Straßenrand
-    if (!hilly && (top || left)) this.cyl(X + ROAD + 0.6, Z + ROAD + 0.6, 0.22, 5, '#565b60', true);
-    if (!hilly && (top || left)) this.glow.add('ball', X + ROAD + 0.6, 5.1, Z + ROAD + 0.6, 0.6, 0.4, 0.6, '#fff0a0');
+    if (!hilly && (top || left) && !CITY[this.kind]) { this.cyl(X + ROAD + 0.6, Z + ROAD + 0.6, 0.22, 5, '#565b60', true); this.glow.add('ball', X + ROAD + 0.6, 5.1, Z + ROAD + 0.6, 0.6, 0.4, 0.6, '#fff0a0'); }
     if (!hilly && (top || left)) this.streets();
-    if (!['field', 'gunshop', 'plot', 'lake', 'police', 'baumarkt', 'tanke', 'bolz', 'suburb', 'mode', 'barber', 'hq', 'schrott', 'puff', 'friend', 'wild', 'forest', 'camp', 'cabin'].includes(this.kind)) scatter(this);
+    if (['junk', 'market', 'party', 'farm', 'playground', 'slum', 'saegewerk'].includes(this.kind)) scatter(this);
     yield;
     // Grasbüschel und Blumen
-    if (this.kind !== 'lake' && !['gunshop', 'baumarkt', 'police', 'tanke', 'playground', 'bolz', 'farm', 'mode', 'barber', 'hq', 'schrott', 'slum', 'puff', 'friend'].includes(this.kind)) {
-      const thick = hilly ? 170 : this.kind === 'plot' ? 0 : ['park', 'home', 'suburb', 'cabin', 'lake', 'friend'].includes(this.kind) ? 150 : 60;
+    if (hilly || ['home', 'camp', 'suburb', 'cabin', 'villen', 'bauland', 'plot', 'dorf', 'kirche', 'market', 'party', 'junk'].includes(this.kind)) {
+      const thick = this.kind === 'berg' ? 70 : hilly ? 170 : this.kind === 'plot' ? 130 : ['home', 'suburb', 'cabin', 'villen', 'bauland', 'dorf', 'kirche'].includes(this.kind) ? 140 : 60;
       for (let i = 0; i < thick; i++) {
         if (i % 25 === 24) yield;
         const x = X + r.range(left ? ROAD + 0.6 : 1, CHUNK - 0.5), z = Z + r.range(top ? ROAD + 0.6 : 1, CHUNK - 0.5);
-        if (this.kind === 'home' && x < 33 && z > 22 && z < 43) continue;
+        if (hooks.covers(x, z) || this.lawn && this.lawn(x - X, z - Z)) continue;
         if (this.rooms.some(m => x > m.box[0] - 0.8 && x < m.box[2] + 0.8 && z > m.box[1] - 0.8 && z < m.box[3] + 0.8)) continue;
         if (i % 14 === 0) this.grow(r() < 0.5 ? 'Flower_3_Group' : 'Flower_4_Group', x, z, r.range(0.3, 0.5));
         else if (i % 5 === 0) this.grow('Grass_Wispy_Tall', x, z, r.range(0.45, 0.8));
@@ -245,14 +250,14 @@ export class Chunk {
     yield;
     this.group.add(flat.mesh(GROUND, false, true));
     yield;
-    Object.assign(this, yield* Chunk.finishing(this, this.group));
+    Object.assign(this, yield* Chunk.finishing(this, this.group)); this.nav = this.rooms.map(m => m.door);
     for (const t of this.things) if (t.type === 'bottle') {
       const bb = new Builder();
       bb.add('cyl', 0, 0.22, 0, 0.22, 0.42, 0.22, '#2f8f4a').add('cyl', 0, 0.54, 0, 0.09, 0.24, 0.09, '#2f8f4a').add('cyl', 0, 0.67, 0, 0.12, 0.05, 0.12, '#e8d44d');
       t.mesh = bb.mesh(MAT, false, false); t.mesh.position.set(t.x, hilly ? height(t.x, t.z) : 0, t.z); this.group.add(t.mesh);
     }
     for (const car of this.cars) { car.mesh = makeCar(car.color); car.mesh.position.set(car.x, 0, car.z); car.mesh.rotation.y = car.yaw; this.group.add(car.mesh); }
-    this.b = this.d = this.glow = this.flat = this.nat = null; this.tops = this.tops.length ? this.tops : [];
+    this.b = this.d = this.glow = this.flat = this.nat = this.signs = null;
   }
   rect(x, z, w, d, y, color, round) { this.flat.sheet(this.X + x + w / 2, y, this.Z + z + d / 2, w, d, color, round); }
   // Kiste mit Kollision (achsenparallel)
@@ -277,11 +282,42 @@ export class Chunk {
     else for (let i = 0; i < 3; i++) b.add('cone', x + i * 0.14, 0.25, z + r.range(-0.1, 0.1), 0.12, r.range(0.3, 0.6), 0.12, '#5c8f35');
   }
   tire(x, z, y = 0.14) { this.b.add('torus', x, y, z, 1.1, 1.1, 1.1, '#222428', Math.PI / 2); }
-  trailer(x, z, color, face, len = 10, own = false, style) { buildTrailer(this, x, z, color, face, len, own, style); }
+  // Macht ein gebautes Haus betretbar. Mitte, Breite, Tiefe, Blickrichtung (0:+z 1:+x 2:-z 3:-x)
+  enterable(x, z, w, d, face, o) {
+    const n = this.rooms.length, id = `${this.cx}:${this.cz}:${n}`, turn = face % 2, a = (turn ? d : w) / 2, c = (turn ? w : d) / 2, door = o.door || 0, own = hooks.prop(id), cs = [1, 0, -1, 0][face], sn = [0, 1, 0, -1][face];
+    const at = (px, pz) => [px * cs + pz * sn + x, pz * cs - px * sn + z];
+    const room = { id, name: o.name || 'Haus', type: own?.use ? hooks.type(own, o.type) : o.type, base0: o.type, w: w - .3, d: d - .3, cx: x, cz: z, face, y: o.y || .05, base: this.base, door, floors: o.floors || 1, ceil: o.ceil, free: !!o.free, blind: !!o.blind, public: !!o.public, own: !!own, box: [x - a, z - c, x + a, z + c], shop: own?.use ? (hooks.demand(own) ? hooks.type(own) : null) : o.shop, shop0: o.shop, step: o.step || .95, sell: o.sell !== false, biz: o.biz, special: o.special, kind: this.kind, area: this.area, hide: { visible: true } };
+    const [wx, wz] = at(door, d / 2 + (o.step ? o.step - .15 : .75)); this.rooms.push(room); this.thing('door', wx, wz, 1.55, { room, id: 'door:' + id });
+    if (!o.free2) this.gates.push({ rect: [x - a - (o.pad ?? 1.3), z - c - (o.pad ?? 1.3), x + a + (o.pad ?? 1.3), z + c + (o.pad ?? 1.3)], room });
+    return room;
+  }
+  // Fertiges Haus aus dem Paket: Mitte der Hauswände, Blickrichtung
+  house(name, x, z, face, o = {}) {
+    const p = plan(name), mid = (p.x0 + p.x1) / 2, w = p.x1 - p.x0, cs = [1, 0, -1, 0][face], sn = [0, 1, 0, -1][face], own = hooks.prop(`${this.cx}:${this.cz}:${this.rooms.length}`);
+    const room = this.enterable(x, z, w, 6.8, face, { ...o, door: (name.includes('2doors') ? 2.7 : 0) - mid, free2: true, step: 1.25, blind: false });
+    const h = { name, x: x - mid * cs, y: .03, z: z + mid * sn, ry: face * Math.PI / 2, s: 1, tint: own?.tint || this.weather(o.tint || '#e6dcc8'), room }; this.inst.push(h); room.hide = curtain(h);
+    const t = face % 2, a = (t ? 6.8 : w) / 2, c = (t ? w : 6.8) / 2; this.boxes.push([x - a, z - c, x + a, z + c]); this.map.push([x - a, z - c, a * 2, c * 2, own ? '#e8b04a' : h.tint]);
+    const s = own?.use && hooks.sign(own); if (s) this.label(h, ...s); return h;
+  }
+  // Farbe je nach Zustand des Viertels: verkommen wird grau, aufgeblüht kräftiger
+  weather(c) { const q = new THREE.Color(c), l = (q.r + q.g + q.b) / 3, k = this.bloom < 50 ? (50 - this.bloom) / 70 : 0; q.lerp(new THREE.Color(l * .7, l * .68, l * .62), k); if (this.bloom > 60) q.multiplyScalar(1 + (this.bloom - 60) / 260); return '#' + q.getHexString(); }
+  label(h, text, sub = '', color = '#f2e3b8', w = 3.6, y = 3.45, style = 'tafel') {
+    const f = h.room.face, sn = [0, 1, 0, -1][f], cs = [1, 0, -1, 0][f], dx = h.room.door; this.signs.add(h.room.cx + dx * cs + sn * 3.62, y, h.room.cz - dx * sn + cs * 3.62, w, f * Math.PI / 2, cell(text, sub, color, style)); h.room.title = text;
+  }
+  shell(x, z, w, d, face, o, fn, text, color) { fn(); const t = face % 2; this.boxes.push([x - (t ? d : w) / 2, z - (t ? w : d) / 2, x + (t ? d : w) / 2, z + (t ? w : d) / 2]); this.map.push([x - (t ? d : w) / 2, z - (t ? w : d) / 2, t ? d : w, t ? w : d, '#c9b48a']); const room = this.enterable(x, z, w, d, face, o); if (text) { const sn = [0, 1, 0, -1][face], cs = [1, 0, -1, 0][face]; this.signs.add(x + sn * (d / 2 + .3), 4.05, z + cs * (d / 2 + .3), Math.min(6.4, w * .7), face * Math.PI / 2, cell(text, '', color || '#f4f1e6', color ? 'neon' : 'tafel')); room.title = text; } return room; }
+  sign(x, y, z, text, sub, w = 4.2, style = 'holz', color, ry = 0) { this.signs.add(x, y, z, w, ry, cell(text, sub, color, style), true); }
+  hider(h) { return hideWagon(h); }
+  // Wohnwagen aus dem Paket: Länge entlang x, Tür nach face (1: +z, -1: -z)
+  wagon(name, x, z, ry, size, tint) { const h = { name, x, y: 0, z, ry, size, tint }; this.wag.push(h); return h; }
+  mobile(x, z, face, o = {}) {
+    const len = o.len || 13.2, h = this.wagon('mobile-home-trailer', x, z, face > 0 ? 0 : Math.PI, [len, 4.05, 6.6], this.weather(o.tint || '#ffffff')), cz = z - face * .6; this.boxes.push([x - len / 2 + .3, cz - 2.45, x + len / 2 - .3, cz + 2.45], [x - 1.3, Math.min(cz, z + face * 2.6), x + 1.5, Math.max(cz, z + face * 2.6)]);
+    this.map.push([x - len / 2, cz - 2.4, len, 4.8, '#d8d0b8']); const room = this.enterable(x, cz, len - .7, 4.75, face > 0 ? 0 : 2, { type: 'trailer', name: 'Trailer', y: .74, ceil: 2.5, free: true, free2: true, step: 3.2, ...o }); room.hide = hideWagon(h); return room;
+  }
+  trailer(x, z, color, face, len = 10) { this.mobile(x, z, face, { len: Math.max(11, len + 1.5), tint: '#ffffff' }); }
   car(x, z, color) {
     const id = `car:${Math.round(x)},${Math.round(z)}`;
     if (stolen.has(id)) return;
-    const box = [x - 2.1, z - 1, x + 2.1, z + 1], car = { id, x, z, color, yaw: Math.PI / 2, box };
+    const box = [x - 2.6, z - 1.1, x + 2.6, z + 1.1], car = { id, x, z, color, yaw: Math.PI / 2, box };
     this.boxes.push(box); this.cars.push(car);
     this.map.push([x - 2.1, z - 1, 4.2, 2, color]);
     this.thing('car', x, z, 3, { car, chunk: this });
@@ -313,8 +349,9 @@ export class Chunk {
   // Nichts auf Straßen: weder auf den geraden an der Kachelkante noch auf Landstraßen und Wegen
   blocked(x, z) {
     const { cx, cz } = this;
+    if (hooks.covers(x, z)) return true;
     if (cx !== undefined && ((z - this.Z < ROAD + 1.2 && hasRoad(cx, cz, 'top')) || (x - this.X < ROAD + 1.2 && hasRoad(cx, cz, 'left')))) return true;
-    return this.hilly && (near(x, z).d < 6.5 || near(x, z, false).d < 2.8 || river(x, z)?.d < 9.5);
+    return this.hilly && (near(x, z).d < 6.5 || near(x, z, false).d < 2.8 || river(x, z)?.d < 9.5 || lake(x, z)?.d < 2.5);
   }
   grow(model, x, z, s, sink = 0.05) {
     const a = this.r() * 6.28;
@@ -380,25 +417,6 @@ export class Chunk {
     for (let i = 0; i < 16; i++) { const [x, z] = spot(); this.grow(r() < 0.3 ? 'Bush_Common_Flowers' : 'Bush_Common', x, z, r.range(0.7, 1.25), 0.2); }
     for (let i = 0; i < 2; i++) this.bottle(...spot());
   }
-  plot() {
-    const X = this.X, Z = this.Z, x0 = PLOT.x, z0 = PLOT.z, len = PLOT.n * PLOT.cell;
-    if (!estate.lot) {
-      const x = x0 + len / 2, z = z0 + len - 2;
-      for (const k of [-1.6, 1.6]) this.cyl(x + k, z, 0.18, 1.8, '#86623c', true);
-      sign(this, x, 1.9, z, 'ZU VERKAUFEN', '800 €');
-      this.thing('forsale', x, z, 3);
-    }
-    this.cyl(x0 + 2, z0 + len + 1.5, 0.15, 1.1, '#666666', true);
-    this.b.add('box', x0 + 2, 1.3, z0 + len + 1.5, 0.8, 0.45, 0.5, '#d8342c').add('box', x0 + 2.45, 1.5, z0 + len + 1.5, 0.05, 0.4, 0.2, '#ffd21f');
-    // Wald rundherum, nur die Zufahrt bleibt offen
-    const r = this.r;
-    for (let i = 0; i < 70; i++) {
-      const x = X + r.range(1, 63), z = Z + r.range(1, 63);
-      const onLot = x > x0 - 2 && x < x0 + len + 2 && z > z0 - 2 && z < z0 + len + 2;
-      if (!onLot && !(z > z0 + len && Math.abs(x - x0 - len / 2) < 5)) this.tree(x, z, r.range(0.9, 1.4), r() < 0.75);
-    }
-    this.rect(x0 + len / 2 - X - 1.8, z0 + len - Z, 3.6, Z + CHUNK - z0 - len, 0.02, '#b59a68');
-  }
   police() {
     const x = this.X + 36, z = this.Z + 28, b = this.b;
     this.solid(x, z, 16, 4.2, 8, '#e4e8ee');
@@ -409,7 +427,7 @@ export class Chunk {
     b.add('box', x - 0.8, 4.85, z + 3, 1.4, 0.5, 0.8, '#1f6bff').add('box', x + 0.8, 4.85, z + 3, 1.4, 0.5, 0.8, '#ff2a2a')
       .add('cyl', x, 5.6, z, 2.2, 0.2, 2.2, '#2c4a8f', Math.PI / 2).add('cone', x, 5.75, z + 0.15, 1.2, 1.2, 0.2, '#ffd21f').add('cone', x, 5.45, z + 0.15, 1.2, 1.2, 0.2, '#ffd21f', Math.PI);
     for (const dx of [-9, 7]) { this.car(x + dx, z + 12, '#f4f4f4'); b.add('box', x + dx, 1.3, z + 13.02, 4.2, 0.3, 0.04, '#2c4a8f').add('box', x + dx - 0.3, 2.0, z + 12, 0.9, 0.22, 0.5, '#1f6bff'); }
-    this.thing('police', x, z + 5.2, 2.4);
+    this.enterable(x, z, 16, 8, 0, { type: 'police', name: 'Polizeiwache', public: true, sell: false, special: 'police' });
     this.map.push([x - 8, z - 4, 16, 8, '#2c4a8f']);
   }
   gunshop() {
@@ -419,8 +437,8 @@ export class Chunk {
     b.add('box', x, 4.25, z, 15, 0.5, 9, '#3a3f35').add('box', x, 1.3, z + 4.05, 2, 2.6, 0.08, '#222428');
     for (const dx of [-4.6, 4.6]) { b.add('box', x + dx, 2, z + 4.05, 3.4, 1.6, 0.08, '#35505c'); for (let i = -1.4; i <= 1.4; i += 0.45) b.add('box', x + dx + i, 2, z + 4.12, 0.07, 1.7, 0.05, '#17181b'); }
     b.add('box', x + 9, 0.6, z + 6, 1.2, 1.2, 1.2, '#4a5a3a').add('box', x + 9.2, 1.6, z + 6, 0.9, 0.8, 0.9, '#5a6a44');
-    sign(this, x, 5.5, z + 4.2, 'BIG BUCK GUNS', 'Ammo · Knives · No questions', 7);
-    this.thing('gunshop', x, z + 5.4, 2.4);
+    this.sign(x, 5.5, z + 4.3, 'BIG BUCK GUNS', 'Ammo · Knives · No questions', 7);
+    this.enterable(x, z, 14, 8, 0, { type: 'waffen', name: 'Big Buck Guns', public: true, shop: 'waffen' });
     this.map.push([x - 7, z - 4, 14, 8, '#6d5a43']);
   }
   baumarkt() {
@@ -432,7 +450,7 @@ export class Chunk {
     this.boxes.push([x - 10.6, z + 8.6, x - 1.2, z + 10.8]);
     for (let i = 0; i < 40; i++) b.add('box', x + 5 + (i % 5) * 0.75, 0.2 + Math.floor(i / 10) * 0.36, z + 9 + (Math.floor(i / 5) % 2) * 0.6, 0.66, 0.32, 0.5, r.pick(['#a8543a', '#9a958a']));
     this.boxes.push([x + 4.6, z + 8.6, x + 8.4, z + 10]);
-    this.thing('store', x, z + 6.4, 2.6);
+    this.enterable(x, z, 22, 10, 0, { type: 'baumarkt', name: 'Hammer-Horst', public: true, shop: 'baumarkt', ceil: 3.4 });
     this.map.push([x - 11, z - 5, 22, 10, '#f08a2a']);
   }
   lot(x, z) {
@@ -535,11 +553,12 @@ export class Chunk {
     if (r() < 0.35) { const x = this.X + r.range(10, 54), z = this.Z + r.range(10, 54); if (!this.blocked(x, z)) { this.b.add('box', x, 1.2, z, 0.14, 2.4, 0.14, '#6e543a').add('box', x, 1.7, z, 1.6, 0.12, 0.12, '#6e543a').add('box', x, 1.55, z, 0.7, 0.8, 0.3, '#a8473a').add('ball', x, 2.4, z, 0.45, 0.45, 0.45, '#e0b98a').add('cone', x, 2.75, z, 0.8, 0.35, 0.8, '#8a6a30'); this.circles.push([x, z, 0.3]); } }
   }
   // Wasser und Brücken
-  river() {
-    const row = this.cz, X = this.X;
-    const water = stream(X, X + CHUNK, x => riverZ(x, row), x => waterLevel(x, row) - 0.45, 7.6);
-    this.group.add(water);
-    for (const { a, b } of segmentsIn(this.cx, this.cz)) {
+  waters() {
+    const { cx, cz } = this, runs = riversIn(cx, cz), X = this.X + 32, Z = this.Z + 32;
+    for (const run of runs) if (run.length > 1) this.group.add(ribbon(run, 7.6, -this.base - .45));
+    const l = lake(X, Z); if (l && l.d < 62) { const w = pond(this.X, this.Z, 64, l.w, -this.base, (x, z) => { const q = lake(x, z); return q ? q.d : 99; }); if (w) this.group.add(w); }
+    if (!river(X, Z) || river(X, Z).d > 60) return;
+    for (const { a, b } of segmentsIn(cx, cz)) {
       const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
       if (!(river(mx, mz)?.d < 12)) continue;
       const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz), turn = Math.atan2(dx, dz);
@@ -551,16 +570,21 @@ export class Chunk {
       }
     }
   }
+  // Viertel verkommt: Müllsäcke, Sperrmüll, kaputte Karren, Schmierereien. Blüht es auf: Blumenkübel, Wimpel, Bänke
+  shabby() { const r = this.r, X = this.X, Z = this.Z; for (let i = 0; i < 26; i++) { const e = r() < .5, x = X + (e ? r.range(9.6, 12.2) : r.range(12, 62)), z = Z + (e ? r.range(12, 62) : r.range(9.6, 12.2)); this.d.add('ball', x, .32, z, r.range(.5, .95), .65, r.range(.5, .95), r.pick(['#22242a', '#2f3a55', '#3a3a3a'])); if (i % 5 === 0) this.d.add('box', x + 1, .4, z + .4, 1.1, .7, .7, r.pick(['#8c5a45', '#c4b48a', '#7a8088']), 0, r() * 3, .2); } }
+  pretty() { const r = this.r, X = this.X, Z = this.Z, flower = ['#ff6a8a', '#ffd23a', '#ffffff', '#b06aff', '#ff8a3a']; for (const k of [18, 30, 42, 54]) for (const [x, z] of [[X + k, Z + 10.2], [X + 10.2, Z + k]]) { this.d.add('box', x, .28, z, 1.1, .5, .6, '#8a5a34'); for (let i = 0; i < 6; i++) this.d.add('ball', x - .4 + i * .16, .62 + (i % 2) * .08, z + (i % 3 - 1) * .13, .2, .2, .2, i % 3 ? r.pick(flower) : '#4f9a3c'); } }
+  // Gebirge: karge Tannen, Felsblöcke, Geröll
+  *berg() {
+    const r = this.r, spot = () => [this.X + r.range(2, 62), this.Z + r.range(2, 62)], high = soil(this.X + 32, this.Z + 32);
+    for (let i = 0, n = high > 80 ? 4 : high > 52 ? 11 : 22; i < n; i++) { const [x, z] = spot(); if (Math.abs(soil(x + 1.5, z) - soil(x - 1.5, z)) < 3) this.tree(x, z, r.range(.7, 1.25), true); if (i % 6 === 5) yield; }
+    for (let i = 0; i < 9; i++) { const [x, z] = spot(), s = r.range(.5, 2.3); if (this.blocked(x, z)) continue; this.grow('Rock_Medium_' + (1 + (r() * 3 | 0)), x, z, s, s * .4); this.circles.push([x, z, s * 1.2]); }
+    for (let i = 0; i < 2; i++) { const [x, z] = spot(); if (!this.blocked(x, z)) this.rock(x, z); }
+  }
   *forest() {
     const r = this.r, spot = () => [this.X + r.range(2, 62), this.Z + r.range(2, 62)];
     for (let i = 0; i < 22; i++) { this.tree(...spot(), r.range(0.85, 1.55), r() < 0.75); if (i % 6 === 5) yield; }
-    // rund um dein Revier steht der Wald dicht
-    const len = PLOT.n * PLOT.cell;
-    for (let dx = 3; dx < 64; dx += 6) for (let dz = 3; dz < 64; dz += 6) {
-      const x = this.X + dx + r.range(-2, 2), z = this.Z + dz + r.range(-2, 2);
-      const away = Math.hypot(Math.max(PLOT.x - x, 0, x - PLOT.x - len), Math.max(PLOT.z - z, 0, z - PLOT.z - len));
-      if (away > 1.5 && away < 34) { this.tree(x, z, r.range(0.9, 1.5), r() < 0.75); if (dz === 33) yield; }
-    }
+    // tief im Wald steht alles dichter
+    if (siteAt(this.cx, this.cz) === null && !segmentsIn(this.cx, this.cz).length) for (let i = 0; i < 16; i++) { this.tree(...spot(), r.range(0.9, 1.5), r() < 0.7); if (i % 6 === 5) yield; }
     for (let i = 0; i < 5; i++) this.grow('Bush_Common', ...spot(), r.range(0.7, 1.3), 0.2);
     for (let i = 0; i < 3; i++) { const [x, z] = spot(); if (!this.blocked(x, z)) this.rock(x, z); }
     for (let i = 0; i < 7; i++) { const [x, z] = spot(); this.b.add('cyl', x, 0.15, z, 0.14, 0.3, 0.14, '#f1ead8').add('ball', x, 0.32, z, 0.42, 0.24, 0.42, '#d8342c'); }
@@ -615,8 +639,7 @@ export class Chunk {
 export class World {
   constructor(scene) {
     this.scene = scene; this.chunks = new Map(); this.queue = []; this.last = '';
-    this.extra = { boxes: [], circles: [], things: [] }; // selbst Gebautes
-    this.indoor = { boxes: [], circles: [], things: [] }; // deine Möbel
+    this.inside = null; this.land = null; this.moving = { boxes: [], circles: [], things: [] };
   }
   update(x, z, all) {
     const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK), key = cx + ',' + cz;
@@ -626,7 +649,7 @@ export class World {
         if (!this.chunks.has((cx + dx) + ',' + (cz + dz))) this.queue.push([cx + dx, cz + dz, dx * dx + dz * dz]);
       this.queue.sort((a, b) => a[2] - b[2]);
       for (const [k, c] of this.chunks) if (Math.abs(c.cx - cx) > VIEW + 1 || Math.abs(c.cz - cz) > VIEW + 1) {
-        this.scene.remove(c.group); c.group.traverse(o => { if (o.userData.sign) { o.material.map.dispose(); o.material.dispose(); } o.isInstancedMesh ? o.dispose() : o.geometry?.dispose(); }); this.chunks.delete(k);
+        this.scene.remove(c.group); c.group.traverse(o => { if (o.userData.sign) { o.material.map.dispose(); o.material.dispose(); } if (o.isInstancedMesh) o.dispose(); else if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); }); this.chunks.delete(k);
       }
     }
     // Pro Bild höchstens ein paar Millisekunden bauen, sonst hängt das Laufen
@@ -647,11 +670,12 @@ export class World {
   refresh(cx, cz) {
     const k = cx + ',' + cz, old = this.chunks.get(k);
     if (!old) return;
-    this.scene.remove(old.group); old.group.traverse(o => { if (o.userData.sign) { o.material.map.dispose(); o.material.dispose(); } o.isInstancedMesh ? o.dispose() : o.geometry?.dispose(); });
+    this.scene.remove(old.group); old.group.traverse(o => { if (o.userData.sign) { o.material.map.dispose(); o.material.dispose(); } if (o.isInstancedMesh) o.dispose(); else if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); });
     const c = new Chunk(cx, cz); this.chunks.set(k, c); this.scene.add(c.group);
   }
-  *near(x, z) {
-    yield this.extra; yield this.loose; yield this.indoor;
+  *near(x, z, indoors = !!this.inside) {
+    if (indoors) { if (this.inside) yield this.inside; return; }
+    yield this.moving; yield this.loose; if (this.land) yield* this.land.near(x, z);
     const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
       const c = this.chunks.get((cx + dx) + ',' + (cz + dz)); if (c) yield c;
@@ -673,8 +697,8 @@ export class World {
     if (others.length > 4) { const t = others[0]; this.takeCar(t); freeCar(t.car.mesh); }
   }
   // Schiebt einen Kreis aus allen Hindernissen heraus
-  collide(p, rad) {
-    for (const c of this.near(p.x, p.z)) {
+  collide(p, rad, indoors) {
+    for (const c of this.near(p.x, p.z, indoors)) {
       for (const [x1, z1, x2, z2] of c.boxes) {
         if (p.x < x1 - rad || p.x > x2 + rad || p.z < z1 - rad || p.z > z2 + rad) continue;
         const a = p.x - (x1 - rad), b = x2 + rad - p.x, d = p.z - (z1 - rad), e = z2 + rad - p.z, m = Math.min(a, b, d, e);
@@ -686,10 +710,7 @@ export class World {
       }
     }
   }
-  roomAt(x, z) {
-    for (const c of this.near(x, z)) for (const m of c.rooms || []) if (x > m.box[0] && x < m.box[2] && z > m.box[1] && z < m.box[3]) return m;
-    return null;
-  }
+  roomAt() { return this.inside?.room || null; }
   // Nur zeichnen, was man sieht: Schatten und Kleinkram nur nah, weit Entferntes gar nicht
   detail(x, z) {
     for (const c of this.chunks.values()) {
@@ -698,6 +719,7 @@ export class World {
       if (!c.group.visible) continue;
       if (!c.casters) c.casters = c.group.children.filter(m => m.isMesh && m.castShadow);
       for (const m of c.casters) m.castShadow = d < 22;
+      if (c.built) { c.built.near.visible = mid < this.lod * 1.7; c.built.far.visible = !c.built.near.visible; if (c.built.near.visible) for (const m of c.built.near.children) m.castShadow = d < 30; }
       if (c.merged) { c.single.visible = d < 3; c.merged.visible = d >= 3; }
       c.small.visible = mid < this.small;
       if (n) { n.near.visible = mid < this.lod; for (const m of n.near.children) m.castShadow = mid < 34; n.far.visible = !n.near.visible; n.grass.visible = mid < this.lod * 0.9; n.rocks.visible = mid < this.small; }
@@ -705,7 +727,8 @@ export class World {
   }
   lod = 44; small = 70; far = 140;
   inWater(x, z) {
-    if (river(x, z)?.d < 6.5 && near(x, z).d > 4.8) return true;
+    if (this.inside) return false;
+    const v = river(x, z); if (v && v.d < 6.5 && near(x, z).d > 4.8) return true; const l = lake(x, z); if (l && l.d < -1.2) return true;
     for (const c of this.near(x, z)) if (c.water) {
       const [wx, wz, a, b] = c.water;
       if (((x - wx) / a) ** 2 + ((z - wz) / b) ** 2 < 1) return true;

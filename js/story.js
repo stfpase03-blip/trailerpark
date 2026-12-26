@@ -114,7 +114,6 @@ export function makeStory(ctx) {
     geld(at) { toast('💸 Geldkoffer verloren! Die Scheine liegen überall.'); for (let i = 0; i < 14; i++) pickup(at.x + rnd(-8, 8), at.z + rnd(-8, 8), 'geld'); },
     bierlaster(at) { toast('🚚 Bierlaster hat Ladung verloren. Greif zu!'); for (let i = 0; i < 6; i++) pickup(at.x + rnd(-6, 6), at.z + rnd(-6, 6), 'kiste'); },
     razzia() { toast('🚨 Razzia! Lass dich nicht mit Stoff erwischen.'); for (let i = 0; i < 3; i++) { const a = i * 2.1, o = ctx.spawnNPC(player.position.x + Math.cos(a) * 30, player.position.z + Math.sin(a) * 30, 'bulle'); o.razzia = true; crowd.push(o); } },
-    sturm() { toast('⛈️ Unwetter zieht auf!'); rain.visible = true; },
   };
   function start(kind) {
     stop();

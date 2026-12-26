@@ -1,0 +1,51 @@
+// Verkehr: Autos fahren auf den geraden Ortsstraßen, halten vor dir an und biegen an Kreuzungen ab
+import * as THREE from 'three';
+import { makeCar } from './vehicles.js';
+import { hasRoad, siteAt } from './layout.js';
+import { play } from './audio.js';
+import { pick, rnd } from './util.js';
+
+const C = 64, MID = 4.5, LANE = 2.1, COLORS = ['#2f5f9a', '#d8d8d8', '#1c1c22', '#9a2f2f', '#4a6a4a', '#d8a02a', '#7a7f86', '#e8e4da', 'taxi', 'taxi', '#5a3a6a'];
+export function makeTraffic({ scene, player, P, npcs, state, hit, max }) {
+  const cars = [], town = (i, j) => { const s = siteAt(i, j) || siteAt(i - 1, j) || siteAt(i, j - 1) || siteAt(i - 1, j - 1); return s && ['town', 'city'].includes(s.type) ? s : null; };
+  // Kreuzungen liegen an den Kachelecken; dir 0:+x 1:+z 2:-x 3:-z
+  const open = (i, j, d) => d === 0 ? hasRoad(i, j, 'top') : d === 1 ? hasRoad(i, j, 'left') : d === 2 ? hasRoad(i - 1, j, 'top') : hasRoad(i, j - 1, 'left');
+  const D = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  const place = c => { const [dx, dz] = D[c.d]; c.x = c.i * C + MID + dx * c.s - dz * LANE; c.z = c.j * C + MID + dz * c.s + dx * LANE; };
+  function spawn() {
+    const p = player.position, i = Math.round((p.x - MID) / C) + (rnd(-2, 3) | 0), j = Math.round((p.z - MID) / C) + (rnd(-2, 3) | 0), d = Math.random() * 4 | 0, s = town(i, j);
+    if (!s || !open(i, j, d)) return;
+    const c = { i, j, d, s: rnd(8, 56), v: 6, top: rnd(7, 11), yaw: 0, y: s.E }; place(c);
+    const away = Math.hypot(c.x - p.x, c.z - p.z); if (away < 38 || away > 110 || cars.some(o => Math.hypot(o.x - c.x, o.z - c.z) < 14)) return;
+    const [dx, dz] = D[d]; c.yaw = Math.atan2(dx, dz); c.mesh = makeCar(pick(COLORS)); scene.add(c.mesh); cars.push(c);
+  }
+  const remove = c => { scene.remove(c.mesh); cars.splice(cars.indexOf(c), 1); };
+  let t = 0;
+  function update(dt) {
+    if ((t -= dt) < 0) { t = .4; if (cars.length < max()) spawn(); }
+    const p = player.position;
+    for (const c of [...cars]) {
+      const away = Math.hypot(c.x - p.x, c.z - p.z); if (away > 130) { remove(c); continue; }
+      const [dx, dz] = D[c.d], ahead = (x, z, w = 1.9) => { const a = (x - c.x) * dx + (z - c.z) * dz, q = Math.abs((x - c.x) * dz - (z - c.z) * dx); return a > 0 && a < 4 + c.v * 1.1 && q < w ? a : 99; };
+      let gap = ahead(p.x, p.z, 2.1); for (const o of cars) if (o !== c) gap = Math.min(gap, ahead(o.x, o.z, 1.6)); for (const n of npcs) if (!n.ko && n.obj.visible && away < 60) gap = Math.min(gap, ahead(n.obj.position.x, n.obj.position.z, 1.3));
+      const want = gap < 5 ? 0 : gap < 13 ? c.top * (gap - 5) / 9 : c.top; c.v += (want - c.v) * Math.min(1, dt * (want < c.v ? 4 : .9));
+      if (gap < 5) { c.wait = (c.wait || 0) + dt; if (c.wait > 3 && away < 25) { c.wait = -4; play('car_horn', { at: { x: c.x, y: 0, z: c.z }, vol: .5 }); } } else c.wait = 0;
+      if (away < 2.1 && c.v > 3 && !P.car && !P.ride && (c.hurt || 0) <= 0) { c.hurt = 2; hit(c); c.v = 0; } c.hurt = (c.hurt || 0) - dt;
+      c.s += c.v * dt;
+      if (c.s > C - 7) { // Kreuzung: geradeaus lieber als abbiegen, nie wenden
+        const i = c.i + dx, j = c.j + dz, ways = [c.d, c.d, (c.d + 1) % 4, (c.d + 3) % 4].filter(d => open(i, j, d) && town(i, j)); if (!ways.length) { remove(c); continue; }
+        const from = [c.x, c.z]; c.i = i; c.j = j; c.d = pick(ways); c.s = c.d === (c.d) ? 7 : 7; const o = { ...c }; place(o); c.turn = { a: from, b: [o.x, o.z], t: 0, k: Math.max(4, Math.hypot(o.x - from[0], o.z - from[1])) };
+      }
+      const px = c.x, pz = c.z;
+      if (c.turn) { const q = c.turn; q.t += Math.max(2.5, c.v * .7) * dt / q.k; const k = Math.min(1, q.t), [ex, ez] = D[c.d]; c.s = 7; const mid = [q.b[0] - ex * q.k * .45, q.b[1] - ez * q.k * .45], u = 1 - k; c.x = u * u * q.a[0] + 2 * u * k * mid[0] + k * k * q.b[0]; c.z = u * u * q.a[1] + 2 * u * k * mid[1] + k * k * q.b[1]; if (k >= 1) c.turn = null; } else place(c);
+      const mx = c.x - px, mz = c.z - pz, yaw = Math.hypot(mx, mz) > .004 ? Math.atan2(mx, mz) : c.yaw; c.yaw += Math.atan2(Math.sin(yaw - c.yaw), Math.cos(yaw - c.yaw)) * Math.min(1, dt * 9);
+      c.mesh.position.set(c.x, c.y, c.z); c.mesh.rotation.y = c.yaw; for (const w of c.mesh.userData.wheels) w.rotation.x += c.v * dt * 2.6; c.mesh.visible = away < 125;
+    }
+  }
+  // Fahrer rausziehen: nächstes stehendes oder langsames Auto
+  const near = q => { let best = null, bd = 3.3; for (const c of cars) { const d = Math.hypot(c.x - q.x, c.z - q.z); if (d < bd && c.v < 3.5) { best = c; bd = d; } } return best; };
+  const take = c => { cars.splice(cars.indexOf(c), 1); return c.mesh; };
+  // Hindernisse für dein eigenes Auto
+  function push(q, rad) { for (const c of cars) { const dx = q.x - c.x, dz = q.z - c.z, d = Math.hypot(dx, dz), m = 1.7 + rad; if (d < m && d > .01) { q.x = c.x + dx / d * m; q.z = c.z + dz / d * m; c.v = 0; return true; } } return false; }
+  return { update, near, take, push, cars, clear: () => { for (const c of [...cars]) remove(c); } };
+}

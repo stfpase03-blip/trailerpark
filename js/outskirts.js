@@ -13,6 +13,7 @@ const P = {
     b.add('box', X + 52.2, 5.9, Z + 20, 6.4, 0.3, 9.8, '#5b4a42', 0, 0, 0.5).add('box', X + 57.8, 5.9, Z + 20, 6.4, 0.3, 9.8, '#5b4a42', 0, 0, -0.5)
       .add('box', X + 55, 5.9, Z + 20, 6, 1.6, 8.8, '#a8432f').add('box', X + 55, 1.9, Z + 24.55, 3.6, 3.8, 0.1, '#6e3a26').add('box', X + 55, 1.9, Z + 24.62, 0.18, 4.6, 0.04, '#f4f1e6', 0, 0, 0.75).add('box', X + 55, 1.9, Z + 24.62, 0.18, 4.6, 0.04, '#f4f1e6', 0, 0, -0.75);
     c.cyl(X + 57, Z + 33, 4, 8, '#b9bec3', true); b.add('ball', X + 57, 8, Z + 33, 4, 2.4, 4, '#8d9499');
+    c.enterable(X + 55, Z + 20, 11, 9, 0, { type: 'scheune', name: 'Scheune', ceil: 3.4, free: true });
     const tx = X + 53, tz = Z + 46;
     c.solid(tx, tz, 3.4, 0.9, 1.7, '#2f8a3f', 0.6); c.boxes.push([tx - 1.7, tz - 1, tx + 1.7, tz + 1]);
     b.add('box', tx - 0.7, 2.25, tz, 1.5, 1.5, 1.5, '#9fc6d6').add('box', tx - 0.7, 3.1, tz, 1.8, 0.2, 1.8, '#2f8a3f').add('cyl', tx + 1.1, 2.0, tz - 0.4, 0.18, 1.1, 0.18, '#444a50');
@@ -33,7 +34,7 @@ const P = {
     for (const x of [21, 29]) { c.solid(X + x, Z + 35.5, 0.9, 1.9, 1.8, '#d8442f'); d.add('box', X + x + 0.47, 1.35, Z + 35.5, 0.04, 0.55, 1.1, '#dfe9f0').add('cyl', X + x + 0.55, 0.9, Z + 36.2, 0.08, 1.0, 0.08, '#222222', 0.4); }
     c.cyl(X + 14, Z + 14, 0.5, 7, '#8d9499', true);
     b.add('box', X + 14, 7.8, Z + 14, 3.6, 2.4, 0.5, '#1f9a8a'); c.glow.add('box', X + 14, 8.2, Z + 14.28, 2.8, 0.8, 0.02, '#fff0a0').add('box', X + 14, 7.3, Z + 14.28, 2.8, 0.5, 0.02, '#ffffff');
-    c.thing('kiosk', X + 44, Z + 25.6, 2.6); c.thing('trash', X + 52, Z + 27, 1.7); c.cyl(X + 52, Z + 27, 0.9, 1.1, '#5f7f78', true);
+    c.enterable(X + 44, Z + 20, 14, 8, 0, { type: 'tanke', name: 'Tankstelle', public: true, shop: 'tanke' }); c.thing('pump', X + 25, Z + 38.5, 5); c.thing('trash', X + 52, Z + 27, 1.7); c.cyl(X + 52, Z + 27, 0.9, 1.1, '#5f7f78', true);
     for (let i = 0; i < 4; i++) c.car(X + 16 + i * 11, Z + 55, r.pick(['#b34a3a', '#3f6f8f', '#c2a33a', '#dcdcd4']));
     for (let i = 0; i < 4; i++) c.tire(X + 56, Z + 40, 0.14 + i * 0.28);
   },

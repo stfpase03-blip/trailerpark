@@ -125,12 +125,19 @@ body.driving #bAct{right:calc(108px + env(safe-area-inset-right));bottom:calc(11
 h1{font-size:clamp(40px,12vw,78px);line-height:.95;color:#ffd21f;-webkit-text-stroke:7px #17140c;paint-order:stroke fill;font-weight:900}
 #title p{font-weight:800;text-shadow:0 2px 4px #000a;margin-top:10px}
 #start{font-size:24px;padding:16px 44px;box-shadow:0 6px 0 #0006}
+#clock{font-size:12px;font-weight:700;white-space:nowrap}#clock b{font-size:16px;font-weight:900}
+#m_wanted{top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);font-size:18px;font-weight:900;text-shadow:0 2px 3px #000;pointer-events:none}
+.meter{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:12px;font-weight:700}.meter span{flex:0 0 112px}.meter i{flex:1;height:12px;background:#ffffff26;border-radius:7px;overflow:hidden;display:block}.meter b{display:block;height:100%;border-radius:7px}
+.fin{display:flex;justify-content:space-between;font-size:14px;padding:4px 2px;border-top:1px solid #ffffff1c}.fin.sum{border-top:2px solid #ffd21f;font-size:18px;color:#ffd21f;margin-top:6px}
+.row button{min-height:44px;min-width:64px;font-size:13px;padding:8px 10px}.tabs button{min-height:40px}#panel{-webkit-overflow-scrolling:touch}#close{min-width:48px;min-height:44px}
+#bHelp,#bCrew{width:46px!important;height:46px!important}#bCrew{right:calc(188px + env(safe-area-inset-right))!important}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="flash"></div>
 <div id="stats" class="ui">
+  <div id="clock"></div>
   <div id="money"></div>
   <div id="lvl"></div><div id="xpbar"><i id="xp"></i></div>
   <div id="res"></div>
@@ -139,8 +146,10 @@ h1{font-size:clamp(40px,12vw,78px);line-height:.95;color:#ffd21f;-webkit-text-st
   <div class="bar" title="Hunger"><span>🍗</span><div><i id="m_food" style="background:#f2a33a"></i></div></div>
   <div class="bar" title="Bier-Pegel"><span>🍺</span><div><i id="m_drink" style="background:#e8b923"></i></div></div>
   <div class="bar" title="Laune"><span>😎</span><div><i id="m_fun" style="background:#ffe04a"></i></div></div>
+  <div class="bar" title="Energie"><span>😴</span><div><i id="m_energy" style="background:#7ab8ff"></i></div></div>
   <div class="bar" title="Rausch"><span>🌀</span><div><i id="m_high" style="background:#c66bff"></i></div></div>
 </div>
+<div id="m_wanted" class="ui"></div>
 <canvas id="map" class="ui" width="130" height="130"></canvas>
 <div id="quest" class="ui"></div>
 <button id="bPunch" class="ui round" aria-label="Schlagen">👊</button>
@@ -148,7 +157,7 @@ h1{font-size:clamp(40px,12vw,78px);line-height:.95;color:#ffd21f;-webkit-text-st
 <button id="bWeapon" class="ui round" aria-label="Waffe wechseln" hidden>🔁</button>
 <button id="bJump" class="ui round" aria-label="Springen">⬆️</button>
 <button id="bHelp" class="ui round" aria-label="Hilfe">⚙️</button>
-<button id="bCrew" class="ui round" aria-label="Meine Leute">👥</button>
+<button id="bCrew" class="ui round" aria-label="Handy">📱</button>
 <button id="bAct" class="ui" hidden></button>
 <button id="bBuild" class="ui round" aria-label="Bauen" hidden>🔨</button>
 <button id="bGas" class="ui pedal" aria-label="Gas">GAS</button>
@@ -157,7 +166,7 @@ h1{font-size:clamp(40px,12vw,78px);line-height:.95;color:#ffd21f;-webkit-text-st
 <div id="buildbar">
   <div id="cats"></div>
   <div id="palette"></div>
-  <div id="tools"><button id="bRot">↻ Drehen</button><button id="bDel">⛏️ Abriss</button><button id="bPaint">🎨 5 €</button><button id="bDone">✖ Fertig</button></div>
+  <div id="tools"><button id="bRot">↻ Drehen</button><button id="bDel">💰 Verkaufen</button><button id="bMove">🤚 Umstellen</button><button id="bDone">✖ Fertig</button></div>
   <button id="bPlace" class="big">✅ Hinstellen</button>
 </div>
 <div id="bigmap" hidden>

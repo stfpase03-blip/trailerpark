@@ -14,21 +14,20 @@ mat.onBeforeCompile = s => {
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.93, 0.9), foam * 0.7);`);
 };
 
-// Flussstück von x0 bis x1: Ufer schäumt, Mitte ist dunkel
-export function stream(x0, x1, middle, level, half) {
-  const pos = [], col = [], edge = [], idx = [], C = new THREE.Color();
-  const lanes = [[-1, '#8fc4b8', 1], [-0.6, '#3f8fa8', 0.45], [0, '#2f7391', 0.2], [0.6, '#3f8fa8', 0.45], [1, '#8fc4b8', 1]];
-  let n = 0;
-  for (let x = x0; x <= x1; x += 4, n++) for (const [o, c, f] of lanes) {
-    C.set(c); pos.push(x, level(x), middle(x) + o * half); col.push(C.r, C.g, C.b); edge.push(f);
-  }
-  for (let i = 0; i < n - 1; i++) for (let j = 0; j < 4; j++) { const a = i * 5 + j, b = a + 5; idx.push(a, a + 1, b, b, a + 1, b + 1); }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setAttribute('edge', new THREE.Float32BufferAttribute(edge, 1));
-  g.setIndex(idx); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, mat); m.receiveShadow = true; return m;
+const finish = (pos, col, edge, idx) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('edge', new THREE.Float32BufferAttribute(edge, 1)); const n = new Float32Array(pos.length); for (let i = 1; i < n.length; i += 3) n[i] = 1; g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setIndex(idx); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; return m; };
+// Flussband entlang der Stützpunkte: Ufer schäumt, Mitte ist dunkel
+export function ribbon(run, half, lift) {
+  const pos = [], col = [], edge = [], idx = [], C = new THREE.Color(), lanes = [[-1, '#8fc4b8', 1], [-0.6, '#3f8fa8', 0.45], [0, '#2f7391', 0.2], [0.6, '#3f8fa8', 0.45], [1, '#8fc4b8', 1]];
+  for (const p of run) { const l = Math.hypot(p.dx, p.dz) || 1; for (const [o, c, f] of lanes) { C.set(c); pos.push(p.x - p.dz / l * o * half, p.w + lift, p.z + p.dx / l * o * half); col.push(C.r, C.g, C.b); edge.push(f); } }
+  for (let i = 0; i < run.length - 1; i++) for (let j = 0; j < 4; j++) { const a = i * 5 + j, b = a + 5; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  const m = finish(pos, col, edge, idx.slice()); m.material.side = THREE.DoubleSide; return m;
+}
+// Seestück einer Kachel; far(x, z): Abstand zum Ufer, innen negativ
+export function pond(X, Z, size, level, lift, far) {
+  const N = 16, s = size / N, pos = [], col = [], edge = [], idx = [], A = new THREE.Color('#1c6486'), B = new THREE.Color('#5fb4b4'), C = new THREE.Color(); let any = false;
+  for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const x = X + i * s, z = Z + j * s, d = far(x, z), k = Math.max(0, Math.min(1, 1 + d / 16)); C.copy(A).lerp(B, k * k); pos.push(x, level + lift, z); col.push(C.r, C.g, C.b); edge.push(Math.max(0, Math.min(1, 1 + d / 9))); }
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i, x = X + (i + .5) * s, z = Z + (j + .5) * s; if (far(x, z) > 5) continue; any = true; idx.push(a, a + N + 1, a + 1, a + 1, a + N + 1, a + N + 2); }
+  return any ? finish(pos, col, edge, idx) : null;
 }
 
 // Scheibe aus Ringen; radius(a) liefert den Faktor für den Winkel a

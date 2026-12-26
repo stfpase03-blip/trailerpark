@@ -6,12 +6,13 @@ import { zoneOf, GANGS, UNIFORM } from './zones.js';
 import { DRUGS } from './drugs.js';
 import { randomLook } from './chars.js';
 import { makeMoped, rollMoped, ride } from './moped.js';
-import { RES } from './build.js';
+import { RES } from './land.js';
 import { L } from './lines.js';
 import { play } from './audio.js';
 import { pick, rnd, clamp } from './util.js';
 
-export const GOODS = { kupfer: { n: 'Kupferkabel', i: '🧵', p: 8 }, radio: { n: 'Autoradio', i: '📻', p: 14 }, handy: { n: 'Handy', i: '📱', p: 25 }, tv: { n: 'Fernseher', i: '📺', p: 34 }, schmuck: { n: 'Goldkette', i: '📿', p: 45 } };
+export { GOODS } from './goods.js';
+import { GOODS } from './goods.js';
 export const GEAR = { brech: { n: 'Brechstange', i: '🪛', p: 45, d: 'Autos knacken ohne Alarm.' }, ring: { n: 'Schlagring', i: '🥊', p: 40, d: 'Deine Schläge sitzen härter.' } };
 export const OUTFITS = [
   { n: 'Feinripp-Klassiker', p: 0, look: { shirt: '#f2f0e6', pants: '#3d5a80', shoe: '#2e8b6d', style: 'mullet', tank: true, shorts: true, stain: true, stripes: false, shades: false } },
@@ -31,11 +32,11 @@ export function makeUnderworld(ctx) {
   // ---------- wer läuft in welchem Viertel rum ----------
   function ambient(pos) {
     const z = zoneAt(pos), r = Math.random();
-    if (GANGS[z] && r < 0.55) {
+    if (GANGS[z] && UNIFORM[z] && r < 0.55) {
       const g = GANGS[z], n = spawnNPC(pos.x, pos.z, 'gang', null, { ...UNIFORM[z], uniform: true });
       n.gang = z; n.brave = true; n.hp = rnd(55, 85); n.name = `${n.name} (${g.i})`; return n;
     }
-    if (z === 'suburb') {
+    if (z === 'suburb' || z === 'city' || z === 'villa') {
       const n = spawnNPC(pos.x, pos.z, 'bewohner', null, { stain: false, tank: false, shorts: false, shades: false, beard: false, shirt: pick(['#cfe0ea', '#f2ead8', '#2f5f9a', '#8aa86a', '#d88a9a']), pants: pick(['#3a4250', '#8a7a5a', '#4a3a2a']) });
       n.snob = true; n.brave = false; return n;
     }
@@ -90,11 +91,11 @@ export function makeUnderworld(ctx) {
     const boss = npcs.find(n => (n.gang === g.id || n.role === 'boss' && n.spot.gang === g.id) && !n.ko && dist(n) < 12);
     if (boss) { attack(boss); say(boss.obj, pick(L.caught)); g.debt += 5; toast('Erwischt! +5 € Schulden und Prügel.'); }
   }
-  const canSell = n => n.role === 'bewohner' && !n.snob && !n.mugger && !n.sold && stash().length > 0;
+  const canSell = n => n.role === 'bewohner' && !n.mugger && !n.sold && stash().length > 0;
   // Dealen in fremdem Revier: die Gang hat überall Augen
   function turfCheck() {
     const z = zoneAt(player.position);
-    if (!GANGS[z] || S().gang?.id === z) return;
+    if (!GANGS[z] || z === 'mine' || ctx.peace(z)) return;
     let seen = npcs.filter(n => n.gang === z && n.role !== 'biker' && !n.ko && dist(n) < 20);
     if (!seen.length && Math.random() < 0.5) { const p = player.position, n = spawnNPC(p.x + rnd(-7, 7), p.z + 8, 'gang', null, { ...UNIFORM[z], uniform: true }); n.gang = z; n.brave = true; n.hp = 70; seen = [n]; }
     if (!seen.length) return;
@@ -193,7 +194,7 @@ export function makeUnderworld(ctx) {
     }
     if ((t -= dt) > 0) return bikeDist; t = 0.4;
     const me = S().gang, z = zoneAt(player.position);
-    if (z !== turf) { turf = z; const g = GANGS[z]; if (g) toast(`${g.i} Revier: ${g.n}`); else if (z === 'suburb') toast('🏡 Wohngebiet „Sonnenhang“'); else if (z === 'slum') toast('🏚️ Zeltlager. Pass auf deine Taschen auf.'); }
+    if (z !== turf) { turf = z; const g = GANGS[z]; if (g) toast(`${g.i} Revier: ${g.n}`); }
     if (bikes.length < 2 && Math.random() < 0.08) addBike();
     // Boss und Hehler stehen an ihren Plätzen
     for (const c of world.near(player.position.x, player.position.z)) for (const th of c.things) if ((th.type === 'boss' || th.type === 'fence') && !npcs.some(n => n.spot?.key === th.id)) {
@@ -207,7 +208,7 @@ export function makeUnderworld(ctx) {
       if (n.mugger && !n.loot && d < 9 && Math.random() < 0.25 && !(n.cooldown > 0)) { n.mug = true; n.cooldown = 1; attack(n); say(n.obj, pick(L.mugger)); }
       else if (n.gang && n.role !== 'biker') {
         const foe = npcs.find(o => o.gang === GANGS[n.gang].rival && !o.ko && o.role !== 'biker' && o.obj.position.distanceTo(n.obj.position) < 13);
-        if (me && GANGS[me.id].rival === n.gang && d < 11) { attack(n); say(n.obj, pick(L.gangwarn)); }
+        if (me && GANGS[me.id].rival === n.gang && d < 11 && !ctx.peace(n.gang)) { attack(n); say(n.obj, pick(L.gangwarn)); }
         else if (foe) { attack(n, foe); attack(foe, n); say(n.obj, pick(L.gangwarn)); }
         else if (d < 7 && Math.random() < 0.05) say(n.obj, pick(L.gangchat));
       } else if (d < 8 && Math.random() < 0.035) {
@@ -217,5 +218,5 @@ export function makeUnderworld(ctx) {
     return bikeDist;
   }
 
-  return { fenceMenu, ambient, rob, knocked, hitBy, consumed, canSell, sell, bossMenu, gangButton, fenceMenu, fenceButton, update };
+  return { caughtByCop, turfCheck, ambient, rob, knocked, hitBy, consumed, canSell, sell, bossMenu, gangButton, fenceMenu, fenceButton, update };
 }
