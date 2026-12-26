@@ -77,7 +77,7 @@ const DO = {
 };
 
 // was jemand vorhat, während er noch unterwegs ist
-const TO = { bank: 'geht zur Bank, um kurz zu sitzen', zeitung: 'geht mit der Zeitung zur Bank', essen: 'sucht sich einen Platz zum Essen', saufen: 'steuert die Bank mit dem Bier an', karten: 'ist auf dem Weg zur Kartenrunde', grill: 'will den Grill anwerfen', grillen: 'geht rüber zum Grillen', gruppe: 'geht zu den anderen quatschen', fegen: 'holt den Besen', maeher: 'geht den Rasen mähen', ernten: 'geht aufs Feld zur Ernte', schrauben: 'geht zum Auto schrauben', bauen: 'geht zur Baustelle', kisten: 'geht Kisten schleppen', telefon: 'sucht Empfang zum Telefonieren', rauchen: 'geht eine rauchen', unterstellen: 'sucht Schutz vor dem Regen', kaffee: 'holt sich einen Kaffee', warten: 'läuft zur Bushaltestelle', verkehr: 'geht zur Kreuzung, Verkehr regeln', streife: 'geht Streife', joggen: 'joggt seine Runde', hund: 'führt den Hund aus', einkauf: 'schiebt den Einkaufswagen zum Laden', heim: 'ist auf dem Heimweg', kneipe: 'will in die Kneipe', buero: 'ist auf dem Weg zur Arbeit', laden: 'will einkaufen', wache: 'geht auf seinen Wachposten', revier: 'läuft Streife im Revier', dealen: 'sucht sich eine Ecke zum Dealen', abhaengen: 'geht zu den Jungs', umladen: 'holt neue Ware', auto: 'geht zurück zum Auto' };
+const TO = { bank: 'geht zur Bank, um kurz zu sitzen', zeitung: 'geht mit der Zeitung zur Bank', essen: 'sucht sich einen Platz zum Essen', saufen: 'steuert die Bank mit dem Bier an', karten: 'ist auf dem Weg zur Kartenrunde', grill: 'will den Grill anwerfen', grillen: 'geht rüber zum Grillen', gruppe: 'geht zu den anderen quatschen', fegen: 'holt den Besen', maeher: 'geht den Rasen mähen', ernten: 'geht aufs Feld zur Ernte', schrauben: 'geht zum Auto schrauben', bauen: 'geht zur Baustelle', kisten: 'geht Kisten schleppen', telefon: 'sucht Empfang zum Telefonieren', rauchen: 'geht eine rauchen', unterstellen: 'sucht Schutz vor dem Regen', kaffee: 'holt sich einen Kaffee', warten: 'läuft zur Bushaltestelle', verkehr: 'geht zur Kreuzung, Verkehr regeln', streife: 'geht Streife', joggen: 'joggt seine Runde', hund: 'führt den Hund aus', einkauf: 'schiebt den Einkaufswagen zum Laden', heim: 'ist auf dem Heimweg', kneipe: 'will in die Kneipe', buero: 'ist auf dem Weg zur Arbeit', laden: 'will einkaufen', weiter: 'geht weiter', wache: 'geht auf seinen Wachposten', revier: 'läuft Streife im Revier', dealen: 'sucht sich eine Ecke zum Dealen', abhaengen: 'geht zu den Jungs', umladen: 'holt neue Ware', auto: 'geht zurück zum Auto' };
 
 // ---------- Gegenstände in der Hand ----------
 const PROPS = {};
@@ -194,7 +194,7 @@ export function makeRoutine(ctx) {
     let wishes = plan(n, h, week);
     if (rain) { wishes = wishes.filter(([k]) => !DO[k]?.out); wishes.push(['heim', 4], ['unterstellen', 5]); }
     for (const [k, weight] of wishes) {
-      if (k === n.life.last) continue;
+      if (k === n.life.last || k === 'hund' && npcs.filter(o => o.life?.goal === 'hund').length >= 2) continue;
       if (k === 'heim' || k === 'kneipe' || k === 'buero' || k === 'laden') {
         const types = k === 'heim' ? HOMES : k === 'kneipe' ? NIGHTDOORS : k === 'buero' ? WORKDOORS : SHOPDOORS, l = doorList(p, types, k === 'buero' ? 130 : 90, k === 'buero' && h >= 6 && h < 10); // wer früh zur Arbeit geht, hat einen Schlüssel
         const home = k === 'heim' && n.life.home && l.find(d => d.room.id === n.life.home), d = home || l.length && pick(l);
@@ -212,7 +212,10 @@ export function makeRoutine(ctx) {
       const l = n.life; l.goal = c.k; l.spot = c.spot || null; l.door = c.door || null; l.path = path; l.stage = 'gehen'; l.stuck = 0; l.lastD = undefined; l.t = 0; l.walk = 0;
       if (c.spot) c.spot.user = n; return true;
     }
-    n.life.goal = null; n.life.stage = 'warten'; n.life.t = rnd(2, 5); return false;
+    // nichts frei: dann eben etwas, das überall geht
+    const l = n.life; l.spot = l.door = null;
+    if (onRoad(p.x, p.z) >= 0) { const s = lane(p); if (s) { l.goal = 'weiter'; l.path = [s.side === 'z' ? { x: p.x, z: s.c } : { x: s.c, z: p.z }]; l.stage = 'gehen'; l.stuck = 0; l.lastD = undefined; return true; } }
+    l.goal = l.arch === 'gang' ? 'wache' : l.arch === 'polizist' ? 'kaffee' : rain ? 'unterstellen' : pick(['telefon', 'rauchen']); arrive(n); l.t = rnd(8, 16); return true;
   }
 
   // ---------- Ausrüstung ----------
@@ -254,6 +257,8 @@ export function makeRoutine(ctx) {
   function tick(n, dt) {
     const l = n.life, p = n.obj.position, rain = wet();
     if (l.hold > 0) { l.hold -= dt; return; } // grüßt gerade
+    // Wer für Ärger bekannt ist, dem geht man aus dem Weg
+    if (!(l.shy > S().time) && p.distanceTo(player.position) < 5 && l.arch !== 'polizist' && l.arch !== 'gang' && ctx.fear(p) > 30) { l.shy = S().time + 45; if (Math.random() < .7) { release(n); l.stage = 'warten'; l.t = .5; n.state = 'flee'; n.t = 2.5; n.pace = 2.6; if (Math.random() < .5) say(n.obj, pick(L.scared)); return; } }
     if (l.stage === 'warten') { n.idle = 'Idle_Loop'; if ((l.t -= dt) <= 0) choose(n); return; }
     if (!l.goal) { choose(n); return; }
     if (rain && l.stage === 'tun' && DO[l.goal]?.out) { release(n); choose(n); return; }
@@ -293,6 +298,7 @@ export function makeRoutine(ctx) {
   function arrive(n) {
     const l = n.life, a = DO[l.goal];
     if (l.goal === 'auto') { const c = l.car; release(n); removeNPC(n); ctx.drive(c); return; }
+    if (!a && !l.door) { l.goal = null; l.stage = 'warten'; l.t = 0; return; }
     if (l.door && !a) { release(n); removeNPC(n); return; } // geht hinein
     const s = l.spot; l.stage = 'tun'; l.t = rnd(...a.dur) * (l.goal === 'verkehr' ? 2 : 1); l.fails = 0; l.walk = 0; l.sip = 1;
     const p = n.obj.position; if (s) { p.x = s.x; p.z = s.z; n.yaw = s.yaw; }
