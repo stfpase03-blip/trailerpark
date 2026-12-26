@@ -24,6 +24,10 @@ Gleiche Form wie das Haus ohne `_Mat` in gebaeude/. Hier hat jedes Bauteil ein e
 
 1Story_GableRoof_Mat, 1Story_Mat, 1Story_RoundRoof_Mat, 1Story_Sign_Mat, 2Story_2_Mat, 2Story_Balcony_Mat, 2Story_Wide_Mat, 3Story_Balcony_Mat, 3Story_Slim_Mat, 3Story_Small_Mat, 4Story_Center_Mat, 4Story_Mat, 4Story_Wide_2Doors_Roof_Mat, 6Story_Stack_Mat
 
+## moebel/bad/ (FBX, Farben stecken im Material, kein Farbbild nötig)
+
+Bathroom_Bathtub, Bathroom_Mirror1, Bathroom_Mirror2, Bathroom_Shower1, Bathroom_Sink, Bathroom_Toilet, Bathroom_Toilet2, Bathroom_ToiletPaper, Bathroom_ToiletPaperPile, Bathroom_Towel
+
 ## tiere/ (FBX, Skelett und Animationen, Farben stecken im Material)
 
 - **Alpaca**: Attack_Headbutt, Attack_Kick, Death, Eating, Gallop, Gallop_Jump, Idle, Idle_2, Idle_Headlow, Idle_HitReact_Left, Idle_HitReact_Right, Jump_toIdle, Walk
