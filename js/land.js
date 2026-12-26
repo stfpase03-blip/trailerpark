@@ -80,6 +80,8 @@ export function parcelsIn(cx, cz) {
   if (kind === 'home') v = [GARDEN]; else if (kind === 'bauland') [[10.2, 10.2], [37.2, 10.2], [10.2, 37.2], [37.2, 37.2]].forEach(([a, b], i) => v.push({ id: `${cx}:${cz}:${i}`, x0: X + a, z0: Z + b, x1: X + a + 26, z1: Z + b + 26, kind }));
   else if (kind === 'plot') v = [{ id: `${cx}:${cz}:0`, x0: X + 3, z0: Z + 3, x1: X + 61, z1: Z + 61, kind }];
   else if (NATURE.includes(kind) && !siteAt(cx, cz) && !segmentsIn(cx, cz).length && !(river(X + 32, Z + 32)?.d < 40) && !(lake(X + 32, Z + 32)?.d < 36)) v = [{ id: `${cx}:${cz}:0`, x0: X + 3, z0: Z + 3, x1: X + 61, z1: Z + 61, kind }];
+  // nur Land anbieten, auf dem auch wirklich ein Haus stehen kann
+  if (!['home', 'plot'].includes(kind)) v = v.filter(P => { let n = 0; const w = P.x1 - P.x0; for (let i = 0; i < 9; i++) { const x = P.x0 + w * (.22 + (i % 3) * .28), z = P.z0 + w * (.22 + (i / 3 | 0) * .28), h = [[-5, -4], [5, -4], [-5, 4], [5, 4], [0, 0]].map(([a, b]) => height(x + a, z + b)); if (Math.max(...h) - Math.min(...h) < 2.8 && !(river(x, z)?.d < 12) && !(lake(x, z)?.d < 5)) n++; } return n > (kind === 'bauland' ? 5 : 1); });
   memo.set(k, v); return v;
 }
 export const parcelAt = (x, z) => parcelsIn(Math.floor(x / 64), Math.floor(z / 64)).find(p => x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1) || null;
