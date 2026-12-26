@@ -1,5 +1,6 @@
 // Boden: je Kachel zwei kleine Bilder (Farbe und Bodenart), in die Wege, Flecken und Kontaktschatten gemalt werden.
 // Gras, Erde, Kies, Asphalt und Platten gehen dadurch weich und ausgefranst ineinander über.
+import { windUniforms } from './wind.js';
 import * as THREE from 'three';
 import { uSnow, uAutumn, uWet } from './util.js';
 import { uMaps, GLSL } from './tex.js';
@@ -82,12 +83,15 @@ export function groundMaterial(paint) {
   const t = paint.textures(), U = { uCol: { value: t.col }, uWgt: { value: t.wgt }, uAt: { value: new THREE.Vector2(paint.X, paint.Z) } };
   m.userData.tex = t;
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, U, { uMaps, uSnow, uAutumn, uWet });
+    Object.assign(s.uniforms, U, { uMaps, uSnow, uAutumn, uWet, uTrail: windUniforms.uTrail, uTrailAt: windUniforms.uTrailAt });
     s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    s.fragmentShader = `uniform sampler2D uCol; uniform sampler2D uWgt; uniform vec2 uAt; uniform float uSnow; uniform float uAutumn; uniform float uWet; varying vec3 vW;
+    s.fragmentShader = `uniform sampler2D uTrail; uniform vec2 uTrailAt; uniform sampler2D uCol; uniform sampler2D uWgt; uniform vec2 uAt; uniform float uSnow; uniform float uAutumn; uniform float uWet; varying vec3 vW;
 ${GLSL}
 float sRough = 0.9; vec2 sN = vec2(0.0);
 ` + s.fragmentShader
+      // Reifenspuren drücken sich auch in den Boden
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      if (abs(vW.x - uTrailAt.x) < 30.0 && abs(vW.z - uTrailAt.y) < 30.0) diffuseColor.rgb *= 1.0 - smoothstep(0.1, 0.8, texture2D(uTrail, vW.xz / 64.0).a) * 0.34;`)
       .replace('#include <color_fragment>', `${COMMON}
       vec4 fine = surf(vW.xz + big * 3.0, 12.0, 1.7);
       // Ränder leicht verwackeln, damit nirgends eine gerade Linie entsteht

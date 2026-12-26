@@ -82,7 +82,13 @@ export function rollCar(car, speed, turn, dt, steer = 0) {
   u.steer = (u.steer || 0) + (-steer * 0.5 - (u.steer || 0)) * Math.min(1, dt * 9);
   u.spin = ((u.spin || 0) + clamp(speed / r, -11, 11) * dt) % (Math.PI * 2); // gedeckelt, sonst scheint das Rad rückwärts zu laufen
   u.wheels.forEach((w, i) => w.rotation.set(u.spin, (u.front ? u.front[i] : i < 2) ? u.steer : 0, 0));
-  u.body.rotation.z += (turn * Math.min(1, fast / 12) * 0.07 - u.body.rotation.z) * Math.min(1, dt * 6);
-  u.body.position.y = fast > 0.1 ? Math.sin(performance.now() / 45) * 0.008 : 0;
+  // Federung: legt sich in Kurven, nickt beim Bremsen und Anfahren und schwingt nach
+  const h = Math.min(dt, .05), accel = dt > 0 ? Math.max(-30, Math.min(30, (speed - (u.was ?? speed)) / dt)) : 0; u.was = speed;
+  u.ax = (u.ax || 0) + (accel - (u.ax || 0)) * Math.min(1, dt * 8);
+  for (const [k, v, want] of [['roll', 'rv', turn * Math.min(1, fast / 12) * 0.11], ['nick', 'nv', Math.max(-.075, Math.min(.075, -u.ax * .0032))]]) {
+    u[v] = (u[v] || 0) + ((want - (u[k] || 0)) * 70 - (u[v] || 0) * 7.5) * h; u[k] = (u[k] || 0) + u[v] * h;
+  }
+  u.body.rotation.z = u.roll; u.body.rotation.x = u.nick;
+  u.body.position.y = fast > 0.1 ? Math.sin(performance.now() / 45) * 0.008 + Math.sin(performance.now() / 160) * Math.min(.012, fast * .0006) : 0;
 }
 export function freeCar(car) { car.traverse(o => { if (o.geometry && o.geometry !== tyre && !o.geometry.userData.shared) o.geometry.dispose(); }); }

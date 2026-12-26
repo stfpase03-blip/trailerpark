@@ -33,6 +33,12 @@ export function roadside(c, top, left, right, below, kind) {
   }
   if (!city && ['town', 'redneck'].includes(kind) && top && left) { const x = X + 9.9, z = Z + 9.9; c.breakable(x, z, { r: .2, kind: 'metall', fold: true }, o => { o.cyl(x, z, .09, 2.75, '#9aa0a6', true); o.b.add('cyl', x, 2.35, z + .05, .82, .05, .82, '#f4f1ec', Math.PI / 2).add('cyl', x, 2.35, z + .07, .74, .05, .74, '#c4262f', Math.PI / 2); c.signs.add(x, 2.35, z + .105, .66, 0, cell('STOPP', '', '#c4262f', 'blech')); }); }
   if (!city && top && r() < .55) { const x = X + r.range(22, 58), z = Z + 9.8, a = r.range(-.16, .16); c.breakable(x, z, { r: .2, kind: 'metall', fold: true }, o => { o.b.add('cyl', x, 1.05, z, .07, 2.1, .07, '#9aa0a6', 0, 0, a); o.circles.push([x, z, .1]); c.signs.add(x - a * 1.95, 1.95, z + .06, .95, 0, cell('PARKEN', 'nur mit Grund', '#f4f1ec', 'tafel')); c.signs.add(x - a * 1.95, 1.95, z - .06, .95, Math.PI, cell('PARKEN', 'nur mit Grund', '#f4f1ec', 'tafel')); }); }
+  // Strommasten mit Leitungen über Land: die Kabel schwingen im Wind
+  if (top && !city && !['town', 'villa', 'suburb', 'park'].includes(kind)) {
+    const xs = [12, 28, 44, 60], z = Z + 10.35;
+    for (const x of xs) { c.cyl(X + x, z, .2, 6.6, '#6e5a42', true); b.add('box', X + x, 6.35, z, .09, .09, 1.1, '#5a4a38'); }
+    for (const x of xs) for (const s of [-.45, .45]) c.soft.cable([X + x, 6.45, z + s], [X + x + 16, 6.45, z + s], .45);
+  }
   if (top) for (const x of [19, 51]) if (r() < .6) c.sapling(X + x + r.range(-2, 2), Z + 10.7);
   if (left) for (const z of [30, 55]) if (r() < .5) c.sapling(X + 10.7, Z + z + r.range(-2, 2));
   if (!['city'].includes(kind) && (top || left)) for (let i = 0; i < 12; i++) { const e = top && (!left || r() < .5), t = r.range(12, 62); c.grow(r() < .6 ? 'Grass_Common_Short' : 'Grass_Wispy_Tall', X + (e ? t : 9.25), Z + (e ? 9.25 : t), r.range(.25, .5)); } // Unkraut am Bordstein

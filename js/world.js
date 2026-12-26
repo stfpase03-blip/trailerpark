@@ -4,6 +4,7 @@ import { Builder, seeded, MAT, SIDING, RIBS, GLASS, uSnow, uAutumn, uNight, uWet
 import { Paint, flatMesh, groundMaterial, dropGround, typeOf, noise as grain, ASPHALT as TAR, PAVE, GRAVEL, DIRT, GRASS } from './ground.js';
 import { LANDMARKS, FOOT } from './horizon.js';
 import { cropMeshes } from './crops.js';
+import { Cloth } from './cloth.js';
 import { uMaps, GLSL } from './tex.js';
 import { DECO, YARD } from './deco.js';
 import { breakSet, addBreak, finishBreaks } from './props.js';
@@ -138,7 +139,7 @@ const GROUNDS = { gunshop: '#a89a74', berg: '#7f9a52', downtown: '#b4b0a6', city
 
 export class Chunk {
   // leere Sammelstelle, auch fürs selbst Gebaute
-  static blank(r) { return Object.assign(Object.create(Chunk.prototype), { b: new Builder(), d: new Builder(), glow: new Builder(), tops: [], brk: breakSet(), rooms: [], nat: [], gates: [], inst: [], wag: [], signs: new Signs(), pool: [], crops: [], smoke: [], group: new THREE.Group(), boxes: [], circles: [], things: [], map: [], r }); }
+  static blank(r) { return Object.assign(Object.create(Chunk.prototype), { b: new Builder(), d: new Builder(), glow: new Builder(), tops: [], soft: new Cloth(), brk: breakSet(), rooms: [], nat: [], gates: [], inst: [], wag: [], signs: new Signs(), pool: [], crops: [], smoke: [], group: new THREE.Group(), boxes: [], circles: [], things: [], map: [], r }); }
   // Fügt die gesammelten Formen als Netze in eine Gruppe ein; Haushüllen werden eigene Netze
   static *finishing(o, group) {
     const rects = o.gates.map(g => g.rect), parts = rects.length ? [o.b, o.d, o.glow].map(b => b.split(rects)) : null; yield;
@@ -156,6 +157,9 @@ export class Chunk {
     o.signs.meshes(group); if (o.brk) finishBreaks(o.brk, group);
     const built = o.inst.length ? houses(o.inst, group) : null; if (o.wag.length) wagons(o.wag, group); if (o.pool?.length) group.add(pools(o.pool));
     const fruit = o.crops?.length ? cropMeshes(o.crops) : null; if (fruit) group.add(fruit);
+    // wo hohe Frucht steht: fürs Bremsen, Rascheln und fliegende Halme
+    if (o.crops?.length) o.veg = new Map(o.crops.map(c => [Math.round(c[1]) + ',' + Math.round(c[3]), c[0]]));
+    if (o.soft?.count) group.add(o.soft.mesh());
     return { small, nature, merged, single, built, fruit };
   }
   static finish(o, group) { const it = Chunk.finishing(o, group); let s; while (!(s = it.next()).done); return s.value; }
@@ -175,7 +179,7 @@ export class Chunk {
     const X = this.X = cx * CHUNK, Z = this.Z = cz * CHUNK;
     // Orte liegen eben auf ihrer Höhe, die Natur folgt dem Gelände
     const spot = siteAt(cx, cz), hilly = this.hilly = !spot;
-    this.brk = breakSet(); this.breaks = this.brk.list;
+    this.brk = breakSet(); this.breaks = this.brk.list; this.soft = new Cloth(hilly ? height : null);
     for (const [kind, x, z] of LANDMARKS) for (const [dx, dz, rad] of FOOT[kind]) if (Math.floor((x + dx) / CHUNK) === cx && Math.floor((z + dz) / CHUNK) === cz) this.circles.push([x + dx, z + dz, rad]);
     this.base = spot?.E || 0;
     this.group.position.y = this.base;
@@ -280,7 +284,7 @@ export class Chunk {
       t.mesh = bb.mesh(MAT, false, false); t.mesh.position.set(t.x, hilly ? height(t.x, t.z) : 0, t.z); this.group.add(t.mesh);
     }
     for (const car of this.cars) { car.mesh = makeCar(car.color); car.mesh.position.set(car.x, 0, car.z); car.mesh.rotation.y = car.yaw; this.group.add(car.mesh); }
-    this.b = this.d = this.glow = this.flat = this.nat = this.signs = this.brk = null;
+    this.b = this.d = this.glow = this.flat = this.nat = this.signs = this.brk = this.soft = null;
   }
   // Große Flächen werden auf den Boden gemalt; Markierungen bleiben eigene, scharfe Teile
   rect(x, z, w, d, y, color, round) {
@@ -786,6 +790,12 @@ export class World {
       }
   }
   roomAt() { return this.inside?.room || null; }
+  // Was wächst hier? 'mais', 'weizen', 'stoppel', 'gras' oder nichts
+  plantAt(x, z) {
+    const c = this.chunks.get(Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK)); if (!c) return null;
+    if (c.veg) for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = c.veg.get((Math.round(x) + a) + ',' + (Math.round(z) + b)); if (k) return k; }
+    return c.paint && c.kind !== 'field' && c.paint.at(x, z).grass > .5 ? 'gras' : null;
+  }
   // Wie weit darf die Kamera nach hinten, bevor ein Haus im Weg ist?
   reach(x, z, dx, dz, max) {
     let free = max; const flat = Math.hypot(dx, dz) || 1e-4;

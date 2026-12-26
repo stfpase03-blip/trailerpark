@@ -5,6 +5,7 @@ import { startConsume } from './consume.js';
 import { DRUGS, dealerAt, priceOf } from './drugs.js';
 import { makeMoped, rollMoped, ride } from './moped.js';
 import { uTime } from './water.js';
+import { stamp, updateWind } from './wind.js';
 import { height } from './terrain.js';
 import { uHero } from './nature.js';
 import { makeWeapons } from './weapons.js';
@@ -536,6 +537,35 @@ function smashers() {
   for (const c of traffic.cars) if (c.v > 3 && Math.abs(c.x - p.x) < 60 && Math.abs(c.z - p.z) < 60) out.push({ x: c.x, z: c.z, r: 1.3, vx: Math.sin(c.yaw) * c.v, vz: Math.cos(c.yaw) * c.v, min: 3 });
   return out;
 }
+// Alles, was durchs Grün geht, biegt die Pflanzen weg; Fahrzeuge walzen Spuren und wirbeln Zeug auf
+let rustle = 0;
+const threats = [];
+function stir(dt, p, indoors) {
+  updateWind(dt, weather.kind, clock, p);
+  threats.length = 0;
+  if (!indoors) {
+    const close = (x, z) => Math.abs(x - p.x) < 30 && Math.abs(z - p.z) < 30, v = P.vel || 0, vx = Math.sin(P.yaw) * v, vz = Math.cos(P.yaw) * v;
+    if (P.car) stamp(p.x, p.z, 1.25, vx, vz, Math.abs(v) > .5);
+    else if (P.ride) stamp(p.x, p.z, .8, vx, vz, Math.abs(v) > .5);
+    else if (!P.ko) stamp(p.x, p.z, .36, Math.sin(P.yaw) * P.speed, Math.cos(P.yaw) * P.speed);
+    else stamp(p.x, p.z, .8);
+    threats.push({ x: p.x, z: p.z, r: P.car || P.ride ? 11 : P.speed > 5 ? 9 : 5 });
+    for (const n of npcs) { const q = n.obj.position; if (n.inside || !close(q.x, q.z)) continue; stamp(q.x, q.z, n.ko ? .8 : .32); if (!n.ko) threats.push({ x: q.x, z: q.z, r: 3.5 }); }
+    for (const a of life.list) { const q = a.obj.position; if (a.kind !== 'bird' && close(q.x, q.z)) stamp(q.x, q.z, a.kind === 'cat' ? .2 : a.kind === 'dog' ? .3 : .6); }
+    for (const c of traffic.cars) if (close(c.x, c.z)) { stamp(c.x, c.z, 1.25, Math.sin(c.yaw) * c.v, Math.cos(c.yaw) * c.v, c.v > 1); threats.push({ x: c.x, z: c.z, r: 8 }); }
+    // Halme, Staub und Rascheln dort, wo man durchs Grün bricht
+    const sp = P.car || P.ride ? Math.abs(v) : P.speed || 0, plant = sp > 1.5 ? world.plantAt(p.x, p.z) : null;
+    rustle -= dt;
+    if (plant) {
+      const tall = plant === 'mais' || plant === 'weizen';
+      if (rustle <= 0) { rustle = tall ? .26 : .36; play('grass_step', { vol: Math.min(.9, (tall ? .35 : .15) + sp / 30) }); }
+      if (P.car || P.ride) { const y = height(p.x, p.z), back = P.car ? 1.8 : .7, x = p.x - Math.sin(P.yaw) * back, z = p.z - Math.cos(P.yaw) * back; if (Math.random() < dt * sp * (tall ? 2.6 : 1)) motes.burst(plant === 'gras' ? 1 : 0, x, y, z, vx, vz, tall ? 3 : 1); if (Math.random() < dt * sp * .8) motes.burst(2, x, y, z, vx, vz); }
+    } else if ((P.car || P.ride) && sp > 9 && Math.random() < dt * 5) motes.burst(1, p.x - Math.sin(P.yaw) * 2, height(p.x, p.z), p.z - Math.cos(P.yaw) * 2, vx, vz, 1); // Laub wirbelt hinter dem Wagen
+  }
+  motes.ground(dt, p, threats, (x, z) => height(x, z), (x, z) => !world.inWater(x, z) && !blockedAt(x, z), !indoors && uNight.value < .7);
+}
+const probe = new THREE.Vector3();
+const blockedAt = (x, z) => { probe.set(x, 0, z); world.collide(probe, .3); return probe.x !== x || probe.z !== z; };
 let camBlend = null; const camEnd = new THREE.Vector3(), qEnd = new THREE.Quaternion();
 const doors = makeDoors({ world, inside, player, toast: t => toast(t), locked, knock: r => careers.doorTalk(r), riding: () => !!(P.car || P.ride), lift: t => floorMenu(t) });
 function add(k, v) { S[k] = clamp(S[k] + v, 0, 100); }
@@ -710,6 +740,7 @@ function drive(dt, steer) {
   const gas = !menuOpen && !P.ko && (pedal.gas || keys.KeyW || keys.ArrowUp), brake = !menuOpen && !P.ko && (pedal.brake || keys.KeyS || keys.ArrowDown);
   let max = car ? 21 : 15;
   if (fx.brause > 0) max *= 1.3; if (world.inWater(p.x, p.z)) max *= 0.45;
+  const thick = world.plantAt(p.x, p.z); if (thick === 'mais') max *= .84; else if (thick === 'weizen') max *= .91; // dichte Pflanzen bremsen nur leicht
   let v = P.vel || 0;
   if (brake) v = v > 0.3 ? Math.max(0, v - 30 * dt) : Math.max(-5, v - 7 * dt); // aus dem Stand: rückwärts
   else if (gas) v += (max - v) * Math.min(1, dt * (car ? 0.9 : 1.4));
@@ -1386,6 +1417,7 @@ function environment(dt) {
   // durch die Tür: die Kamera gleitet, statt zu springen
   if (camBlend) { camBlend.t += dt; const k = Math.min(1, camBlend.t / .45), e = k * k * (3 - 2 * k); camEnd.copy(camera.position); qEnd.copy(camera.quaternion); camera.position.lerpVectors(camBlend.pos, camEnd, e); camera.quaternion.slerpQuaternions(camBlend.q, qEnd, e); if (k >= 1) camBlend = null; }
   camera.updateMatrixWorld();
+  stir(dt, p, !!indoors);
   motes.update(dt, { at: p, clock, indoors, night: air.night, autumn: uAutumn.value, rain: weather.rain ? 1 : 0, snow: uSnow.value, lamps, height: height(p.x, p.z), scale: renderer.domElement.height * .5 / Math.tan(camera.fov * Math.PI / 360) });
   uHero.value.set(p.x, player.position.y + 1.1, p.z).applyMatrix4(camera.matrixWorldInverse);
   const drunk = clamp((S.high - 20) / 80, 0, 1);

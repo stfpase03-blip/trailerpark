@@ -1,6 +1,6 @@
 // Bäume, Büsche, Felsen und Gras (Quaternius, CC0), gebündelt als Instanzen
 import * as THREE from 'three';
-import { uTime } from './water.js';
+import { windUniforms, WIND_GLSL, BEND_GLSL } from './wind.js';
 import { uSnow, uAutumn } from './util.js';
 
 const base = new URL('../models/nature/', import.meta.url).href;
@@ -14,14 +14,17 @@ export const uHero = { value: new THREE.Vector3(0, 0, -10) };
 function material(o, { sway = 0, low = 1, high = 1, height = 1, turn = 0, snow = 0, tall = false }) {
   const m = new THREE.MeshLambertMaterial(o);
   m.onBeforeCompile = s => {
-    s.uniforms.uTime = uTime; s.uniforms.uHero = uHero; s.uniforms.uSnow = uSnow; s.uniforms.uAutumn = uAutumn;
-    s.vertexShader = 'uniform float uTime; varying float vH; varying float vTone;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    Object.assign(s.uniforms, windUniforms); s.uniforms.uHero = uHero; s.uniforms.uSnow = uSnow; s.uniforms.uAutumn = uAutumn;
+    s.vertexShader = 'varying float vH; varying float vTone;\n' + WIND_GLSL + BEND_GLSL + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vH = clamp(position.y / ${height.toFixed(2)}, 0.0, 1.0); vTone = 0.5;
       #ifdef USE_INSTANCING
       float ph = instanceMatrix[3].x * 0.7 + instanceMatrix[3].z * 0.9;
       vTone = fract(sin(ph * 3.7) * 437.5);
-      transformed.x += sin(uTime * 1.7 + ph + position.y * 0.8) * ${sway.toFixed(3)} * vH;
-      transformed.z += cos(uTime * 1.3 + ph + position.x) * ${(sway * 0.6).toFixed(3)} * vH;
+      ${!sway ? '' : tall ? `// Krone schwankt mit dem Wind, Böen ziehen sichtbar durch
+      vec2 ow = (modelMatrix * instanceMatrix[3]).xz, off = windAt(ow, ph) * ${(sway * 9).toFixed(2)} * vH * vH;
+      off += vec2(sin(uWind.w * 3.1 + ph + position.y * 2.0), cos(uWind.w * 2.6 + ph + position.x * 2.0)) * ${(sway * .25).toFixed(3)} * vH * (0.3 + uWind.z);
+      mat3 mi = mat3(instanceMatrix); vec3 wo = vec3(off.x, 0.0, off.y);
+      transformed += vec3(dot(mi[0], wo) / dot(mi[0], mi[0]), 0.0, dot(mi[2], wo) / dot(mi[2], mi[2]));` : `transformed = bendPlant(transformed, vH, ${height.toFixed(2)} * length(instanceMatrix[1].xyz), 0.6);`}
       #endif`)
       // Steht die Kamera in einer Baumkrone, verschwindet der ganze Baum statt angeschnittener Äste
       .replace('#include <project_vertex>', `#include <project_vertex>

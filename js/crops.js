@@ -1,6 +1,6 @@
 // Feldfrüchte als Instanzen: Weizenbüschel, Maisstauden, Stoppeln, wiegen sich im Wind
 import * as THREE from 'three';
-import { uTime } from './water.js';
+import { windUniforms, WIND_GLSL, BEND_GLSL } from './wind.js';
 import { uSnow } from './util.js';
 
 function builder() {
@@ -45,22 +45,20 @@ function stubble() {
   return g.done();
 }
 
-const material = sway => {
+const material = (high, stiff) => {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   m.onBeforeCompile = s => {
-    s.uniforms.uTime = uTime; s.uniforms.uSnow = uSnow;
-    s.vertexShader = 'uniform float uTime;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      vec3 o = instanceMatrix[3].xyz; float k = position.y * position.y * ${sway.toFixed(3)};
-      // Böen laufen als Wellen über das Feld
-      float gust = sin(uTime * 1.6 - o.x * 0.21 - o.z * 0.13) + 0.45 * sin(uTime * 3.1 + o.x * 0.9 + o.z * 0.7);
-      transformed.x += gust * k; transformed.z += gust * k * 0.55;`);
-    s.fragmentShader = 'uniform float uSnow;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.85, 0.95), uSnow * 0.55);')
+    Object.assign(s.uniforms, windUniforms); s.uniforms.uSnow = uSnow;
+    // Böen laufen als Wellen über das Feld, Körper und Räder drücken die Halme weg
+    s.vertexShader = WIND_GLSL + BEND_GLSL + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      transformed = bendPlant(transformed, clamp(position.y / ${high.toFixed(2)}, 0.0, 1.0), ${high.toFixed(2)} * length(instanceMatrix[1].xyz), ${stiff.toFixed(2)});`);
+    s.fragmentShader = 'uniform float uSnow; varying float vFlat;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= mix(vec3(1.0), vec3(0.5, 0.42, 0.34), vFlat);\n diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.85, 0.95), uSnow * 0.55);')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal *= gl_FrontFacing ? 1.0 : -1.0;');
   };
-  m.customProgramCacheKey = () => 'frucht' + sway;
+  m.customProgramCacheKey = () => 'frucht' + high;
   return m;
 };
-const KINDS = { weizen: [wheat(), material(.2)], mais: [corn(), material(.035)], stoppel: [stubble(), material(.05)] };
+const KINDS = { weizen: [wheat(), material(.8, 1.5)], mais: [corn(), material(1.75, .6)], stoppel: [stubble(), material(.22, .5)] };
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), C = new THREE.Color();
 // list: [Art, x, y, z, Drehung, Höhe, Ton]

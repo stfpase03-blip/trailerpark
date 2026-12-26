@@ -1,6 +1,6 @@
 // Dichtes Gras rund um den Spieler: Büschel als Instanzen, im Wind, nach außen weich kleiner werdend
 import * as THREE from 'three';
-import { uTime } from './water.js';
+import { windUniforms, WIND_GLSL, BEND_GLSL } from './wind.js';
 import { uSnow, uAutumn } from './util.js';
 import { CHUNK, height } from './layout.js';
 import { noise } from './ground.js';
@@ -23,23 +23,20 @@ function clump() {
 }
 
 export function makeGrass(scene, world) {
-  const MAX = 9000, U = { uTime, uSnow, uAutumn, uAt: { value: new THREE.Vector3() }, uReach: { value: 20 } };
+  const MAX = 9000, U = { ...windUniforms, uSnow, uAutumn, uAt: { value: new THREE.Vector3() }, uReach: { value: 20 } };
   const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, U);
-    s.vertexShader = 'attribute float tip; uniform float uTime; uniform vec3 uAt; uniform float uReach; varying float vTip;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    s.vertexShader = 'attribute float tip; uniform vec3 uAt; uniform float uReach; varying float vTip;\n' + WIND_GLSL + BEND_GLSL + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vTip = tip;
       vec3 o = instanceMatrix[3].xyz;
       float near = 1.0 - smoothstep(uReach * 0.6, uReach, distance(o.xz, uAt.xz));
       transformed *= near;
-      float gust = sin(uTime * 1.9 + o.x * 0.55 + o.z * 0.4) * 0.6 + sin(uTime * 3.7 + o.x * 1.7 - o.z * 1.3) * 0.4;
-      transformed.x += gust * tip * tip * 0.12; transformed.z += gust * tip * tip * 0.07;
-      // unter den Füßen legt sich das Gras weg
-      vec2 away = o.xz - uAt.xz; float close = 1.0 - smoothstep(0.2, 0.9, length(away));
-      transformed.xz += normalize(away + 0.001) * close * tip * 0.35; transformed.y *= 1.0 - close * 0.5;`);
-    s.fragmentShader = 'uniform float uSnow; uniform float uAutumn; varying float vTip;\n' + s.fragmentShader
+      // Wind, Füße und Reifen biegen die Halme
+      transformed = bendPlant(transformed, tip, length(instanceMatrix[1].xyz), 1.25);`);
+    s.fragmentShader = 'uniform float uSnow; uniform float uAutumn; varying float vTip; varying float vFlat;\n' + s.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
-      diffuseColor.rgb *= mix(0.62, 1.45, vTip);
+      diffuseColor.rgb *= mix(0.62, 1.45, vTip) * (1.0 - vFlat * 0.55);
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.7, 1.05, 0.5), uAutumn * 0.6);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.85, 0.95), uSnow * vTip * 0.9);`)
       // Halme von beiden Seiten gleich beleuchten

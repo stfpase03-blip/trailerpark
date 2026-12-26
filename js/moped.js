@@ -47,6 +47,10 @@ export function rollMoped(m, speed, turn, dt, steer = 0) {
   u.steer = (u.steer || 0) + (-steer * 0.32 - (u.steer || 0)) * Math.min(1, dt * 9);
   u.front.quaternion.setFromAxisAngle(u.axis, u.steer);
   u.lean.rotation.z += (-turn * Math.min(1, fast / 10) * 0.28 - u.lean.rotation.z) * Math.min(1, dt * 6);
+  const h = Math.min(dt, .05), accel = dt > 0 ? Math.max(-30, Math.min(30, (speed - (u.was ?? speed)) / dt)) : 0; u.was = speed;
+  u.ax = (u.ax || 0) + (accel - (u.ax || 0)) * Math.min(1, dt * 8);
+  u.nv = (u.nv || 0) + ((Math.max(-.06, Math.min(.06, -u.ax * .0028)) - (u.nick || 0)) * 90 - (u.nv || 0) * 9) * h; u.nick = (u.nick || 0) + u.nv * h;
+  u.lean.rotation.x = u.nick; // taucht beim Bremsen ein
   u.lean.position.y = fast > 0.1 ? Math.sin(performance.now() / 35) * 0.006 : 0; // Motorzittern
 }
 

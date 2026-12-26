@@ -36,7 +36,7 @@ const P = {
     for (const x of [21, 29]) { c.solid(X + x, Z + 35.5, 0.9, 1.9, 1.8, '#d8442f'); d.add('box', X + x + 0.47, 1.35, Z + 35.5, 0.04, 0.55, 1.1, '#dfe9f0').add('cyl', X + x + 0.55, 0.9, Z + 36.2, 0.08, 1.0, 0.08, '#222222', 0.4); }
     c.cyl(X + 14, Z + 14, 0.5, 7, '#8d9499', true);
     b.add('box', X + 14, 7.8, Z + 14, 3.6, 2.4, 0.5, '#1f9a8a'); c.glow.add('box', X + 14, 8.2, Z + 14.28, 2.8, 0.8, 0.02, '#fff0a0').add('box', X + 14, 7.3, Z + 14.28, 2.8, 0.5, 0.02, '#ffffff');
-    c.enterable(X + 44, Z + 20, 14, 8, 0, { type: 'tanke', name: 'Tankstelle', public: true, shop: 'tanke' }); c.thing('pump', X + 25, Z + 38.5, 5); c.thing('trash', X + 52, Z + 27, 1.7); c.breakable(X + 52, Z + 27, { r: .5, kind: 'blech' }, o => o.cyl(X + 52, Z + 27, 0.9, 1.1, '#5f7f78', true));
+    c.enterable(X + 44, Z + 20, 14, 8, 0, { type: 'tanke', name: 'Tankstelle', public: true, shop: 'tanke' }); c.cyl(X + 57, Z + 46, .12, 6, '#c6cbd0', true); c.soft.flag(X + 57, Z + 46, 6, ['#d8442f', '#f4f1e6', '#1f9a8a']); c.thing('pump', X + 25, Z + 38.5, 5); c.thing('trash', X + 52, Z + 27, 1.7); c.breakable(X + 52, Z + 27, { r: .5, kind: 'blech' }, o => o.cyl(X + 52, Z + 27, 0.9, 1.1, '#5f7f78', true));
     for (let i = 0; i < 4; i++) c.car(X + 16 + i * 11, Z + 55, r.pick(['#b34a3a', '#3f6f8f', '#c2a33a', '#dcdcd4']));
     for (let i = 0; i < 4; i++) c.tire(X + 56, Z + 40, 0.14 + i * 0.28);
   },

@@ -1,12 +1,14 @@
 // Tümpel mit unregelmäßigem Ufer und bewegtem Wasser
 import * as THREE from 'three';
 
+import { uWind } from './wind.js';
+
 export const uTime = { value: 0 };
 const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
 mat.onBeforeCompile = s => {
-  s.uniforms.uTime = uTime;
-  s.vertexShader = 'attribute float edge; varying float vEdge; varying vec2 vW; uniform float uTime;\n' + s.vertexShader.replace('#include <begin_vertex>',
-    '#include <begin_vertex>\nvEdge = edge; vW = (modelMatrix * vec4(position, 1.0)).xz;\ntransformed.y += (sin(vW.x * 0.9 + uTime * 1.6) + sin(vW.y * 1.3 - uTime * 1.1)) * 0.018 * (1.0 - edge);');
+  s.uniforms.uTime = uTime; s.uniforms.uWind = uWind;
+  s.vertexShader = 'attribute float edge; varying float vEdge; varying vec2 vW; uniform float uTime; uniform vec4 uWind;\n' + s.vertexShader.replace('#include <begin_vertex>',
+    '#include <begin_vertex>\nvEdge = edge; vW = (modelMatrix * vec4(position, 1.0)).xz;\ntransformed.y += (sin(vW.x * 0.9 + uTime * 1.6) + sin(vW.y * 1.3 - uTime * 1.1)) * (0.012 + uWind.z * 0.022) * (1.0 - edge);\ntransformed.y += sin(dot(vW, uWind.xy) * 2.6 - uWind.w * 5.0) * 0.012 * uWind.z * (1.0 - edge);');
   s.fragmentShader = 'varying float vEdge; varying vec2 vW; uniform float uTime;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
     float a = sin(vW.x * 1.7 + uTime * 1.3 + sin(vW.y * 0.8)), b = sin(vW.y * 2.1 - uTime * 1.7 + sin(vW.x * 1.1));
     diffuseColor.rgb += vec3(0.09, 0.13, 0.13) * smoothstep(0.7, 1.0, a * b) + vec3(0.025) * (a + b);

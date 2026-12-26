@@ -2,6 +2,17 @@
 const BRIGHT = ['#e8483a', '#ffd23a', '#4dd2ff', '#ff85b0', '#7ddc5a', '#f4f1e6', '#b06ae8'];
 
 export const DECO = {
+  leine(o, x, z) { // Wäscheleine zwischen zwei Pfosten
+    if (!o.soft) return; const len = o.r.range(2.6, 3.8), turn = o.r() < .5;
+    for (const s of [-.5, .5]) { const px = x + (turn ? 0 : s * len), pz = z + (turn ? s * len : 0); if (o.blocked(px, pz)) return; }
+    for (const s of [-.5, .5]) o.cyl(x + (turn ? 0 : s * len), z + (turn ? s * len : 0), .09, 1.95, '#7a6a52', true);
+    o.soft.laundry(x, z, len, turn, o.r);
+  },
+  aushang(o, x, z) { // Schild an Ketten, schaukelt im Wind
+    if (!o.soft || o.blocked(x, z)) return; const r = o.r;
+    o.cyl(x - .75, z, .1, 2.6, '#5a4a38', true); o.b.add('box', x - .15, 2.55, z, 1.3, .08, .08, '#5a4a38');
+    o.soft.board(x, 2.52, z, r.pick([['#8a3a2a', '#f4f1e6', '#8a3a2a'], ['#2f7a4a', '#f4f1e6'], ['#d8b23a', '#3a2c22', '#d8b23a']]), r() * 6);
+  },
   tuft(o, x, z) { const r = o.r, c = r.pick(['#5c9a38', '#6fae42', '#4f8a30', '#9aba52']); for (let i = 0; i < 3; i++) o.d.add('cone', x + r.range(-0.18, 0.18), 0.17, z + r.range(-0.18, 0.18), 0.09, r.range(0.24, 0.45), 0.09, c, r.range(-0.3, 0.3), 0, r.range(-0.3, 0.3)); },
   flower(o, x, z) { o.d.add('box', x, 0.15, z, 0.03, 0.3, 0.03, '#4f8a30').add('rock', x, 0.34, z, 0.18, 0.12, 0.18, o.r.pick(BRIGHT)); },
   chair(o, x, z) {
@@ -58,4 +69,4 @@ export const DECO = {
     for (let i = 0; i < 3; i++) o.d.add('box', x, 1.95 - i * 0.2, z + 0.05, o.r.range(0.6, 1.0), 0.07, 0.01, '#8a2f22');
   },
 };
-export const YARD = ['chair', 'chair', 'crate', 'pool', 'parasol', 'cart', 'bike', 'bags', 'doghouse', 'trampoline', 'sign', 'crate'];
+export const YARD = ['chair', 'chair', 'crate', 'pool', 'parasol', 'cart', 'bike', 'bags', 'doghouse', 'trampoline', 'sign', 'crate', 'leine', 'leine', 'leine', 'aushang'];
