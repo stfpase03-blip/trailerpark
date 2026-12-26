@@ -1,10 +1,11 @@
 // Wohngebiet, Obdachlosenlager, Gang-Hauptquartier und Schrottplatz
 import { GANGS, zoneOf } from './zones.js';
+import { RIBS } from './util.js';
 
 function house(c, x, z, color, roof, face) {
   const b = c.b, d = c.d, w = 11, dp = 8;
   c.solid(x, z, w, 3.6, dp, color);
-  for (const s of [-1, 1]) b.add('box', x, 4.55, z + s * dp * 0.24, w + 0.8, 0.22, dp * 0.6, roof, s * 0.5);
+  for (const s of [-1, 1]) b.add('box', x, 4.55, z + s * dp * 0.24, w + 0.8, 0.22, dp * 0.6, roof, s * 0.5, 0, 0, RIBS);
   b.add('box', x, 4.2, z, w - 0.2, 1.3, dp * 0.45, color).add('box', x + 3, 5.4, z - 1.5, 0.8, 1.6, 0.8, '#8a4a3a');
   const f = z + face * dp / 2;
   d.add('box', x, 1.15, f, 1.3, 2.3, 0.1, '#5a3a2a').add('ball', x + 0.4, 1.15, f + face * 0.08, 0.12, 0.12, 0.12, '#ffd23a').add('box', x, 2.55, f + face * 0.5, 2.2, 0.12, 1, roof);

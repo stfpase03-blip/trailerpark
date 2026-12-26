@@ -161,11 +161,7 @@ function piece(it, out, glow) {
   const b = new Builder(), g = new Builder();
   model(it.t, b, g);
   const a = it.r * Math.PI / 2, c = Math.round(Math.cos(a)), s = Math.round(Math.sin(a)), X = HOME.x + it.x, Z = HOME.z + it.z;
-  for (const [from, to] of [[b, out], [g, glow]]) for (let i = 0; i < from.pos.length; i += 3) {
-    to.pos.push(from.pos[i] * c + from.pos[i + 2] * s + X, from.pos[i + 1], from.pos[i + 2] * c - from.pos[i] * s + Z);
-    to.nor.push(from.nor[i] * c + from.nor[i + 2] * s, from.nor[i + 1], from.nor[i + 2] * c - from.nor[i] * s);
-    to.col.push(from.col[i], from.col[i + 1], from.col[i + 2]);
-  }
+  out.append(b, c, s, X, Z); glow.append(g, c, s, X, Z);
 }
 
 export class Indoor {

@@ -161,13 +161,7 @@ function piece(p, paint, out, roofs) {
   const [cx, cz] = centre(p), a = p.r * Math.PI / 2, c = Math.round(Math.cos(a)), s = Math.round(Math.sin(a));
   const turn = (x, z) => [x * c + z * s, z * c - x * s];
   const target = PIECES[p.t].slot === 'roof' ? roofs : out.b;
-  const move = (from, to) => {
-    for (let i = 0; i < from.pos.length; i += 3) {
-      const [x, z] = turn(from.pos[i], from.pos[i + 2]), [nx, nz] = turn(from.nor[i], from.nor[i + 2]);
-      to.pos.push(x + cx, from.pos[i + 1], z + cz); to.nor.push(nx, from.nor[i + 1], nz);
-      to.col.push(from.col[i], from.col[i + 1], from.col[i + 2]);
-    }
-  };
+  const move = (from, to) => to.append(from, c, s, cx, cz);
   move(b, target); move(o.d, target); move(o.glow, out.glow || target);
   for (const [m, x, y, z, s, rot] of o.nat) { const [nx, nz] = turn(x, z); out.nat?.push([m, nx + cx, y, nz + cz, s, rot + a]); }
   for (const t of o.tops) {

@@ -1,6 +1,7 @@
 // Trailerparks wie in echt: Reihen schmaler Mobilheime an einer Schotterpiste
 import * as THREE from 'three';
-import { seeded } from './util.js';
+import { seeded, SIDING, RIBS } from './util.js';
+import { carBody } from './vehicles.js';
 import { OUTSIDE } from './home.js';
 import { estate } from './world.js';
 import { DECO, YARD } from './deco.js';
@@ -30,8 +31,7 @@ export function sign(c, x, y, z, text, sub = '', w = 4.2) {
 // Stehendes Auto (nur Kulisse)
 function wreck(c, x, z, color) {
   const b = c.b, d = c.d;
-  b.add('box', x, 0.72, z, 4.1, 0.62, 1.8, color).add('box', x - 0.3, 1.27, z, 2.1, 0.55, 1.68, color);
-  d.add('box', x - 0.3, 1.3, z, 2.14, 0.36, 1.72, '#2a3c4a').add('box', x + 2.07, 0.75, z, 0.08, 0.3, 1.5, '#d8d8c8');
+  carBody(b, color, { x, z, ry: Math.PI / 2 }, d);
   for (const sx of [-1.35, 1.35]) for (const sz of [-0.9, 0.9]) d.add('cyl', x + sx, 0.38, z + sz, 0.74, 0.3, 0.74, '#1c1d20', Math.PI / 2);
   c.boxes.push([x - 2.1, z - 0.95, x + 2.1, z + 0.95]); c.map.push([x - 2, z - 0.9, 4, 1.8, color]);
 }
@@ -41,10 +41,10 @@ function home(c, x, z, len, face, gang) {
   const r = c.r, b = c.b, d = c.d, W = 4.2, wall = r.pick(WALL), roof = r.pick(ROOF), trim = gang && r() < 0.5 ? gang.color : r.pick(['#f4f1e6', '#6a4a3a', '#3f5a7a', '#7a3a32', '#4a6a4a']);
   b.add('box', x, 0.25, z, len - 0.15, 0.5, W - 0.2, r.pick(['#8a8578', '#6e5a48', '#b4b0a4']));
   for (let i = 0; i < len * 1.4; i++) d.add('box', x - len / 2 + 0.3 + i * 0.7, 0.25, z + face * (W / 2 - 0.08), 0.05, 0.44, 0.02, '#4a4540');
-  b.add('box', x, 1.72, z, len, 2.45, W, wall);
+  b.add('box', x, 1.72, z, len, 2.45, W, wall, 0, 0, 0, SIDING);
   for (const s of [-1, 1]) {
     d.add('box', x, 0.62, z + s * (W / 2 + 0.01), len, 0.16, 0.03, trim).add('box', x, 2.9, z + s * (W / 2 + 0.01), len, 0.1, 0.03, trim);
-    b.add('box', x, 3.14, z + s * W * 0.25, len + 0.35, 0.09, W * 0.56, roof, s * 0.15);
+    b.add('box', x, 3.14, z + s * W * 0.25, len + 0.35, 0.09, W * 0.56, roof, s * 0.15, 0, 0, RIBS);
     d.add('box', x + s * len / 2, 3.04, z, 0.06, 0.2, W * 0.92, wall);
   }
   b.add('box', x, 3.3, z, len + 0.36, 0.08, 0.3, roof);
@@ -94,7 +94,7 @@ function drive(c) {
   const from = hasRoad(c.cx, c.cz, 'top') ? 9 : 0;
   c.rect(32.4, from, 7.2, 64 - from, 0.03, '#b6a582');
   for (const x of [34, 37.2]) c.rect(x, from, 0.8, 64 - from, 0.036, '#96835f');
-  for (let i = 0; i < 30; i++) c.rect(r.range(32.5, 38.8), r.range(from, 62.5), r.range(0.3, 1), r.range(0.3, 1.4), 0.038 + i * 0.0001, r.pick(['#a8956f', '#c4b494', '#8a7a5a']));
+  for (let i = 0; i < 30; i++) c.rect(r.range(32.5, 38.8), r.range(from, 62.5), r.range(0.3, 1), r.range(0.3, 1.4), 0.038 + i * 0.0001, r.pick(['#a8956f', '#c4b494', '#8a7a5a']), true);
   for (const k of [13, 34, 55]) {
     c.cyl(X + 31.4, Z + k, 0.24, 7, '#6e543a', true);
     c.b.add('box', X + 31.4, 6.7, Z + k, 1.7, 0.14, 0.14, '#6e543a');

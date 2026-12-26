@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Builder, seeded, MAT } from './util.js';
+import { Builder, seeded, MAT, uDetail, SIDING, RIBS } from './util.js';
 import { buildTrailer } from './interior.js';
 import { DECO, YARD } from './deco.js';
 import { PLACES, scatter } from './outskirts.js';
@@ -40,12 +40,19 @@ const noise = (() => {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
   return t;
 })();
+// Wiese bekommt Halme und gelbliche Flecken, Erde und Beton bekommen Körnung
+const SURFACE = `
+  float green = smoothstep(0.02, 0.12, diffuseColor.g - max(diffuseColor.r, diffuseColor.b));
+  vec4 near = texture2D(uDetail, vW / 2.3), wide = texture2D(uDetail, vW.yx / 7.1 + 0.37);
+  float turf = mix(near.a, wide.a, 0.35), dirt = near.b * 0.6 + wide.b * 0.4;
+  diffuseColor.rgb *= 0.86 + big * 0.26;
+  diffuseColor.rgb = mix(diffuseColor.rgb * (0.7 + dirt * 0.6), diffuseColor.rgb * (0.5 + turf * 0.95) * mix(vec3(1.0), vec3(1.16, 1.0, 0.72), smoothstep(0.45, 0.85, big)), green);`;
 const GROUND = new THREE.MeshLambertMaterial({ vertexColors: true });
 GROUND.onBeforeCompile = s => {
-  s.uniforms.uNoise = { value: noise };
+  s.uniforms.uNoise = { value: noise }; s.uniforms.uDetail = uDetail;
   s.vertexShader = 'varying vec2 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xz;');
-  s.fragmentShader = 'uniform sampler2D uNoise; varying vec2 vW;\n' + s.fragmentShader.replace('#include <color_fragment>',
-    '#include <color_fragment>\nfloat fine = texture2D(uNoise, vW / 9.0).r; float big = texture2D(uNoise, vW / 37.0).g;\ndiffuseColor.rgb *= 0.87 + fine * 0.14 + big * 0.18;');
+  s.fragmentShader = 'uniform sampler2D uNoise; uniform sampler2D uDetail; varying vec2 vW;\n' + s.fragmentShader.replace('#include <color_fragment>',
+    `#include <color_fragment>\nfloat fine = texture2D(uNoise, vW / 9.0).r; float big = texture2D(uNoise, vW / 37.0).g;\n${SURFACE}`);
 };
 // Hügelboden als Gitter, Kuppen heller, steile Stellen erdig
 function* terrain(X, Z, color) {
@@ -74,6 +81,7 @@ function* terrain(X, Z, color) {
 }
 // Landstraße als Band, das dem Gelände folgt
 const ASPHALT = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+ASPHALT.onBeforeCompile = GROUND.onBeforeCompile;
 function road(cx, cz) {
   const segs = segmentsIn(cx, cz);
   if (!segs.length) return null;
@@ -123,7 +131,7 @@ export class Chunk {
       merged = new THREE.Group();
       for (const [key, material] of [['top', MAT], ['glow', GLOW]]) {
         const all = new Builder();
-        for (const t of o.tops) for (const a of ['pos', 'nor', 'col']) for (let i = 0, v = t[key][a]; i < v.length; i++) all[a].push(v[i]);
+        for (const t of o.tops) all.append(t[key]);
         if (all.pos.length) merged.add(all.mesh(material, key === 'top', key === 'top'));
       }
       group.add(merged); single.visible = false;
@@ -170,7 +178,7 @@ export class Chunk {
     const clean = hilly || ['plot', 'suburb', 'mode', 'barber', 'cabin'].includes(this.kind);
     for (let i = 0; i < (clean ? 0 : 26); i++) {
       const s = r.range(1, 4.5);
-      this.rect(r.range(left ? ROAD + 0.5 : 1, CHUNK - 6), r.range(top ? ROAD + 0.5 : 1, CHUNK - 6), s, s * r.range(0.4, 1.2), 0.012 + i * 0.0004, r.pick(['#8d7048', '#7a6240', '#9c8456', '#6f8f40']));
+      this.rect(r.range(left ? ROAD + 0.5 : 1, CHUNK - 6), r.range(top ? ROAD + 0.5 : 1, CHUNK - 6), s, s * r.range(0.4, 1.2), 0.012 + i * 0.0004, r.pick(['#8d7048', '#7a6240', '#9c8456', '#6f8f40']), true);
     }
     for (let i = 0; i < (clean ? 0 : 90); i++) {
       const x = X + r.range(left ? ROAD + 0.5 : 1, CHUNK - 1), z = Z + r.range(top ? ROAD + 0.5 : 1, CHUNK - 1);
@@ -222,7 +230,7 @@ export class Chunk {
     yield;
     // Grasbüschel und Blumen
     if (this.kind !== 'lake' && !['gunshop', 'baumarkt', 'police', 'tanke', 'playground', 'bolz', 'farm', 'mode', 'barber', 'hq', 'schrott', 'slum', 'puff', 'friend'].includes(this.kind)) {
-      const thick = hilly ? 110 : this.kind === 'park' ? 90 : this.kind === 'plot' ? 0 : 40;
+      const thick = hilly ? 170 : this.kind === 'plot' ? 0 : ['park', 'home', 'suburb', 'cabin', 'lake', 'friend'].includes(this.kind) ? 150 : 60;
       for (let i = 0; i < thick; i++) {
         if (i % 25 === 24) yield;
         const x = X + r.range(left ? ROAD + 0.6 : 1, CHUNK - 0.5), z = Z + r.range(top ? ROAD + 0.6 : 1, CHUNK - 0.5);
@@ -246,10 +254,10 @@ export class Chunk {
     for (const car of this.cars) { car.mesh = makeCar(car.color); car.mesh.position.set(car.x, 0, car.z); car.mesh.rotation.y = car.yaw; this.group.add(car.mesh); }
     this.b = this.d = this.glow = this.flat = this.nat = null; this.tops = this.tops.length ? this.tops : [];
   }
-  rect(x, z, w, d, y, color) { this.flat.add('box', this.X + x + w / 2, y - 0.05, this.Z + z + d / 2, w, 0.1, d, color); }
+  rect(x, z, w, d, y, color, round) { this.flat.sheet(this.X + x + w / 2, y, this.Z + z + d / 2, w, d, color, round); }
   // Kiste mit Kollision (achsenparallel)
   solid(x, z, w, h, d, color, y = 0) {
-    this.b.add('box', x, y + h / 2, z, w, h, d, color);
+    this.b.add('box', x, y + h / 2, z, w, h, d, color, 0, 0, 0, h > 2 && Math.min(w, d) > 1.6 ? (Math.max(w, d) > 23 ? RIBS : SIDING) : -1);
     if (y < 1) this.boxes.push([x - w / 2, z - d / 2, x + w / 2, z + d / 2]);
   }
   cyl(x, z, dia, h, color, solid) {

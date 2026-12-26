@@ -1,5 +1,5 @@
 // Begehbarer Wohnwagen: unten fest, oben (Wände, Dach) ausblendbar, sobald man drin steht
-import { Builder } from './util.js';
+import { Builder, SIDING, RIBS } from './util.js';
 
 const JUNK = ['#8a5a3c', '#5d6b73', '#b34a3a', '#3f6f8f', '#c2a33a', '#77804f'];
 
@@ -14,12 +14,15 @@ export function buildTrailer(o, x, z, color, f, len, own, style) { // style: dei
   // ---- Hülle ----
   if (style) shell(b, top, x, z, style);
   else for (let i = 0; i < 9; i++) box(b, 0, 0.02, -D + 0.23 + i * 0.467, len, 0.06, 0.455, i % 2 ? '#8b6a48' : '#99764f');
-  const wall = (t, x1, x2, lz, y, h, c) => t.add('box', (x1 + x2) / 2, y + h / 2, Z(lz), x2 - x1, h, 0.14, c);
+  const wall = (t, x1, x2, lz, y, h, c) => t.add('box', (x1 + x2) / 2, y + h / 2, Z(lz), x2 - x1, h, 0.14, c, 0, 0, 0, h > 0.5 ? SIDING : -1);
   const sides = (t, y, h) => {
     wall(t, x - L, x + L, -D, y, h, color);
     wall(t, x - L, door - gap, D, y, h, color);
     wall(t, door + gap, x + L, D, y, h, color);
-    for (const s of [-1, 1]) box(t, s * L, y + h / 2, 0, 0.14, h, D * 2 + 0.14, color);
+    for (const s of [-1, 1]) {
+      t.add('box', x + s * L, y + h / 2, z, 0.14, h, D * 2 + 0.14, color, 0, 0, 0, SIDING);
+      for (const lz of [-D, D]) t.add('cyl', x + s * (L - 0.02), y + h / 2, z + lz * 0.99, 0.34, h + 0.02, 0.34, '#d9d6ca'); // runde Eckleisten
+    }
   };
   sides(b, 0, 1.05); sides(top, 1.05, 1.65);
   wall(top, door - gap, door + gap, D, 2.3, 0.4, color);
@@ -36,7 +39,8 @@ export function buildTrailer(o, x, z, color, f, len, own, style) { // style: dei
   }
   box(b, L + 0.7, 0.3, 0, 1.4, 0.1, 0.12, '#444a50'); b.add('cyl', x + L + 1.35, 0.17, z, 0.09, 0.34, 0.09, '#444a50');
   // Dach
-  top.add('cyl', x, 2.7, z, D * 2 + 0.2, len + 0.2, 0.9, '#d4d0c2', 0, 0, Math.PI / 2);
+  top.add('cyl', x, 2.72, z, 0.95, len + 0.2, D * 2 + 0.2, '#d4d0c2', 0, 0, Math.PI / 2);
+  for (let i = 1; i < len / 1.6; i++) top.add('cyl', x - L + i * 1.6, 2.72, z, 1.0, 0.07, D * 2 + 0.25, '#b9b5a7', 0, 0, Math.PI / 2); // Blechstöße
   box(top, 0, 2.74, 0, len + 0.24, 0.1, D * 2 + 0.26, '#a9a596');
   box(top, -L * 0.5, 3.18, 0, 0.9, 0.18, 0.9, '#8d9499');
   top.add('cyl', x + L * 0.45, 3.5, z, 0.05, 0.9, 0.05, '#777777').add('cyl', x + L * 0.45, 3.95, z, 0.9, 0.06, 0.9, '#e4e4e4', 0.9 * f);

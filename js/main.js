@@ -14,7 +14,7 @@ import { Plot, CATS, PIECES, PAINTS, RES, AREAS, BIG, size as pieceSize, centre 
 import { BigMap, KINDS } from './mapview.js';
 import { GOALS, nearest, path, length } from './route.js';
 import { makeCharacter, blob, femaleLook, animate, randomLook, disposeCharacter, NAMES } from './chars.js';
-import { Builder, MAT, rnd, pick, clamp } from './util.js';
+import { Builder, MAT, rnd, pick, clamp, uSky } from './util.js';
 import { initAudio, preload, play, speak, opt, saveOpt } from './audio.js';
 import { makeAmbience } from './ambience.js';
 import { makeSaga } from './saga.js';
@@ -33,16 +33,18 @@ const touch = matchMedia('(pointer: coarse)').matches;
 renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.6 : 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.autoUpdate = false; // nur jedes zweite Bild, siehe frame()
 const scene = new THREE.Scene();
 const DAYSKY = new THREE.Color('#a9d8f0'), DUSK = new THREE.Color('#f0a06a'), NIGHT = new THREE.Color('#1b2650');
+const SUNDAY = new THREE.Color('#ffe9c4'), SUNLOW = new THREE.Color('#ff9a52'), MOON = new THREE.Color('#9db8ff');
 scene.background = DAYSKY.clone();
 scene.fog = new THREE.Fog(scene.background, 80, 195);
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 400);
 const hemi = new THREE.HemisphereLight('#d4e8ff', '#8c8a45', 1.55); scene.add(hemi);
 const sun = new THREE.DirectionalLight('#ffe3ad', 2.4); scene.add(sun, sun.target);
 sun.castShadow = true;
-sun.shadow.mapSize.set(touch ? 1024 : 2048, touch ? 1024 : 2048);
+sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 28, bottom: -28, near: 1, far: 120 });
 sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
 
@@ -66,20 +68,23 @@ const hillMats = [0.42].map(mix => Object.assign(new THREE.MeshBasicMaterial({ f
 const hills = new THREE.Group(); scene.add(hills);
 // Vorn grüne Kuppen, dahinter schroffe Berge mit Schnee
 for (let i = 0; i < 28; i++) {
-  const a = i / 28 * Math.PI * 2, m = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), hillMats[0]);
+  const a = i / 28 * Math.PI * 2, m = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 9, 0, Math.PI * 2, 0, Math.PI / 2), hillMats[0]);
   m.position.set(Math.cos(a) * 232, -2, Math.sin(a) * 232); m.scale.set(rnd(32, 55), rnd(9, 20), rnd(32, 55)); m.renderOrder = -1; hills.add(m);
 }
 const rockMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, depthWrite: false });
 for (let i = 0; i < 17; i++) {
-  const g = new THREE.ConeGeometry(1, 1, 11, 5).toNonIndexed(), p = g.attributes.position, col = [], c = new THREE.Color(), seed = i * 7.3;
+  const g = new THREE.ConeGeometry(1, 1, 40, 16, true), p = g.attributes.position, col = [], c = new THREE.Color(), snow = new THREE.Color('#f2f6fa'), stone = new THREE.Color('#8790a6'), wood = new THREE.Color('#66866f'), seed = i * 7.3;
   for (let j = 0; j < p.count; j++) {
-    const y = p.getY(j), t = y + 0.5, ang = Math.atan2(p.getZ(j), p.getX(j)), k = t > 0.99 || t < 0.01 ? 1 : 1 + 0.28 * Math.sin(ang * 3 + seed + t * 9) + 0.16 * Math.sin(ang * 7 - t * 15);
-    p.setXYZ(j, p.getX(j) * k, y + (t < 0.99 ? 0.035 * Math.sin(ang * 5 + seed + t * 20) : 0), p.getZ(j) * k);
+    const t = p.getY(j) + 0.5, ang = Math.atan2(p.getZ(j), p.getX(j)), away = 1 - t, ridge = Math.sin(ang * 3 + seed) * 0.5 + Math.sin(ang * 5 - seed * 2 + t * 2) * 0.3 + Math.sin(ang * 9 + t * 6) * 0.2;
+    const rad = away ** 1.25 * (1 + ridge * (0.3 + 0.12 * Math.sin(seed))) + (t < 0.98 ? 0.03 : 0);
+    p.setXYZ(j, Math.cos(ang) * rad, p.getY(j) + ridge * 0.07 * Math.sin(t * Math.PI), Math.sin(ang) * rad);
   }
-  for (let j = 0; j < p.count; j += 3) {
-    const t = (p.getY(j) + p.getY(j + 1) + p.getY(j + 2)) / 3 + 0.5, ang = Math.atan2(p.getZ(j), p.getX(j));
-    c.set(t > 0.7 ? '#eef2f6' : t > 0.2 ? '#8b93a8' : '#6f8a78').multiplyScalar(0.85 + 0.2 * Math.max(0, Math.cos(ang - 0.9)));
-    for (let k = 0; k < 3; k++) col.push(c.r, c.g, c.b);
+  g.computeVertexNormals();
+  // die erste und letzte Spalte sind dieselbe Kante
+  const nn = g.attributes.normal; for (let k = 0; k < 17; k++) { const u = k * 41, v = u + 40; for (const d of [0, 1, 2]) { const q = (nn.array[u * 3 + d] + nn.array[v * 3 + d]) / 2; nn.array[u * 3 + d] = nn.array[v * 3 + d] = q; } }
+  for (let j = 0; j < p.count; j++) {
+    const t = p.getY(j) + 0.5, ang = Math.atan2(p.getZ(j), p.getX(j)), edge = t + 0.05 * Math.sin(ang * 11 + seed) + 0.04 * Math.sin(ang * 23), shade = 0.72 + 0.34 * Math.max(0, nn.getX(j) * 0.55 + nn.getY(j) * 0.6 + nn.getZ(j) * 0.4);
+    c.copy(wood).lerp(stone, clamp((edge - 0.16) * 6, 0, 1)).lerp(snow, clamp((edge - 0.62) * 9, 0, 1)).multiplyScalar(shade); col.push(c.r, c.g, c.b);
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   const m = new THREE.Mesh(g, rockMat), a = i / 17 * Math.PI * 2 + 0.2, h = rnd(45, 85);
@@ -1124,16 +1129,17 @@ $('menu').addEventListener('click', e => {
 });
 // Grafikstufen: Schärfe, Schatten, Sichtweiten
 const LEVELS = [
-  { pr: 0.9, shadow: false, lod: 28, small: 45, near: 40, far: 90 },
-  { pr: 1.1, shadow: false, lod: 34, small: 55, near: 50, far: 115 },
-  { pr: 1.25, shadow: true, lod: 42, small: 68, near: 60, far: 140 },
-  { pr: 1.6, shadow: true, lod: 54, small: 90, near: 70, far: 175 },
+  { pr: 1.25, shadow: false, lod: 30, small: 45, near: 45, far: 95 },
+  { pr: 1.5, shadow: false, lod: 38, small: 52, near: 52, far: 115 },
+  { pr: 1.75, shadow: true, lod: 42, small: 60, near: 60, far: 140 },
+  { pr: 2, shadow: true, lod: 50, small: 70, near: 68, far: 165 },
+  { pr: 2.5, shadow: true, lod: 58, small: 90, near: 75, far: 185 },
 ];
-let autoLevel = touch ? 2 : 3, ceiling = 3, fpsFrames = 0, fpsTime = 0, fpsGood = 0, level = LEVELS[2];
+let autoLevel = 3, ceiling = 4, fpsFrames = 0, fpsTime = 0, fpsGood = 0, fpsBefore = 0, noHelp = 0, capped = false, level = LEVELS[3];
 function applyLevel(i) {
   level = LEVELS[i];
   renderer.setPixelRatio(Math.min(devicePixelRatio, level.pr));
-  sun.castShadow = level.shadow && (!touch || opt.q === 2); // am Handy nur auf Wunsch
+  sun.castShadow = level.shadow;
   blob.visible = !sun.castShadow;
   scene.fog.near = level.near; scene.fog.far = level.far;
   world.lod = level.lod; world.small = level.small; world.far = level.far;
@@ -1141,7 +1147,7 @@ function applyLevel(i) {
 }
 function applyOpt() {
   const q = opt.q ?? -1;
-  applyLevel(q < 0 ? autoLevel : [0, 2, 3][q]);
+  applyLevel(q < 0 ? autoLevel : [0, 2, 4][q]);
 }
 // Automatik: ruckelt es, wird sofort gespart; läuft es lange glatt, gibt's wieder mehr
 function autoQuality(seconds) {
@@ -1149,7 +1155,12 @@ function autoQuality(seconds) {
   fpsFrames++; fpsTime += seconds;
   if (fpsTime < 2.5) return;
   const fps = fpsFrames / fpsTime; fpsFrames = 0; fpsTime = 0;
-  if (fps < 48 && autoLevel > 0) { ceiling = autoLevel - 1; fpsGood = 0; applyLevel(--autoLevel); }
+  if (capped) return;
+  // Das Handy begrenzt selbst auf 30 Bilder (Stromsparmodus)? Dann hilft Sparen nichts: zurück zur schärferen Stufe
+  if (fpsBefore && fps > 27 && fps < 32 && fps < fpsBefore * 1.08) { if (++noHelp > 1) { capped = true; autoLevel = Math.min(3, autoLevel + 2); return applyLevel(autoLevel); } }
+  else noHelp = 0;
+  fpsBefore = 0;
+  if (fps < 48 && autoLevel > 0) { ceiling = autoLevel - 1; fpsGood = 0; fpsBefore = fps; applyLevel(--autoLevel); }
   else if (fps > 57 && autoLevel < ceiling) { if (++fpsGood >= 8) { fpsGood = 0; applyLevel(++autoLevel); } }
   else fpsGood = 0;
 }
@@ -1397,9 +1408,11 @@ function environment(dt) {
   rockMat.color.setScalar(0.25 + light * 0.75).lerp(scene.background, 0.2);
   sunBall.position.set(p.x + 150, 30 + light * 80, p.z - 210); sunBall.visible = light > 0.1 && !story.storm();
   uTime.value = clock;
-  hemi.intensity = 0.7 + light * 0.85; sun.intensity = 0.25 + light * 2.15;
+  uSky.value.copy(scene.background).multiplyScalar(0.25 + light * 0.75);
+  hemi.intensity = 0.75 + light * 0.75; sun.intensity = 0.55 + light * 2.65;
+  if (light < 0.12) sun.color.copy(MOON); else sun.color.copy(SUNDAY).lerp(SUNLOW, dusk);
   const sh = height(p.x, p.z);
-  sun.position.set(p.x + 26, sh + 34, p.z + 16); sun.target.position.set(p.x, sh, p.z);
+  sun.position.set(p.x + 26, sh + 20 + light * 14, p.z + 16); sun.target.position.set(p.x, sh, p.z);
   clouds.position.set(p.x, 0, p.z);
   for (const c of clouds.children) { c.position.x += dt * 1.5; if (c.position.x > 230) c.position.x = -230; }
 

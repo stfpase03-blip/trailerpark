@@ -1,6 +1,6 @@
 // Figuren: EIN durchgehender Körper (weich verschmolzene Formen) an einem Skelett
 import * as THREE from 'three';
-import { pick, rnd } from './util.js';
+import { pick, rnd, soft } from './util.js';
 import { applyConsume, restore, endConsume } from './consume.js';
 
 const SKIN = ['#f2c29b', '#e0a57a', '#c98a5e', '#a86d47', '#7d4e32', '#f5cdb0', '#eaa98c'];
@@ -364,9 +364,9 @@ function headBase() {
 
 // ---------- Gesicht, Haare, Zubehör ----------
 const mats = new Map();
-const mat = color => mats.get(color) || mats.set(color, new THREE.MeshLambertMaterial({ color })).get(color);
-const skinMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-const ball = new THREE.SphereGeometry(1, 16, 12);
+const mat = color => mats.get(color) || mats.set(color, soft(new THREE.MeshLambertMaterial({ color }))).get(color);
+const skinMat = soft(new THREE.MeshLambertMaterial({ vertexColors: true }));
+const ball = new THREE.SphereGeometry(1, 18, 14);
 const cap = new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
 const lid = new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.42);
 const tube = new THREE.CylinderGeometry(1, 1, 1, 18);

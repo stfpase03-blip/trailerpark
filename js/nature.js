@@ -57,9 +57,10 @@ for (const [name, parts] of Object.entries(info)) {
 
 // Grobe Ersatzformen für die Ferne
 const simple = (geo, y, color) => ({ g: geo.translate(0, y, 0), mat: new THREE.MeshLambertMaterial({ color }) });
+const tiers = pts => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 9);
 const FAR = {
-  pine: [simple(new THREE.ConeGeometry(2.4, 5.4, 6), 4.6, '#4f7f2e'), simple(new THREE.CylinderGeometry(0.25, 0.35, 2.2, 5), 1.1, '#7a553a')],
-  leaf: [simple(new THREE.IcosahedronGeometry(2.1, 0), 5.2, '#76a52c'), simple(new THREE.CylinderGeometry(0.25, 0.35, 3.6, 5), 1.8, '#7a553a')],
+  pine: [simple(tiers([[0.3, 0], [2.3, 0.2], [1.1, 2], [1.75, 2.1], [0.75, 3.9], [1.15, 4], [0, 6.2]]), 1.7, '#4f7f2e'), simple(new THREE.CylinderGeometry(0.25, 0.35, 2.2, 6), 1.1, '#7a553a')],
+  leaf: [simple(new THREE.SphereGeometry(2.2, 10, 7).scale(1, 1.15, 1), 5.2, '#76a52c'), simple(new THREE.CylinderGeometry(0.25, 0.35, 3.6, 6), 1.8, '#7a553a')],
 };
 for (const k in MODELS) MODELS[k].far = k.startsWith('Pine') ? FAR.pine : k.startsWith('CommonTree') ? FAR.leaf : null;
 
