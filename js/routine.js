@@ -1,6 +1,7 @@
 // Der Alltag der Leute: Jede Person hat Beruf, Zuhause und Tagesplan, sucht sich ein Ziel,
 // geht hin, tut dort etwas Erkennbares und zieht dann weiter.
 // Orte mit Tätigkeit ("Spots"): Bank, Grill, Kartentisch, Rasenmäher, Besen, Motorhaube, Acker, Kreuzung, Haustür …
+import { gripPoint } from './chars.js';
 import * as THREE from 'three';
 import { Builder, seeded, rnd, pick, clamp } from './util.js';
 import { hasRoad, areaOf, chunkKind, siteAt, height, gangOf } from './layout.js';
@@ -230,7 +231,7 @@ export function makeRoutine(ctx) {
     l.prop = propMesh(kind); n.obj.add(l.prop);
   }
   function drop(n) {
-    const l = n.life; if (!l) return; if (l.prop) { n.obj.remove(l.prop); l.prop = null; }
+    const l = n.life; if (!l) return; if (l.prop) { n.obj.remove(l.prop); l.prop = null; n.obj.userData.squeeze?.(0); }
     if (l.dog) { scene.remove(l.dog); l.dog.userData.free?.(); scene.remove(l.leash); l.leash.geometry.dispose(); l.dog = l.leash = null; }
     l.propKind = null;
   }
@@ -241,7 +242,7 @@ export function makeRoutine(ctx) {
     if (l.prop) {
       const at = AT[l.propKind];
       if (at) l.prop.position.set(...at);
-      else { const hand = g.userData.bones?.hand_r; if (hand) { hand.getWorldPosition(V); g.worldToLocal(V); l.prop.position.copy(V); } else l.prop.position.set(.25, 1, .25); }
+      else if (g.userData.grip) { g.userData.squeeze(1); gripPoint(g.userData, V); g.worldToLocal(V); l.prop.position.copy(V); } else l.prop.position.set(.25, 1, .25);
       l.prop.visible = g.visible;
     }
     if (l.dog) {

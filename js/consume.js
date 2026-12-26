@@ -1,6 +1,7 @@
 // Trinken, Rauchen, Essen: die Hand geht wirklich zum Mund (Zwei-Knochen-IK)
 import * as THREE from 'three';
 import { Builder, clamp } from './util.js';
+import { GRIP } from './chars.js';
 
 export const DUR = { bier: 3.4, korn: 2.8, cola: 3.2, wurst: 4.2, chips: 4.2, pilz: 2.6, pille: 1.4, koks: 1.6, pappe: 1.4, schmerz: 1.4, ana: 1.4, brause: 1.8, kippe: 9, tuete: 9, schnaps: 2.8 };
 const TYPE = { bier: 'drink', korn: 'drink', schnaps: 'drink', cola: 'drink', brause: 'drink', wurst: 'eat', chips: 'eat', pilz: 'eat', pille: 'pill', koks: 'pill', pappe: 'pill', schmerz: 'pill', ana: 'pill', kippe: 'smoke', tuete: 'smoke' };
@@ -25,8 +26,13 @@ function prop(kind) {
     else b.add('cyl', 0, 0.01, 0, thick, 0.17, thick, '#f8f6ee');
     b.add('ball', 0, kind === 'tuete' ? -0.16 : -0.085, 0, thick * 1.15, 0.04, thick * 1.15, '#ff6a1f');
   }
-  return b.mesh(undefined, true, false);
+  const m = b.mesh(undefined, true, false);
+  if (['bier', 'cola', 'korn', 'schnaps', 'brause'].includes(kind)) m.scale.setScalar(.68); // passt in die Hand
+  return m;
 }
+// Höhe des oberen Rands über der Mitte, in Metern
+const TOP = { bier: .13, cola: .15, korn: .165, schnaps: .165, brause: .115, wurst: .22, chips: .19, pilz: .18, pille: .1, schmerz: .1, ana: .1, pappe: .1, koks: .15, kippe: .15, tuete: .15 };
+const SMALL = ['pill', 'smoke'];
 
 const V = () => new THREE.Vector3();
 const smooth = (a, b, t) => { const k = clamp((t - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
@@ -58,7 +64,7 @@ export function ik(upper, lower, end, target, pole) {
 
 export function startConsume(kind, onPuff, onBite) { return { kind, t: 0, dur: DUR[kind] || 2, onPuff, onBite, puffs: 0, bites: 0 }; }
 
-export function endConsume(u) { if (!u.prop) return; u.prop.removeFromParent(); u.prop.geometry.dispose(); u.prop = null; }
+export function endConsume(u) { u.squeeze?.(0); if (!u.prop) return; u.prop.removeFromParent(); u.prop.geometry.dispose(); u.prop = null; }
 
 // Vor dem Mixer: Knochen in den Zustand der Animation zurücksetzen
 export function restore(u) { if (!u.saved) return; for (const [bone, q] of u.saved) bone.quaternion.copy(q); u.saved = null; }
@@ -87,7 +93,7 @@ export function applyConsume(g, s, dt) {
   }
 
   const [upper, lower, hand, head] = u.arm;
-  u.saved = [upper, lower, head].map(b => [b, b.quaternion.clone()]);
+  u.saved = [upper, lower, hand, head].map(b => [b, b.quaternion.clone()]);
   g.updateMatrixWorld(true);
   const gq = g.getWorldQuaternion(new THREE.Quaternion());
   const fwd = V().set(0, 0, 1).applyQuaternion(gq), right = V().set(-1, 0, 0).applyQuaternion(gq), up = V().set(0, 1, 0);
@@ -95,29 +101,37 @@ export function applyConsume(g, s, dt) {
     qa.setFromAxisAngle(right, tilt * 0.45); head.getWorldQuaternion(qb); head.parent.getWorldQuaternion(qc);
     head.quaternion.copy(qc.invert().multiply(qa).multiply(qb)); head.updateMatrixWorld(true);
   }
-  const mouth = u.mouth.getWorldPosition(V());
+  const mouth = u.mouth.getWorldPosition(V()), small = SMALL.includes(type), top = TOP[c.kind] || .15;
+  // am Mund: die Achse des Gegenstands zeigt vom Boden zur Öffnung, die Öffnung liegt an den Lippen
+  const e = type === 'drink' ? 1.35 - tilt * 1.75 : type === 'eat' ? .25 : .05;
+  const axis = fwd.clone().multiplyScalar(-Math.cos(e)).addScaledVector(up, Math.sin(e)).normalize();
+  const atMouth = mouth.clone().addScaledVector(fwd, .012).addScaledVector(axis, -top);
+  // Hand: Daumen entlang der Achse, Finger nach vorn (beim Kippen nach oben), so liegt die Handfläche außen am Gegenstand
+  const fingers = fwd.clone().multiplyScalar(1 - tilt).addScaledVector(up, tilt).addScaledVector(right, -.35);
+  if (small) fingers.copy(up).addScaledVector(right, -.5);
+  const thumb = small ? fwd.clone().negate().addScaledVector(right, .4) : axis.clone();
+  fingers.addScaledVector(thumb.normalize(), -fingers.dot(thumb)).normalize();
+  // Grundstellung der Hand: Finger nach -x, Daumen nach +z
+  const from = new THREE.Matrix4().makeBasis(V().set(-1, 0, 0), V().set(0, 0, 1), V().set(0, 1, 0));
+  const to = new THREE.Matrix4().makeBasis(fingers, thumb, V().crossVectors(fingers, thumb));
+  const turn = new THREE.Quaternion().setFromRotationMatrix(to.multiply(from.transpose()));
+  const local = small ? V().set(-.165, -.02, .012) : V().set(-GRIP.knuckle, -(GRIP.palm + GRIP.r), .012);
+  const scale = u.grip.getWorldScale(V()).x, offset = local.clone().multiplyScalar(scale).applyQuaternion(turn);
   const S = upper.getWorldPosition(V()), E = lower.getWorldPosition(V()), H = hand.getWorldPosition(V());
-  const goal = mouth.clone().addScaledVector(fwd, 0.17 - tilt * 0.05).addScaledVector(up, -0.17 + tilt * 0.1).addScaledVector(right, 0.07);
-  const low = H.clone().addScaledVector(fwd, 0.06);
-  const T = low.lerp(goal, w);
-  const a = S.distanceTo(E), b = E.distanceTo(H);
-  const dir = T.clone().sub(S), d = clamp(dir.length(), Math.abs(a - b) + 0.02, a + b - 0.01); dir.normalize();
-  T.copy(S).addScaledVector(dir, d);
+  const hold = small ? atMouth.clone().addScaledVector(axis, .05) : atMouth;
+  const low = H.clone().addScaledVector(fwd, 0.06), goal = hold.clone().sub(offset);
   const pole = right.clone().multiplyScalar(0.7).addScaledVector(up, -1).addScaledVector(fwd, 0.15);
-  pole.addScaledVector(dir, -pole.dot(dir)).normalize();
-  const cos = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1);
-  const E2 = S.clone().addScaledVector(dir, a * cos).addScaledVector(pole, a * Math.sqrt(1 - cos * cos));
-  aim(upper, E.sub(S), E2.sub(S));
-  const E3 = lower.getWorldPosition(V());
-  aim(lower, hand.getWorldPosition(V()).sub(E3), T.clone().sub(E3));
+  ik(upper, lower, hand, low.lerp(goal, w), pole);
+  // Handgelenk drehen
+  const want = turn.clone().multiply(u.grip.quaternion.clone().invert()), now = hand.getWorldQuaternion(new THREE.Quaternion());
+  now.slerp(want, env); hand.parent.getWorldQuaternion(qc); hand.quaternion.copy(qc.invert().multiply(now)); hand.updateMatrixWorld(true);
+  u.squeeze(small ? .15 : 1);
 
-  // Gegenstand in die Hand legen und Richtung Mund drehen
-  const P = hand.getWorldPosition(V()).addScaledVector(fwd, 0.07).addScaledVector(up, 0.03);
-  const toMouth = mouth.clone().sub(P).normalize();
-  const rest = type === 'smoke' ? fwd.clone().negate() : up.clone();
-  const axis = rest.lerp(toMouth, smooth(0.2, 0.9, w)).normalize();
+  // der Gegenstand sitzt fest in der Hand
+  const P = u.grip.localToWorld(local.clone()), lie = V().set(0, 0, 1).applyQuaternion(u.grip.getWorldQuaternion(new THREE.Quaternion()));
+  if (small) lie.copy(axis).lerp(up, 1 - w).normalize();
   g.worldToLocal(u.prop.position.copy(P));
-  u.prop.quaternion.copy(gq.invert()).multiply(qa.setFromUnitVectors(up, axis));
+  u.prop.quaternion.copy(gq.invert()).multiply(qa.setFromUnitVectors(up, lie));
   u.prop.visible = !(type === 'pill' && t > 0.8);
 
   // Rauch ausatmen

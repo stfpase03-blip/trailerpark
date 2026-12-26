@@ -190,6 +190,20 @@ function colorAt(l, p, x, y, z, R) {
   if (l.print && z > 0 && Math.abs(x) < 0.07 && y > PRINT[0] && y < PRINT[1]) return l.print;
   return cloth(l, x, y, z, SEAM);
 }
+// Greifen: die rechte Hand hat keine Fingerknochen, deshalb krümmt ein Morph-Ziel die Finger um einen Gegenstand
+export const GRIP = { knuckle: .068, palm: .012, r: .044 };
+function curl(pos, si, sw, R) {
+  const H = R.J.hand_r.p, i = R.J.hand_r.i, out = pos.slice(), { knuckle, palm, r } = GRIP;
+  for (let v = 0; v < pos.length / 3; v++) {
+    let w = 0; for (let k = 0; k < 4; k++) if (si[v * 4 + k] === i) w += sw[v * 4 + k];
+    const s = H.x - pos[v * 3], h = H.y - pos[v * 3 + 1];
+    if (w < .4 || s <= knuckle || h > .045) continue;
+    const a = Math.min(3.4, (s - knuckle) / (r + .006)), K = palm + r - h;
+    out[v * 3] += (s - (knuckle + K * Math.sin(a))) * w; out[v * 3 + 1] += (h - (palm + r - K * Math.cos(a))) * w;
+  }
+  return out;
+}
+export const gripPoint = (u, out) => u.grip.localToWorld(out.set(-GRIP.knuckle, -(GRIP.palm + GRIP.r), .012));
 function bodyColors(base, l) {
   const pos = [], nor = [], col = [], si = [], sw = [], index = [], seen = new Map(), hues = new Map(), rim = new Map(), C = new THREE.Color(), R = RIG[l.female ? 'f' : 'm'];
   const { tri } = base;
@@ -229,6 +243,7 @@ function bodyColors(base, l) {
   g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
   g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
   g.setIndex(index);
+  g.morphAttributes.position = [new THREE.Float32BufferAttribute(curl(pos, si, sw, R), 3)];
   return g;
 }
 // Rock: Ring um die Hüfte, unten schwingen die Oberschenkel mit
@@ -382,9 +397,10 @@ export function makeCharacter(look = randomLook()) {
   }
   const mouth = new THREE.Object3D(); mouth.position.set(0, lo[1] + (hi[1] - lo[1]) * 0.27 - JOINT.Head.p.y, hi[2] - JOINT.Head.p.z - 0.01); head.add(mouth);
   const arm = ['upperarm_r', 'lowerarm_r', 'hand_r', 'neck_01'].map(bone);
+  const grip = anchor(bone('hand_r'), JOINT), squeeze = v => { mesh.morphTargetInfluences[0] = v; };
   const welds = [weld(face), weld(head)];
   const shade = new THREE.Mesh(SHADE, SHADE_MAT); shade.position.y = 0.04; shade.renderOrder = 1; shade.visible = blob.visible; g.add(shade); blob.list.add(shade);
-  g.userData = { welds, shade, bones: Object.fromEntries(bones.map(b => [b.name, b])), body, mesh, head, hand, eyes, mixer, mouth, arm, base: null, shot: null, last: {}, t: Math.random() * 10 };
+  g.userData = { welds, shade, bones: Object.fromEntries(bones.map(b => [b.name, b])), body, mesh, head, hand, eyes, mixer, mouth, arm, grip, squeeze, base: null, shot: null, last: {}, t: Math.random() * 10 };
   return g;
 }
 

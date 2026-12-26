@@ -1,4 +1,5 @@
 // Waffen: Modelle in der Hand, Schießen und Schlagen, Blut, bewaffnete Gangs
+import { gripPoint } from './chars.js';
 import * as THREE from 'three';
 import { ik, turnBone } from './consume.js';
 import { Builder, pick, rnd } from './util.js';
@@ -46,7 +47,7 @@ export function makeWeapons(ctx) {
   function hold(g, k, aiming) {
     const u = g.userData, w = WEAPONS[k];
     let m = g.userData.weapon;
-    if (m && m.userData.kind !== k) { m.removeFromParent(); m = u.weapon = null; }
+    if (m && m.userData.kind !== k) { m.removeFromParent(); m = u.weapon = null; u.squeeze?.(0); }
     if (!k) return;
     if (!m) { m = u.weapon = (models[k] || (models[k] = model(k))).clone(); m.userData.kind = k; m.scale.setScalar(1.25); g.add(m); }
     const [upper, lower, hand] = u.arm, left = ['upperarm_l', 'lowerarm_l', 'hand_l'].map(n => u.bones[n]);
@@ -66,7 +67,8 @@ export function makeWeapons(ctx) {
       // Klinge und Schläger folgen dem Unterarm, so sieht man den Schwung
       dir = hand.getWorldPosition(V()).sub(lower.getWorldPosition(V())).normalize().multiplyScalar(0.35).addScaledVector(fwd, 0.8).addScaledVector(up, k === 'baseball' ? 0.45 : 0.15).normalize();
     }
-    const at = hand.getWorldPosition(V()).addScaledVector(dir, 0.07).addScaledVector(up, -0.02);
+    u.squeeze(1); u.grip.updateWorldMatrix(true, false);
+    const at = gripPoint(u, V()).addScaledVector(dir, 0.03);
     g.worldToLocal(m.position.copy(at));
     m.quaternion.copy(gq.invert()).multiply(Q.setFromRotationMatrix(M.lookAt(dir, Z, up)));
   }
