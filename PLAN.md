@@ -75,3 +75,7 @@ Stil und Werte: `STIL.md`.
 
 Nicht umgesetzt: KTX2-Kompression (es gibt kaum Bilddateien), Occlusion Culling, Bildschirm-AO (dafür eingebackene Schatten),
 neue CC0-Modelle aus `material`, Wäsche im Wind, flackernde Neonröhren, neue Geräuschschichten (nur Nachhall ergänzt).
+
+Geprüft am 26.12.2026 (Testbrowser): 28 Raumarten betreten, Gehen, Menüs, Bauen, Autofahren, alle Wetterarten, Speichern/Laden,
+drei kaputte Spielstände, 150 zufällige Tipper, ohne Fehlermeldung. 20 Ansichten × Tag, Abendsonne, Nacht, Regen angesehen.
+Nicht geprüft: echtes iPhone (Bildrate), Ton (Nachhall nur eingebaut, nicht angehört).
