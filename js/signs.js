@@ -1,7 +1,7 @@
 // Alle Schilder der Welt teilen sich wenige große Bilder: scharf, aber kaum Zeichenaufrufe
 import * as THREE from 'three';
 const N = 2048, COLS = 4, ROWS = 16, CW = N / COLS, CH = N / ROWS, pages = [], known = new Map();
-function page() { const cv = document.createElement('canvas'); cv.width = cv.height = N; const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const p = { g: cv.getContext('2d'), t, n: 0, mat: new THREE.MeshLambertMaterial({ map: t, emissive: '#fff', emissiveMap: t, emissiveIntensity: .1 }) }; pages.push(p); return p; }
+function page() { const cv = document.createElement('canvas'); cv.width = cv.height = N; const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; const p = { g: cv.getContext('2d'), t, n: 0, mat: new THREE.MeshLambertMaterial({ map: t, emissive: '#fff', emissiveMap: t, emissiveIntensity: .1 }) }; pages.push(p); return p; }
 const fit = (g, text, size, w, font = 'sans-serif') => { do g.font = `900 ${size}px ${font}`; while (g.measureText(text).width > w && (size -= 2) > 14); g.fillText(text, 0, 0); };
 // style: holz | neon | tafel | blech
 export function cell(text, sub = '', color = '#f2e3b8', style = 'holz') {

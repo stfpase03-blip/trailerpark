@@ -57,8 +57,8 @@ import { WARD, BARBER, SHOPS, sells, wears } from './wardrobe.js';
 const $ = id => document.getElementById(id);
 const canvas = $('c');
 const touch = matchMedia('(pointer: coarse)').matches;
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: !touch, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.6 : 2));
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 3));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
@@ -1102,11 +1102,11 @@ $('menu').addEventListener('click', e => {
 });
 // Grafikstufen: Schärfe, Schatten, Sichtweiten
 const LEVELS = [
-  { pr: 1.25, msaa: 0, shadow: false, grass: 0, lod: 26, small: 40, near: 45, far: 105 },
-  { pr: 1.4, msaa: 2, shadow: false, grass: 1, lod: 32, small: 46, near: 55, far: 125 },
-  { pr: 1.6, msaa: 2, grass: 1, shadow: true, lod: 36, small: 52, near: 65, far: 145 },
-  { pr: 1.8, msaa: 4, grass: 1, shadow: true, lod: 42, small: 60, near: 75, far: 165 },
-  { pr: 2.2, msaa: 4, grass: 2, shadow: true, lod: 50, small: 76, near: 85, far: 185 },
+  { pr: 1.8, msaa: 2, shadow: false, grass: 0, lod: 26, small: 40, near: 45, far: 105 },
+  { pr: 2.2, msaa: 2, shadow: false, grass: 1, lod: 32, small: 46, near: 55, far: 125 },
+  { pr: 2.6, msaa: 2, grass: 1, shadow: true, lod: 36, small: 52, near: 65, far: 145 },
+  { pr: 3, msaa: 2, grass: 1, shadow: true, lod: 42, small: 60, near: 75, far: 165 },
+  { pr: 3, msaa: 4, grass: 2, shadow: true, lod: 50, small: 76, near: 85, far: 185 },
 ];
 let dyn = 1, autoLevel = 3, ceiling = 4, fpsFrames = 0, fpsTime = 0, fpsGood = 0, fpsBefore = 0, noHelp = 0, capped = false, level = LEVELS[3];
 function applyLevel(i) {
@@ -1132,10 +1132,10 @@ function autoQuality(seconds) {
   if (fpsBefore && fps > 27 && fps < 32 && fps < fpsBefore * 1.08) { if (++noHelp > 1) { capped = true; autoLevel = Math.min(3, autoLevel + 2); return applyLevel(autoLevel); } }
   else noHelp = 0;
   fpsBefore = 0;
-  // Dynamische Auflösung: erst wird das Bild etwas gröber, dann die Stufe kleiner
+  // Schärfe geht vor: erst sinkt die Stufe (Weite, Schatten, Gras), ganz unten erst die Auflösung
   const sharp = () => { renderer.setPixelRatio(Math.min(devicePixelRatio, level.pr) * dyn); resize(); };
-  if (fps < 52 && dyn > .76) { dyn -= .12; fpsGood = 0; return sharp(); }
-  if (fps > 57 && dyn < 1) { dyn = Math.min(1, dyn + .06); return sharp(); }
+  if (fps < 48 && autoLevel === 0 && dyn > .8) { dyn -= .1; fpsGood = 0; return sharp(); }
+  if (fps > 57 && dyn < 1) { dyn = Math.min(1, dyn + .1); return sharp(); }
   if (fps < 48 && autoLevel > 0) { ceiling = autoLevel - 1; fpsGood = 0; fpsBefore = fps; applyLevel(--autoLevel); }
   else if (fps > 57 && autoLevel < ceiling) { if (++fpsGood >= 8) { fpsGood = 0; applyLevel(++autoLevel); } }
   else fpsGood = 0;
@@ -1212,7 +1212,7 @@ $('mIn').addEventListener('click', () => bigMap.scale(1.4)); $('mOut').addEventL
 addEventListener('resize', () => bigMap.draw()); tap('bAct', act); tap('bInv', () => menuOpen ? closeMenu() : openInv()); tap('bHelp', () => menuOpen ? closeMenu() : openHelp()); tap('bCrew', () => menuOpen ? closeMenu() : phone());
 
 // ---------- Minikarte ----------
-const map = $('map').getContext('2d');
+const map = $('map').getContext('2d'); map.scale(3, 3); // dreifach gezeichnet, damit die kleine Karte scharf ist
 function drawMap() {
   const s = 1.05, p = player.position;
   map.save(); map.clearRect(0, 0, 130, 130); map.beginPath(); map.arc(65, 65, 63, 0, 6.29); map.clip();

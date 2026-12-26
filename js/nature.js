@@ -6,7 +6,7 @@ import { uSnow, uAutumn } from './util.js';
 const base = new URL('../models/nature/', import.meta.url).href;
 const [info, bin] = await Promise.all([fetch(base + 'nature.json').then(r => r.json()), fetch(base + 'nature.bin').then(r => r.arrayBuffer())]);
 const loader = new THREE.TextureLoader(), textures = {};
-const tex = file => textures[file] ||= Object.assign(loader.load(base + file), { flipY: false, colorSpace: THREE.SRGBColorSpace, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 4 });
+const tex = file => textures[file] ||= Object.assign(loader.load(base + file), { flipY: false, anisotropy: 16, colorSpace: THREE.SRGBColorSpace, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 4 });
 
 // Spieler im Sichtfeld der Kamera: was davor steht, wird durchsichtig
 export const uHero = { value: new THREE.Vector3(0, 0, -10) };
@@ -44,7 +44,7 @@ function material(o, { sway = 0, low = 1, high = 1, height = 1, turn = 0, snow =
   m.customProgramCacheKey = () => [sway, low, high, height, turn, snow, tall].join();
   return m;
 }
-const leaf = (file, color, o) => material({ map: tex(file), color, alphaTest: 0.45, side: THREE.DoubleSide }, o);
+const leaf = (file, color, o) => material({ map: tex(file), color, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide }, o);
 const MATS = {
   Bark_NormalTree: material({ map: tex('bark.jpg'), color: '#ffe0c8' }, { tall: true }),
   Leaves_NormalTree: leaf('leaf.png', new THREE.Color(2.2, 2.2, 1.2), { sway: 0.14, low: 0.55, high: 1.3, height: 7.5, turn: .95, snow: .85, tall: true }),

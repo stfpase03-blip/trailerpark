@@ -43,7 +43,7 @@ export const uDetail = { value: null }, uSky = { value: new THREE.Color('#a9d8f0
     data.set([paint * 255, wood * 255, grit * 255, Math.min(1, blades[i]) * 255], i * 4);
   }
   const t = new THREE.DataTexture(data, N, N);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 16; t.needsUpdate = true;
   uDetail.value = t;
 }
 

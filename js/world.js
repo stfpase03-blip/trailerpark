@@ -203,7 +203,7 @@ export class Chunk {
     const turf = GANGS[gangOf(cx, cz)], area = this.area = areaOf(cx, cz), bloom = this.bloom = spot ? hooks.bloom(cx, cz) : 60;
     const ground = GROUNDS[this.kind] || '#8fae5a';
     this.cars = [];
-    const paint = this.paint = new Paint(X, Z, hilly ? 64 : 128, ground);
+    const paint = this.paint = new Paint(X, Z, hilly ? 128 : 256, ground);
     this.urbanGround = ['city', 'town', 'village'].includes(spot?.type);
     const land_ = hilly ? yield* terrain(paint, X, Z, ground) : null;
     yield;

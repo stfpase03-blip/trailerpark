@@ -101,3 +101,15 @@ An der Bushaltestelle kommt kein Bus. Wege folgen Gehwegen und Sichtlinien, kein
 Geprüft (Testbrowser): Türen aller Gebäudearten gerade, schräg, rennend, langsam; Treppen; alle Story- und Kumpel-Aufträge,
 Nachbarschaftsaufträge, Polizeieinsätze; alter Spielstand; Überfahren/Besiegen/Wegfahren/Neuladen; Verbrechen ohne Verfolgung;
 Fahrten mit Moped und Auto durch Gras, Weizen, Mais; Beobachtung an zehn Orten zu je sieben Tageszeiten im Zeitraffer.
+
+## Straßen, Hände, Überschneidungen, Schärfe (26.12.2026, Rückmeldung mit Bildern)
+
+- [x] 49 Straßen auf allen 432 Kacheln geprüft: keine Grasnähte, keine Äcker auf der Fahrbahn, saubere Einmündungen
+- [x] 50 Keine Felsen, Pilze oder Gelände mehr in der Fahrbahn
+- [x] 51 Autos entstehen und verschwinden nur außerhalb des Blickfelds; in Sackgassen wenden sie
+- [x] 52 Greifende rechte Hand (Morph-Ziel); Getränke, Essen, Werkzeug, Waffen sitzen in der Hand
+- [x] 53 `tidy()` je Kachel: Umwerfbares in Wänden entfällt, Autos rücken aus Wänden
+- [x] 54 Volle Bildschirmauflösung (bis 3×), feinerer Boden, Nachschärfen, Anisotropie, weiches Laub, scharfe Minikarte
+
+Offen: Ruckeln, Wärme und Akku auf einem echten iPhone nicht gemessen (die Automatik senkt erst Sichtweite/Schatten,
+dann die Auflösung). Vereinzelt stehen noch Pfosten und Büsche dicht an oder leicht in Häuserkanten.

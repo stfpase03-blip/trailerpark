@@ -22,11 +22,14 @@ export function makePost(renderer) {
         + texture2D(uTex, vU + uPx).rgb + texture2D(uTex, vU - uPx).rgb + texture2D(uTex, vU + vec2(uPx.x, -uPx.y)).rgb + texture2D(uTex, vU + vec2(-uPx.x, uPx.y)).rgb;
       gl_FragColor = vec4(c / 16.0, 1.0);
     }`, { blending: THREE.AdditiveBlending, transparent: true });
-  const C = { uTex: { value: null }, uBloom: { value: null }, uExposure: { value: 1 }, uSat: { value: 1 }, uCon: { value: 1 }, uShadow: { value: new THREE.Color(1, 1, 1) }, uGlow: { value: .6 }, uAspect: { value: 1 } };
-  const comp = pass(C, `uniform sampler2D uTex; uniform sampler2D uBloom; uniform float uExposure; uniform float uSat; uniform float uCon; uniform vec3 uShadow; uniform float uGlow; uniform float uAspect; varying vec2 vU;
+  const C = { uTex: { value: null }, uBloom: { value: null }, uExposure: { value: 1 }, uSat: { value: 1 }, uCon: { value: 1 }, uShadow: { value: new THREE.Color(1, 1, 1) }, uGlow: { value: .6 }, uAspect: { value: 1 }, uTexel: { value: new THREE.Vector2() } };
+  const comp = pass(C, `uniform sampler2D uTex; uniform sampler2D uBloom; uniform float uExposure; uniform float uSat; uniform float uCon; uniform vec3 uShadow; uniform float uGlow; uniform float uAspect; uniform vec2 uTexel; varying vec2 vU;
     vec3 fit(vec3 v) { return (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081); }
     void main(){
-      vec3 c = texture2D(uTex, vU).rgb + texture2D(uBloom, vU).rgb * uGlow;
+      // Nachschärfen: nur so weit, wie die Nachbarn reichen, damit keine hellen Säume entstehen
+      vec3 m = texture2D(uTex, vU).rgb, n = texture2D(uTex, vU + vec2(0.0, uTexel.y)).rgb, s = texture2D(uTex, vU - vec2(0.0, uTexel.y)).rgb, e = texture2D(uTex, vU + vec2(uTexel.x, 0.0)).rgb, w = texture2D(uTex, vU - vec2(uTexel.x, 0.0)).rgb;
+      vec3 lo = min(m, min(min(n, s), min(e, w))), hi = max(m, max(max(n, s), max(e, w)));
+      vec3 c = clamp(m + (m * 4.0 - n - s - e - w) * 0.22, lo, hi) + texture2D(uBloom, vU).rgb * uGlow;
       c *= uExposure / 0.6;
       c = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * c;
       c = fit(c);
@@ -61,7 +64,7 @@ export function makePost(renderer) {
     let src = hdr;
     for (let i = 0; i < mips.length; i++) { U.uTex.value = src.texture; U.uPx.value.set(.5 / mips[i].width, .5 / mips[i].height); U.uCut.value = i ? 0 : 1.05; draw(down, mips[i]); src = mips[i]; }
     for (let i = mips.length - 1; i > 0; i--) { U.uTex.value = mips[i].texture; U.uPx.value.set(1 / mips[i].width, 1 / mips[i].height); draw(up, mips[i - 1], false); }
-    C.uTex.value = hdr.texture; C.uBloom.value = mips[0].texture; C.uExposure.value = grade.exposure; C.uSat.value = grade.sat; C.uCon.value = grade.con; C.uShadow.value.copy(grade.shadow); C.uGlow.value = grade.glow * .28; C.uAspect.value = size.x / size.y;
+    C.uTex.value = hdr.texture; C.uBloom.value = mips[0].texture; C.uExposure.value = grade.exposure; C.uSat.value = grade.sat; C.uCon.value = grade.con; C.uShadow.value.copy(grade.shadow); C.uGlow.value = grade.glow * .28; C.uAspect.value = size.x / size.y; C.uTexel.value.set(1 / size.x, 1 / size.y);
     draw(comp, null);
     last = info;
   }

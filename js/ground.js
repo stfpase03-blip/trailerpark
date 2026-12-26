@@ -96,7 +96,7 @@ float sRough = 0.9; vec2 sN = vec2(0.0);
       vec4 fine = surf(vW.xz + big * 3.0, 12.0, 1.7);
       // Ränder leicht verwackeln, damit nirgends eine gerade Linie entsteht
       vec2 uv = (vW.xz - uAt + (vec2(fine.r, mid) - 0.5) * vec2(0.3, 0.55)) / 64.0;
-      uv = clamp(uv, 0.5 / 128.0, 1.0 - 0.5 / 128.0);
+      uv = clamp(uv, 0.5 / 256.0, 1.0 - 0.5 / 256.0);
       vec4 w = texture2D(uWgt, uv); vec3 tint = texture2D(uCol, (vW.xz - uAt) / 64.0).rgb;
       vec4 tg = surf(vW.xz, 14.0, 2.6), td = surf(vW.xz, 12.0, 3.0), tv = surf(vW.xz, 13.0, 2.0), ta = surf(vW.xz, 11.0, 4.0), tp = surf(vW.xz, 15.0, 2.4);
       float wg = max(0.0, 1.0 - w.r - w.g - w.b - w.a);

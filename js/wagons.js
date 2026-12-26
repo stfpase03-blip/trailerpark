@@ -13,7 +13,7 @@ function geo(name) {
 }
 function mat(name) {
   if (mats[name]) return mats[name];
-  const t = loader.load(base + name + '.jpg'); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4;
+  const t = loader.load(base + name + '.jpg'); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 16;
   return mats[name] = new THREE.MeshPhongMaterial({ map: t, specular: '#555', shininess: 24, emissive: '#fff', emissiveMap: t, emissiveIntensity: .06 });
 }
 export const ratio = name => info[name].size;

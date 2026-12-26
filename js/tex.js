@@ -151,7 +151,7 @@ function build() {
   const t = new THREE.DataArrayTexture(data, N, N, COUNT);
   t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType;
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+  t.generateMipmaps = true; t.anisotropy = 16; t.needsUpdate = true;
   return t;
 }
 export const uMaps = { value: build() };
