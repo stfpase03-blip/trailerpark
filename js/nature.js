@@ -1,6 +1,7 @@
 // Bäume, Büsche, Felsen und Gras (Quaternius, CC0), gebündelt als Instanzen
 import * as THREE from 'three';
 import { uTime } from './water.js';
+import { uSnow, uAutumn } from './util.js';
 
 const base = new URL('../models/nature/', import.meta.url).href;
 const [info, bin] = await Promise.all([fetch(base + 'nature.json').then(r => r.json()), fetch(base + 'nature.bin').then(r => r.arrayBuffer())]);
@@ -10,35 +11,39 @@ const tex = file => textures[file] ||= Object.assign(loader.load(base + file), {
 // Spieler im Sichtfeld der Kamera: was davor steht, wird durchsichtig
 export const uHero = { value: new THREE.Vector3(0, 0, -10) };
 // Wind in den Blättern und ein Verlauf von unten dunkel nach oben hell
-function material(o, { sway = 0, low = 1, high = 1, height = 1 }) {
+function material(o, { sway = 0, low = 1, high = 1, height = 1, turn = 0, snow = 0 }) {
   const m = new THREE.MeshLambertMaterial(o);
   m.onBeforeCompile = s => {
-    s.uniforms.uTime = uTime; s.uniforms.uHero = uHero;
-    s.vertexShader = 'uniform float uTime; varying float vH;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      vH = clamp(position.y / ${height.toFixed(2)}, 0.0, 1.0);
+    s.uniforms.uTime = uTime; s.uniforms.uHero = uHero; s.uniforms.uSnow = uSnow; s.uniforms.uAutumn = uAutumn;
+    s.vertexShader = 'uniform float uTime; varying float vH; varying float vTone;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vH = clamp(position.y / ${height.toFixed(2)}, 0.0, 1.0); vTone = 0.5;
       #ifdef USE_INSTANCING
       float ph = instanceMatrix[3].x * 0.7 + instanceMatrix[3].z * 0.9;
+      vTone = fract(sin(ph * 3.7) * 437.5);
       transformed.x += sin(uTime * 1.7 + ph + position.y * 0.8) * ${sway.toFixed(3)} * vH;
       transformed.z += cos(uTime * 1.3 + ph + position.x) * ${(sway * 0.6).toFixed(3)} * vH;
       #endif`);
-    s.fragmentShader = 'uniform vec3 uHero; varying float vH;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    s.fragmentShader = 'uniform vec3 uHero; uniform float uSnow; uniform float uAutumn; varying float vH; varying float vTone;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       float t = dot(-vViewPosition, uHero) / dot(uHero, uHero);
       if (t > 0.0 && t < 0.93 && length(-vViewPosition - uHero * t) < 2.1 && mod(gl_FragCoord.x + 2.0 * gl_FragCoord.y, 5.0) > 0.5) discard;
-      diffuseColor.rgb *= mix(${low.toFixed(2)}, ${high.toFixed(2)}, vH);`);
+      diffuseColor.rgb *= mix(${low.toFixed(2)}, ${high.toFixed(2)}, vH);
+      float grau = dot(diffuseColor.rgb, vec3(0.35, 0.5, 0.15));
+      diffuseColor.rgb = mix(diffuseColor.rgb, grau * 1.3 * mix(mix(vec3(2.6, 0.75, 0.2), vec3(2.3, 1.25, 0.2), smoothstep(0.0, 0.55, vTone)), vec3(1.5, 1.25, 0.35), smoothstep(0.6, 1.0, vTone)), uAutumn * ${turn.toFixed(2)});
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 0.98) * (0.6 + grau * 1.2), clamp(uSnow * ${snow.toFixed(2)} * (0.35 + vH * 0.9), 0.0, 0.92));`);
   };
-  m.customProgramCacheKey = () => [sway, low, high, height].join();
+  m.customProgramCacheKey = () => [sway, low, high, height, turn, snow].join();
   return m;
 }
 const leaf = (file, color, o) => material({ map: tex(file), color, alphaTest: 0.45, side: THREE.DoubleSide }, o);
 const MATS = {
   Bark_NormalTree: material({ map: tex('bark.jpg'), color: '#ffe0c8' }, {}),
-  Leaves_NormalTree: leaf('leaf.png', new THREE.Color(2.2, 2.2, 1.2), { sway: 0.14, low: 0.55, high: 1.3, height: 7.5 }),
-  Leaves_Pine: leaf('pine.png', new THREE.Color(2, 2.45, 1.7), { sway: 0.1, low: 0.6, high: 1.4, height: 7.5 }),
-  Leaves_TwistedTree: leaf('leaf.png', new THREE.Color(1.7, 1.9, 1), { sway: 0.05, low: 0.55, high: 1.3, height: 1.3 }),
-  Rocks: material({ map: tex('rock.jpg'), color: '#e8e4d8' }, { low: 0.8, high: 1.2, height: 2 }),
-  Grass: material({ color: '#86c33f', side: THREE.DoubleSide }, { sway: 0.16, low: 0.62, high: 1.3, height: 1.2 }),
-  Flowers: leaf('flowers.png', '#ffffff', { sway: 0.1, height: 2 }),
-  Leaves: leaf('leaves.png', '#ffffff', { sway: 0.1, low: 0.7, high: 1.2, height: 2 }),
+  Leaves_NormalTree: leaf('leaf.png', new THREE.Color(2.2, 2.2, 1.2), { sway: 0.14, low: 0.55, high: 1.3, height: 7.5, turn: .95, snow: .85 }),
+  Leaves_Pine: leaf('pine.png', new THREE.Color(2, 2.45, 1.7), { sway: 0.1, low: 0.6, high: 1.4, height: 7.5, snow: .8 }),
+  Leaves_TwistedTree: leaf('leaf.png', new THREE.Color(1.7, 1.9, 1), { sway: 0.05, low: 0.55, high: 1.3, height: 1.3, turn: .7, snow: .9 }),
+  Rocks: material({ map: tex('rock.jpg'), color: '#e8e4d8' }, { low: 0.8, high: 1.2, height: 2, snow: .7 }),
+  Grass: material({ color: '#86c33f', side: THREE.DoubleSide }, { sway: 0.16, low: 0.62, high: 1.3, height: 1.2, turn: .5, snow: .8 }),
+  Flowers: leaf('flowers.png', '#ffffff', { sway: 0.1, height: 2, snow: .8 }),
+  Leaves: leaf('leaves.png', '#ffffff', { sway: 0.1, low: 0.7, high: 1.2, height: 2, turn: .6, snow: .8 }),
 };
 
 const MODELS = {};
@@ -62,6 +67,9 @@ const FAR = {
   pine: [simple(tiers([[0.3, 0], [2.3, 0.2], [1.1, 2], [1.75, 2.1], [0.75, 3.9], [1.15, 4], [0, 6.2]]), 1.7, '#4f7f2e'), simple(new THREE.CylinderGeometry(0.25, 0.35, 2.2, 6), 1.1, '#7a553a')],
   leaf: [simple(new THREE.SphereGeometry(2.2, 10, 7).scale(1, 1.15, 1), 5.2, '#76a52c'), simple(new THREE.CylinderGeometry(0.25, 0.35, 3.6, 6), 1.8, '#7a553a')],
 };
+// Fernbäume färben sich mit der Jahreszeit mit
+const LEAF = new THREE.Color('#76a52c'), PINE = new THREE.Color('#4f7f2e'), GOLD = new THREE.Color('#c8812c'), WHITE = new THREE.Color('#dfe6ee');
+export function season() { FAR.leaf[0].mat.color.copy(LEAF).lerp(GOLD, uAutumn.value * .9).lerp(WHITE, Math.min(1, uSnow.value) * .75); FAR.pine[0].mat.color.copy(PINE).lerp(WHITE, Math.min(1, uSnow.value) * .6); }
 for (const k in MODELS) MODELS[k].far = k.startsWith('Pine') ? FAR.pine : k.startsWith('CommonTree') ? FAR.leaf : null;
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);

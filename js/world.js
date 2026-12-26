@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { roadside, mailbox } from './roadside.js';
-import { Builder, seeded, MAT, uDetail, SIDING, RIBS, GLASS } from './util.js';
+import { Builder, seeded, MAT, uDetail, SIDING, RIBS, GLASS, uSnow, uAutumn } from './util.js';
 import { DECO, YARD } from './deco.js';
 import { PLACES, scatter } from './outskirts.js';
 import { blob, ribbon, pond } from './water.js';
@@ -56,7 +56,8 @@ const SURFACE = `
   float road = 1.0 - smoothstep(0.02, 0.07, max(abs(diffuseColor.r - diffuseColor.g), abs(diffuseColor.g - diffuseColor.b)));
   diffuseColor.rgb *= 1.0 - uWet * (0.18 + road * 0.22) ;
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.5, 0.58), uWet * road * smoothstep(0.6, 0.72, big) * 0.75);`;
-export const uSnow = { value: 0 }, uAutumn = { value: 0 }, uWet = { value: 0 };
+export { uSnow, uAutumn };
+export const uWet = { value: 0 };
 const GROUND = new THREE.MeshLambertMaterial({ vertexColors: true });
 GROUND.onBeforeCompile = s => {
   s.uniforms.uNoise = { value: noise }; s.uniforms.uDetail = uDetail; s.uniforms.uSnow = uSnow; s.uniforms.uAutumn = uAutumn; s.uniforms.uWet = uWet;
@@ -729,7 +730,7 @@ export class World {
     for (const c of this.near(x, z, false)) for (const [x1, z1, x2, z2] of c.boxes) {
       if (x2 - x1 < 3.4 || z2 - z1 < 3.4) continue; const m = .45; let a = 0, b = free, hit = true;
       for (const [o, d, lo, hi] of [[x, dx, x1 - m, x2 + m], [z, dz, z1 - m, z2 + m]]) { if (Math.abs(d) < 1e-5) { if (o < lo || o > hi) { hit = false; break; } continue; } let u = (lo - o) / d, v = (hi - o) / d; if (u > v) [u, v] = [v, u]; a = Math.max(a, u); b = Math.min(b, v); }
-      if (hit && a < b && a < free) free = Math.max(1.6, a);
+      if (hit && a < b && a < free) free = Math.max(.1, a);
     }
     return flat ? free : max;
   }

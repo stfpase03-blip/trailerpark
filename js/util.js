@@ -18,7 +18,7 @@ export function seeded(x, z) {
 
 
 // ---------- Oberflächen: eine kleine Textur mit vier Mustern (Lack, Holz, Blech/Stein, Gras) ----------
-export const uDetail = { value: null }, uSky = { value: new THREE.Color('#a9d8f0') }, uNight = { value: 0 };
+export const uDetail = { value: null }, uSky = { value: new THREE.Color('#a9d8f0') }, uNight = { value: 0 }, uSnow = { value: 0 }, uAutumn = { value: 0 };
 {
   const N = 256, data = new Uint8Array(N * N * 4), r = seeded(7, 7);
   const grid = Float32Array.from({ length: 4096 }, () => r());
@@ -251,17 +251,18 @@ export function soft(mat) {
 }
 export const MAT = new THREE.MeshPhongMaterial({ vertexColors: true, specular: '#8a8a8a', shininess: 38 });
 MAT.onBeforeCompile = s => {
-  s.uniforms.uDetail = uDetail; s.uniforms.uSky = uSky; s.uniforms.uNight = uNight;
+  s.uniforms.uDetail = uDetail; s.uniforms.uSky = uSky; s.uniforms.uNight = uNight; s.uniforms.uSnow = uSnow;
   // Instanzfarbe streicht nur die Hauswand, nicht Fenster und Türen
-  s.vertexShader = 'attribute vec3 detail; varying vec3 vDet; varying vec2 vSeed;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-    vDet = detail; vSeed = vec2(0.0);
+  s.vertexShader = 'attribute vec3 detail; varying vec3 vDet; varying vec2 vSeed; varying float vUp;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    vDet = detail; vSeed = vec2(0.0); vec3 upN = normal;
     #ifdef USE_INSTANCING
-      vSeed = instanceMatrix[3].xz;
-    #endif`).replace('#include <color_vertex>', `vColor = color;
+      vSeed = instanceMatrix[3].xz; upN = mat3(instanceMatrix) * upN;
+    #endif
+    vUp = normalize(mat3(modelMatrix) * upN).y;`).replace('#include <color_vertex>', `vColor = color;
     #ifdef USE_INSTANCING_COLOR
       if (detail.z > 6.5 && detail.z < 7.5) vColor.rgb *= instanceColor;
     #endif`);
-  s.fragmentShader = 'uniform sampler2D uDetail; uniform vec3 uSky; uniform float uNight; varying vec3 vDet; varying vec2 vSeed; vec3 lamp = vec3(0.0);\nfloat rnd2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\n' + s.fragmentShader
+  s.fragmentShader = 'uniform sampler2D uDetail; uniform vec3 uSky; uniform float uNight; uniform float uSnow; varying vec3 vDet; varying vec2 vSeed; varying float vUp; vec3 lamp = vec3(0.0);\nfloat rnd2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\n' + s.fragmentShader
     .replace('#include <color_fragment>', `#include <color_fragment>
       float kind = floor(vDet.z + 0.5);
       vec2 at = kind == 1.0 ? vDet.xy * vec2(0.3, 0.8) : kind == 2.0 ? vDet.xy * 0.45 : kind == 3.0 ? vDet.xy * 0.9 : vDet.xy * 0.22;
@@ -271,6 +272,7 @@ MAT.onBeforeCompile = s => {
       else if (kind == 3.0) diffuseColor.rgb *= 0.55 + tx.a * 0.95;
       else if (kind < 5.5) diffuseColor.rgb *= 0.88 + tx.r * 0.24;
       if (kind == 7.0) diffuseColor.rgb *= 0.9 + tx.r * 0.2;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.91, 0.96), uSnow * smoothstep(0.35, 0.75, vUp) * (0.55 + tx.b * 0.6));
       if (kind == 8.0) { float r = rnd2(floor(vDet.xy / vec2(2.4, 3.6)) + floor(vSeed)); if (r > 0.45) lamp = mix(vec3(1.0, 0.72, 0.36), vec3(0.75, 0.85, 1.0), step(0.93, r)) * uNight * (0.5 + r * 0.5); }
       if (kind == 9.0) { // Glasfassade: Fensterraster, nachts brennt hier und da Licht
         vec2 g = vDet.xy / vec2(2.7, 3.5), c = floor(g), f = fract(g), w = fwidth(g); float e = clamp(1.2 - max(w.x, w.y) * 1.6, 0.0, 1.0);

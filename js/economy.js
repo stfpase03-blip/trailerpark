@@ -37,7 +37,7 @@ export function makeEconomy(ctx) {
   const landPrice = id => { const P = parcelById(id); if (!P) return 0; const d = dOf({ x: (P.x0 + P.x1) / 2, z: (P.z0 + P.z1) / 2 }), area = (P.x1 - P.x0) * (P.z1 - P.z0) / 676; return Math.round((P.kind === 'bauland' ? 520 : P.kind === 'plot' ? 640 / Math.max(1, area / 1.4) : 210 / Math.max(1, area / 3.4)) * D.worth(d) * area ** (P.kind === 'bauland' ? 1 : .55) * laws(d).land / 10) * 10; };
   const housePrice = r => { const d = dOf({ x: r.cx, z: r.cz }), u = unitsOf(r), biz = r.shop || r.biz; return Math.round((HAUS.base * (r.type === 'trailer' || r.type === 'scheune' ? .35 : 1) + u * HAUS.unit * (biz ? 1.9 : 1) + (r.w > 14 ? 2400 : 0)) * D.worth(d) * market() / 10) * 10; };
   const unitsOf = r => r.shop || r.biz || ['lager', 'scheune', 'trailer', 'buero', 'werkstatt'].includes(r.type) && r.floors < 2 ? 1 : Math.max(1, r.floors * (r.w > 11 ? 2 : 1));
-  const newTenant = p => { const t = pick(Object.keys(TRAITS)); return { n: `${pick(FIRST)} ${pick(LAST)}`, t, mood: 70, late: 0, m: 0, f: Math.random() < .5 }; };
+  const newTenant = p => { const t = pick(Object.keys(TRAITS)); const i = Math.random() * FIRST.length | 0; return { n: `${FIRST[i]} ${pick(LAST)}`, t, mood: 70, late: 0, m: 0, f: i % 2 === 1 }; };
   const newProp = o => ({ cond: Math.round(rnd(48, 82)), fit: 1, lv: 1, use: null, tint: null, tenants: [], staff: 0, prices: 2, stock: 0, auto: false, ...o });
 
   // ---------- Menü eines Hauses ----------

@@ -995,10 +995,10 @@ function openMap() { if (!running || menuOpen || P.ko) return; menuOpen = true; 
 // ---------- Menüs ----------
 let menuOpen = false, grill = null;
 function openMenu(title, html) {
-  menuOpen = true; $('menuTitle').textContent = title; $('menuBody').innerHTML = html; $('menu').hidden = false;
+  menuOpen = true; document.body.classList.add('menu'); $('menuTitle').textContent = title; $('menuBody').innerHTML = html; $('menu').hidden = false;
   keys = {};
 }
-function closeMenu() { menuOpen = false; grill = null; $('menu').hidden = true; bigMap.close(); }
+function closeMenu() { menuOpen = false; document.body.classList.remove('menu'); grill = null; $('menu').hidden = true; bigMap.close(); }
 const row = (id, label, btn, attr, off) => `<div class="row"><span class="ico">${ITEMS[id].i}</span><span class="grow"><b>${label}</b><small>${ITEMS[id].d}</small></span><button ${attr}="${id}" ${off ? 'disabled' : ''}>${btn}</button></div>`;
 function openInv() {
   const ids = Object.keys(ITEMS).filter(i => S.inv[i] > 0);
@@ -1256,7 +1256,7 @@ function update(dt) {
     const turn = Math.atan2(Math.sin(P.yaw - (P.lastYaw ?? P.yaw)), Math.cos(P.yaw - (P.lastYaw ?? P.yaw))) / Math.max(dt, 0.001);
     P.car.position.set(p.x, 0, p.z); P.car.rotation.order = 'YXZ'; P.car.rotation.y = P.yaw; P.car.rotation.x = slopeAt(p, P.yaw); rollCar(P.car, P.vel, clamp(turn / 2, -1, 1), dt, P.steer);
   }
-  player.visible = !P.car && !(inside.now?.first);
+  player.visible = !P.car && !(inside.now ? inside.now.first : closeUp);
   P.lastYaw = P.yaw;
   const ground = floorAt(p);
   moped.position.y = height(moped.position.x, moped.position.z);
@@ -1339,7 +1339,7 @@ function update(dt) {
 const ambience = makeAmbience({ player, world, life, P, npcs, state: () => S });
 
 const slopeAt = (p, yaw) => { const x = Math.sin(yaw) * 1.5, z = Math.cos(yaw) * 1.5; return -Math.atan2(height(p.x + x, p.z + z) - height(p.x - x, p.z - z), 3); };
-let camRise = 0, camNow = 8;
+let camRise = 0, camNow = 8, closeUp = false;
 function environment(dt) {
   const p = player.position;
   // Tag/Nacht: 0.25 morgens, 0.5 mittags, 0.75 abends
@@ -1365,7 +1365,7 @@ function environment(dt) {
   clouds.visible = !indoors; if (camera.near !== (indoors ? .06 : .3)) { camera.near = indoors ? .06 : .3; camera.updateProjectionMatrix(); }
   shake = Math.max(0, shake - dt); world.detail(p.x, p.z);
   if (indoors) { inside.camera(camera, camYaw, Math.min(camPitch - .12, building ? .62 : .55), building ? 3.3 : camDist < 5 ? camDist * .5 : 2.7, dt); if (shake > 0) camera.position.y += rnd(-shake, shake) * .06; }
-  const pitch = camPitch, wantD = building ? camDist : world.reach(p.x, p.z, -Math.sin(camYaw) * Math.cos(pitch), -Math.cos(camYaw) * Math.cos(pitch), camDist); camNow = wantD < camNow ? wantD : camNow + (wantD - camNow) * Math.min(1, dt * 5); const dist = camNow;
+  const pitch = camPitch, wantD = building ? camDist : world.reach(p.x, p.z, -Math.sin(camYaw) * Math.cos(pitch), -Math.cos(camYaw) * Math.cos(pitch), camDist); camNow = wantD < camNow ? wantD : camNow + (wantD - camNow) * Math.min(1, dt * 5); closeUp = !indoors && !building && !P.car && !P.ride && camNow < 1.5; const dist = P.car || P.ride ? Math.max(2.4, camNow) : camNow;
   if (!indoors) {
   const cp = Math.cos(pitch);
   camPos.set(p.x - Math.sin(camYaw) * cp * dist, 1.8 + Math.sin(pitch) * dist, p.z - Math.cos(camYaw) * cp * dist);
@@ -1377,7 +1377,8 @@ function environment(dt) {
   camPos.y += camRise;
   camera.position.copy(camPos);
   if (shake > 0 || fx.brause > 0) { const a = shake * 0.5 + (fx.brause > 0 ? 0.05 : 0); camera.position.x += rnd(-a, a); camera.position.y += rnd(-a, a); }
-  camera.lookAt(p.x, gh + (building ? -1.6 : 1.9), p.z); // beim Bauen rutscht das Bild über die Leiste
+  if (closeUp) { const y = player.position.y + 1.72; camera.position.set(p.x, y, p.z); camera.lookAt(p.x + Math.sin(camYaw) * cp, y - Math.sin(pitch) * .8, p.z + Math.cos(camYaw) * cp); } // Rücken an der Wand: Ich-Sicht
+  else camera.lookAt(p.x, gh + (building ? -1.6 : 1.9), p.z); // beim Bauen rutscht das Bild über die Leiste
   }
   camera.updateMatrixWorld();
   uHero.value.set(p.x, player.position.y + 1.1, p.z).applyMatrix4(camera.matrixWorldInverse);
@@ -1407,7 +1408,7 @@ function hud(dt) {
   const icon = arms.label(); if ($('bPunch').dataset.icon !== icon) { $('bPunch').dataset.icon = icon; $('bPunch').innerHTML = icon; }
   $('bWeapon').hidden = !(running && arms.has() && !building && !menuOpen && !P.ride && !P.car);
   if (!P.car && !P.ride) pedal.gas = pedal.brake = false;
-  { const w = when(S.time); $('clock').innerHTML = `<b>${w.clock}</b> ${SKIES[weather.kind][0]} ${w.dayName.slice(0, 2)}, ${w.dom}. ${w.monthName}`; $('m_energy').style.width = S.energy + '%'; $('m_wanted').textContent = wanted >= .8 ? '🚨'.repeat(Math.min(5, Math.ceil(wanted / 1.6))) : S.cop?.duty ? '👮 im Dienst' : ''; }
+  { const w = when(S.time); $('clock').innerHTML = `<b>${w.clock}</b> ${SKIES[weather.kind][0]} ${w.dayName.slice(0, 2)}, ${w.dom}. ${w.monthName.length > 5 ? w.monthName.slice(0, 3) + '.' : w.monthName}`; $('m_energy').style.width = S.energy + '%'; $('m_wanted').textContent = wanted >= .8 ? '🚨'.repeat(Math.min(5, Math.ceil(wanted / 1.6))) : S.cop?.duty ? '👮 im Dienst' : ''; }
   $('money').textContent = euro(S.money) + (S.gang ? ` · ${GANGS[S.gang.id].i}` : '');
   $('fx').textContent = Object.keys(fx).filter(k => fx[k] > 0).map(k => `${DRUGS[k].i}${Math.ceil(fx[k])}s`).join(' ');
   $('res').textContent = Object.entries(RES).map(([k, r]) => r.i + S.res[k]).join(' ');
