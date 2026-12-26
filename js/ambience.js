@@ -2,6 +2,8 @@
 import { play, loop, listener } from './audio.js';
 import { CHUNK } from './world.js';
 import { hasRoad } from './zones.js';
+import { areaOf } from './layout.js';
+import { when } from './calendar.js';
 import { rnd, pick, seeded, clamp } from './util.js';
 
 export function makeAmbience({ player, world, life, P, state, npcs }) {
@@ -10,6 +12,7 @@ export function makeAmbience({ player, world, life, P, state, npcs }) {
   const biker = L('moped_drive', { spatial: true, ref: 4 }), tyres = L('gravel_tires', { bus: 'sfx' });
   const wind = L('wind'), night = L('crickets'), rain = L('rain');
   const fire = L('campfire', { spatial: true, ref: 3 }), tv = L('tv', { spatial: true, ref: 2.5 });
+  const city = L('city'), club = L('club', { spatial: true, ref: 5 }); let bellH = -1, work = 4, horn = 9;
   let chirp = 3, dog = 6, roof = 9, engineT = 0, last = -1, lastYaw = 0;
 
   function surface(p) {
@@ -66,6 +69,13 @@ export function makeAmbience({ player, world, life, P, state, npcs }) {
       const things = [], rooms = [];
       for (const c of world.near(p.x, p.z)) { things.push(...c.things); rooms.push(...c.rooms || []); }
       wind.set(storm ? 0.6 : 0.09, storm ? 1.2 : 1); night.set(evening ? 0.3 : 0); rain.set(storm ? 0.6 : 0);
+      // Jeder Ort klingt anders: Stadtrauschen, Bässe aus dem Club, Glocke im Dorf, Maschinen im Hafen, Kühe auf dem Hof
+      const kinds = [...world.near(p.x, p.z)].map(c => c.kind), area = areaOf(Math.floor(p.x / CHUNK), Math.floor(p.z / CHUNK)), { h } = when(state().time), town = area === 'city' ? 1 : ['slum', 'suburb'].includes(area) ? .35 : 0;
+      city.set(town * (h > 6 && h < 22 ? .5 : .22), 1);
+      const party = h > 19 || h < 4 ? nearest(rooms.filter(m => ['strip', 'bar', 'casino'].includes(m.shop)).map(m => ({ x: m.cx, z: m.cz, m })), 45) : null; club.set(party ? .8 : 0, 1, party, party && world.inside?.room === party.m ? 1 : .16);
+      if (kinds.includes('kirche') && Math.floor(h) !== bellH) { const c = [...world.near(p.x, p.z)].find(c => c.kind === 'kirche'); if (bellH >= 0) for (let i = 0; i < Math.min(4, (Math.floor(h) + 11) % 12 + 1); i++) play('bell', { at: { x: c.X + 34, y: 12, z: c.Z + 30 }, delay: i * 2, range: 160, ref: 26, bus: 'amb' }); } bellH = Math.floor(h);
+      if ((work -= dt) <= 0) { work = rnd(1.6, 4); if (h > 6 && h < 19) { if (kinds.includes('industrie')) play(pick(['press', 'press', 'metal', 'chain']), { at: around(14, 40, 3), vol: .7, range: 70, ref: 10, bus: 'amb' }); else if (kinds.includes('saegewerk')) play(pick(['saw', 'saw', 'chop', 'plank']), { at: around(10, 30, 1), vol: .6, range: 60, ref: 9, bus: 'amb' }); else if (kinds.includes('bauland')) play('hammer', { at: around(20, 45, 1), vol: .4, range: 60, ref: 8, bus: 'amb' }); } }
+      if ((horn -= dt) <= 0) { horn = rnd(9, 26); if (town === 1) play(Math.random() < .2 ? 'police_siren' : 'car_horn', { at: around(45, 90, 1), vol: .3, range: 110, ref: 14, bus: 'amb' }); }
       const f = nearest(things.filter(t => t.type === 'fire'), 16); fire.set(f ? 0.9 : 0, 1, f);
       // Radio oder Fernseher: je Wohnwagen fest, von draußen dumpf
       const homes = rooms.filter(m => !m.own).map(m => ({ x: (m.box[0] + m.box[2]) / 2, z: (m.box[1] + m.box[3]) / 2, m }));
@@ -82,7 +92,7 @@ export function makeAmbience({ player, world, life, P, state, npcs }) {
         if (storm) play('thunder', { vol: 0.7, bus: 'amb' });
         else if (!evening) play(pick(['bird', 'bird', 'bird', 'crow']), { at: around(8, 28, 6), vol: 0.5, ref: 7, bus: 'amb' });
         const a = life.list.find(a => a.obj.position.distanceTo(p) < 16 && Math.random() < 0.25);
-        if (a) play(a.kind === 'bird' ? 'flap' : a.kind === 'dog' ? 'dog_bark' : 'cat_meow', { at: a.obj.position, vol: 0.8 });
+        if (a && !['horse', 'donkey'].includes(a.kind)) play(a.kind === 'bird' ? 'flap' : a.kind === 'dog' ? 'dog_bark' : a.kind === 'cat' ? 'cat_meow' : 'cow', { at: a.obj.position, vol: 0.8 });
       }
     },
   };

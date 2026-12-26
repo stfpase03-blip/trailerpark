@@ -16,3 +16,5 @@ Stimmen (voice/): englisch, mit Piper (rhasspy/piper) erzeugt und nachbearbeitet
   amy: MycroftAI mimic3-voices, https://github.com/MycroftAI/mimic3-voices
 
 Waffen und Kasse (shot_*, reload, dryfire, knife_*, draw, cash): CC0 1.0, aus "game-sound-effects" (Kenney.nl, OpenGameArt).
+
+stadt/club/bell/cow/press (city.mp3, club.mp3, bell.mp3, cow_1/2.mp3, press.mp3): selbst berechnet, CC0.

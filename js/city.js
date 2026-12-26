@@ -16,6 +16,7 @@ export function row(c, side, names, from, to, o = {}) {
     const shop = o.shops && r() < o.shops ? r.pick(o.kinds || ['baecker', 'apotheke', 'buch', 'elektro', 'supermarkt', 'bar', 'diner']) : null, floors = +n[5] || 1, S = shop && SHOPS[shop], title = shop && r.pick(S[0]);
     const h = c.house(n, X + x, Z + z, side, { tint, type: shop || (r() < .12 && floors > 1 && !o.homes ? 'buero' : 'wohnung'), floors, public: !!shop, shop, name: title || (floors > 2 ? 'Mietshaus' : 'Stadthaus') });
     if (shop && !h.room.own) c.label(h, title, S[1], S[2], Math.min(4.2, w * .6), 3.45, S[3] || 'tafel');
+    if (shop && r() < .7) { const t = w / 2 - .35, f = side, sn = [0, 1, 0, -1][f], cs = [1, 0, -1, 0][f], bx = X + x + t * cs + sn * 4.15, bz = Z + z - t * sn + cs * 4.15, y = 4.55; c.b.add('box', bx - sn * .1, y + .36, bz - cs * .1, sn ? 1.5 : .06, .06, cs ? 1.5 : .06, '#26282c').add('box', bx, y, bz, sn ? 1.24 : .1, .62, cs ? 1.24 : .1, '#26282c'); c.sign(bx + cs * .06, y, bz - sn * .06, ({ baecker: 'BÄCKER', apotheke: 'PILLEN', buch: 'BÜCHER', elektro: 'KABEL', supermarkt: 'OFFEN', bar: 'BIER', diner: 'ESSEN' })[shop] || 'OFFEN', '', 1.18, 'neon', ({ apotheke: '#7dff8a', bar: '#ffb04a', diner: '#ff5a6a', elektro: '#5fd0ff' })[shop] || '#ffd23a', (f + 1) % 4 * Math.PI / 2); } // Ausleger quer zur Straße
     at += w + .12;
   }
 }

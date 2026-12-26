@@ -685,6 +685,8 @@ export class World {
     if (!old) return;
     this.scene.remove(old.group); old.group.traverse(o => { if (o.userData.sign) { o.material.map.dispose(); o.material.dispose(); } if (o.isInstancedMesh) o.dispose(); else if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); });
     const c = new Chunk(cx, cz); this.chunks.set(k, c); this.scene.add(c.group);
+    // steht man gerade in einem Haus dieser Kachel, bleibt dessen Hülle verborgen
+    const r = this.inside && c.rooms.find(q => q.id === this.inside.room.id); if (r) { this.inside.room = r; r.hide.visible = false; }
   }
   *near(x, z, indoors = !!this.inside) {
     if (indoors) { if (this.inside) yield this.inside; return; }
