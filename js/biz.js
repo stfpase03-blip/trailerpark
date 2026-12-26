@@ -177,7 +177,7 @@ export function makeBiz(ctx) {
   function racket(key) {
     if (!protect(key)) return toast('Hier hast du eben erst kassiert.');
     paid.set(key, performance.now() + 240000);
-    if (Math.random() < 0.25) { ctx.addWanted(4.5); toast('📱 Der Kioskmann ruft die Bullen!'); return ctx.closeMenu(); }
+    if (Math.random() < 0.25) { ctx.misdeed(3); toast('🗣️ Der Kioskmann erzählt es im ganzen Ort.'); return ctx.closeMenu(); }
     const sum = 15 + S().crew.length * 8 + (rnd(0, 10) | 0); S().money += sum; play('coin'); ctx.story.xp(8); toast(`🤜 Schutzgeld kassiert: +${sum} €`);
   }
   function button(cmd) {

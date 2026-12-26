@@ -113,12 +113,12 @@ export function makeStory(ctx) {
     schlaegerei(at) { toast('🥊 Massenschlägerei auf dem Platz!'); gather(8, at.x, at.z, o => { o.brave = true; }); crowd.forEach((o, i) => { o.state = 'fight'; o.target = crowd[(i + 1) % crowd.length]; }); },
     geld(at) { toast('💸 Geldkoffer verloren! Die Scheine liegen überall.'); for (let i = 0; i < 14; i++) pickup(at.x + rnd(-8, 8), at.z + rnd(-8, 8), 'geld'); },
     bierlaster(at) { toast('🚚 Bierlaster hat Ladung verloren. Greif zu!'); for (let i = 0; i < 6; i++) pickup(at.x + rnd(-6, 6), at.z + rnd(-6, 6), 'kiste'); },
-    razzia() { toast('🚨 Razzia! Lass dich nicht mit Stoff erwischen.'); for (let i = 0; i < 3; i++) { const a = i * 2.1, o = ctx.spawnNPC(player.position.x + Math.cos(a) * 30, player.position.z + Math.sin(a) * 30, 'bulle'); o.razzia = true; crowd.push(o); } },
+
   };
   function start(kind) {
     stop();
     const at = spotNear(25, 50);
-    ev = { kind, t: kind === 'razzia' ? 45 : 70, at: kind === 'razzia' || kind === 'sturm' ? null : at };
+    ev = { kind, t: 70, at: kind === 'sturm' ? null : at };
     EVENTS[kind](at);
   }
   function stop() {
@@ -136,14 +136,6 @@ export function makeStory(ctx) {
     for (const i of [...items]) if (Math.hypot(i.m.position.x - p.x, i.m.position.z - p.z) < 1.3) {
       if (i.kind === 'geld') { S().money += 2 + (Math.random() * 4 | 0); } else { S().inv.bier = (S().inv.bier || 0) + 3; toast('🍺 +3 Dosenbier'); }
       sfx.coin(); xp(2); scene.remove(i.m); i.m.geometry.dispose(); items.splice(items.indexOf(i), 1);
-    }
-    if (ev.kind === 'razzia') for (const o of crowd) {
-      if (o.ko || o.state === 'fight') continue;
-      const q = o.obj.position, d = q.distanceTo(p);
-      o.state = 'walk'; o.t = 1; if (!o.cried) { o.cried = true; say(o.obj, L.cop[1]); play('police_siren', { vol: 0.4 }); } o.yaw = Math.atan2(p.x - q.x, p.z - q.z);
-      const stash = Object.keys(DRUGS).filter(k => S().inv[k] > 0);
-      if (d < 1.8 && stash.length) { for (const k of stash) S().inv[k] = 0; const f = Math.min(S().money, 15); S().money -= f; say(o.obj, L.search[0]); toast(`🚓 Stoff weg und ${f} € Strafe.`); sfx.bad(); ev.t = 0; }
-      else if (d < 2.5 && !stash.length) { say(o.obj, L.search[1]); ev.t = Math.min(ev.t, 3); }
     }
     if (ev.kind === 'sturm') {
       rain.position.set(p.x, 0, p.z);

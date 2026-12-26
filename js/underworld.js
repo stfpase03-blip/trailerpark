@@ -69,7 +69,7 @@ export function makeUnderworld(ctx) {
     return false;
   }
   function hitBy(n) { // Spieler hat n geschlagen
-    if (n.snob && !n.snitched) { n.snitched = true; ctx.addWanted(3.5); say(n.obj, L.snobhit[0]); }
+    if (n.snob && !n.snitched) { n.snitched = true; ctx.misdeed(1.5); say(n.obj, L.snobhit[0]); }
     const own = S().gang?.id;
     if (n.gang) {
       if (n.gang === own) { toast('Deine eigenen Leute? Raus aus der Gang!'); S().gang = null; ctx.dress(); }
@@ -80,13 +80,7 @@ export function makeUnderworld(ctx) {
   // ---------- Verkaufen, Erwischtwerden ----------
   const WARES = { ...DRUGS, schnaps: { n: 'Selbstgebrannter', i: '🍶', p: 9 } };
   const stash = () => Object.keys(WARES).filter(k => S().inv[k] > 0);
-  const cop = () => npcs.find(n => n.role === 'bulle' && !n.ko && dist(n) < 13);
-  function caughtByCop(what) {
-    const c = cop(); if (!c) return false;
-    ctx.addWanted(6); attack(c); say(c.obj, pick(L.cop)); toast(`🚓 Erwischt beim ${what}!`); return true;
-  }
   function consumed() { // Stoff selbst genommen
-    caughtByCop('Konsumieren');
     const g = S().gang; if (!g?.debt) return;
     const boss = npcs.find(n => (n.gang === g.id || n.role === 'boss' && n.spot.gang === g.id) && !n.ko && dist(n) < 12);
     if (boss) { attack(boss); say(boss.obj, pick(L.caught)); g.debt += 5; toast('Erwischt! +5 € Schulden und Prügel.'); }
@@ -107,8 +101,8 @@ export function makeUnderworld(ctx) {
     if (Math.random() < 0.68) {
       const price = Math.round(WARES[d].p * rnd(1.05, 1.5));
       S().inv[d]--; S().money += price; ctx.story.xp(8); say(n.obj, pick(L.buy)); play('coin'); P.action = 'Interact'; P.use = 0.8;
-      toast(`${WARES[d].i} verkauft: +${price} €`); caughtByCop('Dealen'); turfCheck();
-    } else { say(n.obj, pick(L.nobuy)); if (Math.random() < 0.2) { ctx.addWanted(4.5); toast('📱 Der ruft die Bullen.'); } }
+      toast(`${WARES[d].i} verkauft: +${price} €`); turfCheck();
+    } else { say(n.obj, pick(L.nobuy)); if (Math.random() < 0.2) { ctx.misdeed(1); toast('🗣️ Der erzählt es weiter.'); } }
   }
 
   // ---------- Boss ----------
@@ -218,5 +212,5 @@ export function makeUnderworld(ctx) {
     return bikeDist;
   }
 
-  return { caughtByCop, turfCheck, ambient, rob, knocked, hitBy, consumed, canSell, sell, bossMenu, gangButton, fenceMenu, fenceButton, update };
+  return { turfCheck, ambient, rob, knocked, hitBy, consumed, canSell, sell, bossMenu, gangButton, fenceMenu, fenceButton, update };
 }

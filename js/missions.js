@@ -62,7 +62,7 @@ export const CHAINS = {
     m('rico', 'auto', 'Red Creek Taxi', 'Die Jungs brauchen eine Karre fürs Wochenende. Besorg eine, egal welche.', 120, 110),
     m('rico', 'holen', 'Die rote Mütze', 'Meine Glücksmütze liegt am Puff. Frag nicht. Bitte frag nicht.', 90, 90, { at: P.puff, thing: 'Mütze' }),
     m('rico', 'ueberfall', 'Kronenraub', 'Los Reyes tun wieder auf wichtig. Wir holen ihnen die Krone vom Kopf.', 180, 170, { at: P.zahn, gang: 'zahn', foes: 4 }),
-    m('rico', 'rennen', 'Sirenen', 'Die Bullen sind unterwegs zum Baumarkt und da liegt noch Zeug von mir. Gut zwei Minuten!', 160, 140, { at: P.baumarkt, secs: 135 }),
+    m('rico', 'rennen', 'Sirenen', 'Die Müllabfuhr ist unterwegs zum Baumarkt und da liegt noch Zeug von mir. Gut zwei Minuten!', 160, 140, { at: P.baumarkt, secs: 135 }),
     m('rico', 'fahrt', 'Date mit Folgen', 'Fahr mich in die Stadt. Ich hab ein Date. Du wartest im Wagen.', 110, 100, { at: P.stadt }),
     m('rico', 'ueberfall', 'Boss-Sache', 'Die Vultures wollen unseren Hof. Zusammen machen wir sie platt.', 330, 300, { at: P.kartell, gang: 'geier', foes: 6 }),
   ],

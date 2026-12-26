@@ -1,4 +1,4 @@
-// Waffen: Modelle in der Hand, Schießen und Schlagen, Blut, Polizei mit Sichtkontakt, bewaffnete Gangs
+// Waffen: Modelle in der Hand, Schießen und Schlagen, Blut, bewaffnete Gangs
 import * as THREE from 'three';
 import { ik, turnBone } from './consume.js';
 import { Builder, pick, rnd } from './util.js';
@@ -149,18 +149,18 @@ export function makeWeapons(ctx) {
     q.x += dir.x * 0.3; q.z += dir.z * 0.3; world.collide(q, 0.4);
     if (Math.random() < 0.4) say(n.obj, pick(L.ouch));
     if (n.hp <= 0) { ctx.knockOut(n, true); n.t = 30; n.armed = false; }
-    else if (n.role !== 'bulle') {
+    else {
       if (n.brave || n.gang) { n.state = 'fight'; n.target = P; } else { n.state = 'flee'; n.t = 7; }
     }
   }
   // Schüsse und gezogene Waffen haben Folgen
-  function noise() {
+  function noise(quiet) {
     const p = player.position;
     for (const n of npcs) {
       if (n.ko || friendly(n) || n.role === 'bulle' || n.role === 'dealer' || n.gang || n.state === 'fight') continue;
       if (n.role === 'bewohner' && n.obj.position.distanceTo(p) < 22) { n.state = 'flee'; n.t = 6; if (Math.random() < 0.25) say(n.obj, pick(L.scared)); }
     }
-    gangs();
+    if (!quiet) gangs();
   }
   function gangs() {
     const p = player.position, gang = zoneOf(Math.floor(p.x / CHUNK), Math.floor(p.z / CHUNK));
@@ -189,7 +189,7 @@ export function makeWeapons(ctx) {
     for (const { n, d } of hits) damage(n, w.dmg * (k === 'pumpgun' ? Math.max(0.25, 1 - d / w.range) : 1) * rnd(0.85, 1.15), dir);
     if (!hits.length) tracer(from, from.clone().addScaledVector(dir, w.range * 0.6));
     else for (const { n } of hits) tracer(from, n.obj.position.clone().setY(ctx.floor(n.obj.position) + 1.2));
-    noise(); alarm();
+    noise();
     if (!a.mag && a.res) reload();
   }
   function reload() { reloadT = 1.4; play('reload', { vol: 0.8 }); }
@@ -203,7 +203,7 @@ export function makeWeapons(ctx) {
       const q = hit.n.obj.position, p = player.position;
       P.yaw = Math.atan2(q.x - p.x, q.z - p.z);
       damage(hit.n, w.dmg * rnd(0.85, 1.15), V().set(Math.sin(P.yaw), 0, Math.cos(P.yaw)));
-      ctx.shake(0.22); gangs(); alarm();
+      ctx.shake(0.22); gangs();
     }
   }
   // true = eine Waffe hat übernommen
@@ -214,39 +214,6 @@ export function makeWeapons(ctx) {
     return true;
   }
 
-  // ---------- Polizei: nur was sie sieht ----------
-  function sees(n) {
-    const q = n.obj.position, p = player.position, d = q.distanceTo(p);
-    if (n.ko || d > 30) return false;
-    const front = (Math.sin(n.yaw) * (p.x - q.x) + Math.cos(n.yaw) * (p.z - q.z)) / (d || 1);
-    return (d < 8 || front > -0.25) && clear(q, p);
-  }
-  function alarm() {
-    if (P.ko) return;
-    for (const n of npcs) {
-      if (n.role !== 'bulle' || n.state === 'arrest' || !sees(n)) continue;
-      n.state = 'arrest'; n.lost = 0; n.consume = null; say(n.obj, L.freeze[0], 'Polizei');
-      toast('🚓 Die Polizei hat deine Waffe gesehen. Außer Sicht bleiben!');
-    }
-  }
-  function arrest() {
-    const fine = Math.min(S().money, 60);
-    S().money -= fine; st().have = {}; st().ammo = {}; st().cur = ''; firing = false;
-    for (const n of npcs) if (n.state === 'arrest') { n.state = 'idle'; n.t = 3; }
-    ctx.busted(`Festgenommen. Waffen weg, ${fine} € Strafe.`);
-  }
-  // Zustand „arrest“ eines Polizisten, je Bild
-  function chase(n, dt) {
-    const q = n.obj.position, p = player.position, d = q.distanceTo(p);
-    n.idle = 'Idle_Loop';
-    n.lost = clear(q, p) && d < 45 ? 0 : (n.lost || 0) + dt;
-    if (n.lost > 0) n.seen ??= p.clone(); else n.seen = null;
-    if (n.lost > 4 || P.ko) { n.state = 'idle'; n.t = 4; n.seen = null; if (!P.ko) toast('😮‍💨 Du hast die Polizei abgehängt.'); return; }
-    const goal = n.seen || p, way = ctx.route(q, goal);
-    n.yaw = Math.atan2(way.x - q.x, way.z - q.z);
-    if (Math.hypot(goal.x - q.x, goal.z - q.z) > 1) n.speed = 5;
-    if (d < (P.car || P.ride ? 2.6 : 1.3) && n.lost === 0) arrest();
-  }
   // bewaffnetes Gangmitglied schießt zurück
   function gunfight(n, d, dt) {
     const q = n.obj.position, p = player.position;
@@ -269,7 +236,7 @@ export function makeWeapons(ctx) {
     if (k && !st().have[k]) return;
     st().cur = k; reloadT = 0; firing = false; aimT = 0;
     if (!k) return;
-    play('draw', { vol: 0.8 }); alarm();
+    play('draw', { vol: 0.8 }); noise(true);
     if (WEAPONS[k].gun && !ammo(k).mag && ammo(k).res) reload();
   }
   function cycle() {
@@ -320,7 +287,6 @@ export function makeWeapons(ctx) {
       if ((q.life -= dt) <= 0) { scene.remove(q.m); if (q.geo) q.m.geometry.dispose(); parts.splice(i, 1); }
     }
     if ((tick -= dt) > 0) return; tick = 0.5;
-    if (current() && !P.car) alarm();
     // Wachen vor der Polizeistation
     const p = player.position;
     for (const c of world.near(p.x, p.z)) for (const t of c.things) if (t.type === 'police' && !npcs.some(n => n.spot?.key === 'cop:' + t.id)) {
@@ -328,5 +294,5 @@ export function makeWeapons(ctx) {
     }
   }
 
-  return { update, pose, attack, cycle, equip, button, shopRows, bagRows, label, chase, gunfight, clear, has: () => Object.keys(st().have).length > 0, trigger: v => { firing = v; } };
+  return { update, pose, attack, cycle, equip, button, shopRows, bagRows, label, gunfight, clear, has: () => Object.keys(st().have).length > 0, trigger: v => { firing = v; } };
 }

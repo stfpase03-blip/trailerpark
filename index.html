@@ -105,7 +105,7 @@ body.driving #bAct{right:calc(108px + env(safe-area-inset-right));bottom:calc(11
 #knob{position:absolute;left:30px;top:30px;width:46px;height:46px;border-radius:50%;background:#fffd}
 #feed{position:fixed;left:8px;right:8px;top:calc(232px + env(safe-area-inset-top));display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none;z-index:3;text-align:center}
 @media (orientation:landscape){#feed{top:calc(8px + env(safe-area-inset-top));left:calc(170px + env(safe-area-inset-left));right:calc(236px + env(safe-area-inset-right))}}
-body.hunted #feed{top:calc(38px + env(safe-area-inset-top))}
+body.onduty #feed{top:calc(38px + env(safe-area-inset-top))}
 body.menu #feed{top:auto;bottom:calc(5px + env(safe-area-inset-bottom));left:8px;right:8px}body.menu #toasts div{background:#0b0d14ee;border:1px solid #ffd21f88}
 #toasts{display:flex;flex-direction:column;align-items:center;gap:4px}
 #toasts div{background:#1c2230d0;border-radius:10px;padding:4px 10px;font-size:13px;font-weight:700}
@@ -128,7 +128,7 @@ h1{font-size:clamp(40px,12vw,78px);line-height:.95;color:#ffd21f;-webkit-text-st
 #title p{font-weight:800;text-shadow:0 2px 4px #000a;margin-top:10px}
 #start{font-size:24px;padding:16px 44px;box-shadow:0 6px 0 #0006}
 #clock{font-size:12px;font-weight:700;white-space:nowrap}#clock b{font-size:16px;font-weight:900}
-#m_wanted{top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);font-size:18px;font-weight:900;text-shadow:0 2px 3px #000;pointer-events:none}
+#m_duty{top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);font-size:18px;font-weight:900;text-shadow:0 2px 3px #000;pointer-events:none}
 .meter{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:12px;font-weight:700}.meter span{flex:0 0 112px}.meter i{flex:1;height:12px;background:#ffffff26;border-radius:7px;overflow:hidden;display:block}.meter b{display:block;height:100%;border-radius:7px}
 .fin{display:flex;justify-content:space-between;font-size:14px;padding:4px 2px;border-top:1px solid #ffffff1c}.fin.sum{border-top:2px solid #ffd21f;font-size:18px;color:#ffd21f;margin-top:6px}
 .row button{min-height:44px;min-width:64px;font-size:13px;padding:8px 10px}.tabs button{min-height:40px}#panel{-webkit-overflow-scrolling:touch}#close{min-width:48px;min-height:44px}
@@ -175,7 +175,7 @@ body.playing:not(.driving) #bHorn{display:none}
   <div class="bar" title="Energie"><span>😴</span><div><i id="m_energy" style="background:#7ab8ff"></i></div></div>
   <div class="bar" title="Rausch"><span>🌀</span><div><i id="m_high" style="background:#c66bff"></i></div></div>
 </div>
-<div id="m_wanted" class="ui"></div>
+<div id="m_duty" class="ui"></div>
 <canvas id="map" class="ui" width="130" height="130"></canvas>
 <div id="quest" class="ui"></div>
 <button id="bPunch" class="ui round" aria-label="Schlagen">👊</button>

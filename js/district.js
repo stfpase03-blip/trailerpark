@@ -20,6 +20,9 @@ export function makeDistricts(state, changed) {
     bloom: d => of(d).b, ruf: d => of(d).r, stage: d => step(of(d).b),
     grow(d, v, why) { const o = of(d), old = step(o.b); o.b = clamp(o.b + v, 0, 100); if (step(o.b) !== old) changed(d, step(o.b), why); },
     respect(d, v) { const o = of(d); o.r = clamp(o.r + v, -100, 100); },
+    // Angst vor dir: verblasst in ein paar Spielstunden
+    scare(d, v, time) { const o = of(d); o.f = Math.min(100, this.fear(d, time) + v); o.ft = time; },
+    fear(d, time) { const o = of(d); return o.f ? Math.max(0, o.f - (time - o.ft) / 12) : 0; },
     // Preise beim Einkaufen: beliebt zahlt weniger
     price(d) { return 1 - clamp(of(d).r, -60, 60) / 300; }, worth: d => DISTRICTS[d].f * (.55 + of(d).b / 110),
     month() { for (const d of Object.keys(A())) { const o = of(d); o.b += (DISTRICTS[d].b - o.b) * .06; o.r *= .96; } }, near: site,

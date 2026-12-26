@@ -11,7 +11,7 @@ import { pick, rnd, clamp } from './util.js';
 export const COPS = [['Anwärter', 70, 0], ['Wachtmeister', 130, 40], ['Kommissar', 210, 110], ['Hauptkommissar', 330, 220], ['Polizeichef', 520, 400]];
 const LAW = { tax: ['💶 Steuern', ['niedrig', 'mittel', 'hoch']], police: ['🚓 Polizei', ['kaum da', 'normal', 'überall']], land: ['🏗️ Bauland', ['billig', 'normal', 'teuer']], drugs: ['🌿 Drogen', ['erlaubt', 'geduldet', 'streng']], red: ['💃 Rotlicht', ['verboten', 'erlaubt']] };
 const VAL = { tax: [.04, .12, .24], police: [.45, 1, 1.8], land: [.72, 1, 1.35] };
-const PAPER = { polizei: ['👮', 'Der Polizeichef', 'Keine Razzien, Fahndung vergeht dreimal so schnell', 180], richter: ['⚖️', 'Der Richter', 'Festnahmen kosten dich nichts mehr', 140], zeitung: ['📰', 'Der Dosenbacher Bote', 'Schreibt nur Gutes: dein Ruf wächst jeden Monat', 120] };
+const PAPER = { polizei: ['👮', 'Der Polizeichef', 'Deine Läden und Gebiete bekommen Streifenschutz: keine Einbrüche, keine Gangangriffe', 180], richter: ['⚖️', 'Der Richter', 'Säumige Mieter müssen zahlen, Häuser gibt es 10 % billiger', 140], zeitung: ['📰', 'Der Dosenbacher Bote', 'Schreibt nur Gutes: dein Ruf wächst jeden Monat', 120] };
 
 export function makeCareers(ctx) {
   const { toast, npcs, player, P, districts: D, eco } = ctx, S = () => ctx.state(), dist = n => n.obj.position.distanceTo(player.position);
@@ -22,11 +22,11 @@ export function makeCareers(ctx) {
 
   // ---------- Polizei ----------
   function station() {
-    const c = cop(); let h = ''; const w = ctx.getWanted();
-    if (!c) h += `<p>„Name? Beruf? Schuhgröße?“</p>` + (w > .5 ? row('💸', 'Fahndung bezahlen', 'Danach bist du wieder sauber', 'job:fine', euro(20 + w * 12), S().money < 20 + w * 12) : '<p>Gegen dich liegt gerade nichts vor.</p>') + big('job:join', '👮 Als Polizist bewerben', w > .5 || S().gang) + (S().gang ? '<p>Mit Gangkluft nehmen sie dich nicht.</p>' : '');
+    const c = cop(); let h = '';
+    if (!c) h += `<p>„Name? Beruf? Schuhgröße?“</p>` + big('job:join', '👮 Als Polizist bewerben', !!S().gang) + (S().gang ? '<p>Mit Gangkluft nehmen sie dich nicht.</p>' : '');
     else {
       const next = COPS[c.rank + 1]; h += `<p><b>${COPS[c.rank][0]}</b> · Gehalt ${euro(COPS[c.rank][1])} im Monat${next ? ` · noch ${Math.max(0, next[2] - c.xp)} Punkte bis ${next[0]}` : ''}</p>` + bar('Verdacht gegen dich', c.heat, '#e8583a') + big('job:duty', c.duty ? '🔴 Dienst beenden' : '🟢 Dienst beginnen');
-      h += row('🗄️', 'Akte verschwinden lassen', 'Löscht deine Fahndung. Verdacht +15', 'job:file', 'Schreddern', w <= .2) + row('🎁', 'Asservatenkammer plündern', 'Beschlagnahmte Ware. Verdacht +18', 'job:evidence', 'Zugreifen', c.took === when(S().time).d) + row('🤐', c.cover ? `Du deckst: ${GANGS[c.cover].n}` : 'Eine Gang decken', c.cover ? 'zahlt jeden Monat 160 €. Verdacht steigt' : 'Schmiergeld jeden Monat', 'job:cover', c.cover ? 'Beenden' : 'Auswählen') + (c.rank > 3 ? row('🚓', 'Großeinsatz anordnen', 'Ein Gangrevier wird geräumt', 'job:raid', 'Los') : '') + row('🚪', 'Kündigen', '', 'job:quit', 'Marke abgeben');
+      h += row('🗄️', 'Beschwerden verschwinden lassen', 'Dein Ruf im Viertel erholt sich. Verdacht +15', 'job:file', 'Schreddern', D.ruf(districtAt(player.position)) >= 0) + row('🎁', 'Asservatenkammer plündern', 'Beschlagnahmte Ware. Verdacht +18', 'job:evidence', 'Zugreifen', c.took === when(S().time).d) + row('🤐', c.cover ? `Du deckst: ${GANGS[c.cover].n}` : 'Eine Gang decken', c.cover ? 'zahlt jeden Monat 160 €. Verdacht steigt' : 'Schmiergeld jeden Monat', 'job:cover', c.cover ? 'Beenden' : 'Auswählen') + (c.rank > 3 ? row('🚓', 'Großeinsatz anordnen', 'Ein Gangrevier wird geräumt', 'job:raid', 'Los') : '') + row('🚪', 'Kündigen', '', 'job:quit', 'Marke abgeben');
     }
     ctx.openMenu('🚓 Polizeiwache', h);
   }
@@ -39,7 +39,7 @@ export function makeCareers(ctx) {
     ctx.mark({ x: at.x, z: at.z }); play('police_siren', { vol: .15 });
   }
   function gain(v, heat = 0) { const c = cop(); c.xp += v; c.heat = clamp(c.heat + heat, 0, 100); const next = COPS[c.rank + 1]; if (next && c.xp >= next[2]) { c.rank++; toast(`🎖️ Befördert: ${COPS[c.rank][0]}!`); ctx.xp(40); play('coin'); } if (c.heat > 60 && Math.random() * 100 < (c.heat - 50) * .5) caught(); }
-  function caught() { toast('🕵️ Die Innere hat dich! Marke weg, Strafe, Schlagzeile.'); eco.book('Strafen', -Math.round(200 + cop().rank * 180)); S().cop = null; job = null; ctx.wanted(5); ctx.dress(); for (const t of Object.keys(TOWNS)) for (const d of TOWNS[t].d) D.respect(d, -8); }
+  function caught() { toast('🕵️ Die Innere hat dich! Marke weg, Strafe, Schlagzeile.'); eco.book('Strafen', -Math.round(200 + cop().rank * 180)); S().cop = null; job = null; ctx.misdeed(3); ctx.dress(); for (const t of Object.keys(TOWNS)) for (const d of TOWNS[t].d) D.respect(d, -8); }
   let dT = 6;
   function police(dt) {
     const c = cop(); if (!c?.duty) { if (job) { job = null; ctx.mark(null); } return; }
@@ -76,7 +76,7 @@ export function makeCareers(ctx) {
   const BRANCH = { bau: ['🏗️', 'Bauunternehmen', 'Gebäude kosten dich 15 % weniger'], spedition: ['🚛', 'Spedition', 'Mehr Kunden in allen deinen Läden'], brauerei: ['🍺', 'Brauerei', 'Bier geht immer: höchster Gewinn'] };
   function firm() {
     const f = S().firm; if (!f) return ctx.openMenu('🏢 Firma gründen', '<p>Startkapital 2500 €. Danach zählt der Marktanteil.</p>' + Object.entries(BRANCH).map(([k, b]) => row(...b, 'job:found:' + k, '2500 €', S().money < 2500)).join(''));
-    ctx.openMenu(`${BRANCH[f.k][0]} ${f.n}`, `<p>${f.emp} Angestellte · Gewinn zuletzt ${euro(f.last || 0)} im Monat</p>` + bar('Marktanteil', f.share) + row('🧑‍🔧', 'Leute einstellen', 'Mehr Leute schaffen mehr Aufträge', 'job:femp', '180 €', S().money < 180) + row('📣', 'Werbung', 'Marktanteil +4', 'job:fad', '350 €', S().money < 350) + row('💣', 'Konkurrenz sabotieren', '+6, aber die Polizei schaut hin', 'job:fsab', 'Machen') + '<p><b>Konkurrenz</b></p>' + (f.rivals.map((r, i) => row('🏭', r.n, `Marktanteil ${r.s} %`, 'job:fbuy:' + i, euro(r.p), S().money < r.p)).join('') || '<p>Alles deins. Monopol!</p>') + row('🏷️', 'Firma verkaufen', '', 'job:fsell', euro(firmWorth(f))));
+    ctx.openMenu(`${BRANCH[f.k][0]} ${f.n}`, `<p>${f.emp} Angestellte · Gewinn zuletzt ${euro(f.last || 0)} im Monat</p>` + bar('Marktanteil', f.share) + row('🧑‍🔧', 'Leute einstellen', 'Mehr Leute schaffen mehr Aufträge', 'job:femp', '180 €', S().money < 180) + row('📣', 'Werbung', 'Marktanteil +4', 'job:fad', '350 €', S().money < 350) + row('💣', 'Konkurrenz sabotieren', '+6, aber es spricht sich herum', 'job:fsab', 'Machen') + '<p><b>Konkurrenz</b></p>' + (f.rivals.map((r, i) => row('🏭', r.n, `Marktanteil ${r.s} %`, 'job:fbuy:' + i, euro(r.p), S().money < r.p)).join('') || '<p>Alles deins. Monopol!</p>') + row('🏷️', 'Firma verkaufen', '', 'job:fsell', euro(firmWorth(f))));
   }
   const firmWorth = f => Math.round(1200 + f.share * 160 + f.emp * 60);
 
@@ -86,10 +86,9 @@ export function makeCareers(ctx) {
   function button(a) {
     const [what, x, y] = a, s = S(), c = cop(), q = pol(), t = townOf(districtAt(player.position)), pay = (v, k) => eco.spend(v, k), add = (tt, v) => q.inf[tt] = clamp((q.inf[tt] || 0) + v, 0, 100), more = v => q.run && (q.run.v = clamp(q.run.v + v * rnd(.7, 1.2), 0, 95));
     if (what === 'influence') return influence(); if (what === 'firm') return firm(); if (what === 'station') return station();
-    if (what === 'fine' && pay(20 + ctx.getWanted() * 12, 'Strafen')) { ctx.clearWanted(); return station(); }
     if (what === 'join') { s.cop = { rank: 0, xp: 0, heat: 0, duty: false }; ctx.xp(30); toast('👮 Willkommen im Dienst. Marke nicht verlieren.'); return station(); }
     if (what === 'duty') { c.duty = !c.duty; dT = 4; ctx.dress(); toast(c.duty ? '🟢 Du bist im Dienst. Gleich meldet sich die Zentrale.' : '🔴 Feierabend.'); return ctx.closeMenu(); }
-    if (what === 'file') { ctx.clearWanted(); toast('🗄️ Welche Akte?'); gain(0, 15); return s.cop ? station() : ctx.closeMenu(); }
+    if (what === 'file') { const d = districtAt(player.position); D.respect(d, Math.min(25, -D.ruf(d))); D.scare(d, -100, s.time); toast('🗄️ Welche Akte?'); gain(0, 15); return s.cop ? station() : ctx.closeMenu(); }
     if (what === 'evidence') { c.took = when(s.time).d; for (let i = 0; i < 5; i++) { const k = pick(Object.keys(DRUGS)); s.inv[k] = (s.inv[k] || 0) + 1; } const g = pick(Object.keys(GOODS)); s.goods[g] = (s.goods[g] || 0) + 1; toast('🎁 Fünf Portionen und etwas Glitzer.'); gain(0, 18); return s.cop ? station() : ctx.closeMenu(); }
     if (what === 'cover') { if (c.cover) { c.cover = null; return station(); } return ctx.openMenu('🤐 Wen willst du decken?', Object.entries(GANGS).filter(([k]) => k !== 'mine').map(([k, g]) => row(g.i, g.n, '160 € im Monat, sie lassen dich in Ruhe', 'job:coverg:' + k, 'Abmachung')).join('')); }
     if (what === 'coverg') { c.cover = x; s.peace[x] = 1e12; toast(`${GANGS[x].i} Abgemacht.`); return station(); } if (what === 'raid') { ctx.closeMenu(); return ctx.gangs.raid(); }
@@ -107,7 +106,7 @@ export function makeCareers(ctx) {
     if (['speech', 'donate', 'license', 'run', 'posters', 'party', 'votes', 'dirt', 'law', 'beaut', 'steal', 'resign'].includes(what)) { ctx.save(); return townhall(); }
     const f = s.firm;
     if (what === 'found' && pay(2500, 'Firma')) { s.firm = { k: x, n: { bau: 'Pfusch & Partner Bau', spedition: 'Rumpel Logistik', brauerei: 'Dosenbräu' }[x], emp: 3, share: 9, rivals: [{ n: 'Klotz & Söhne', s: 18, p: 5200 }, { n: 'MegaCorp', s: 41, p: 24000 }, { n: 'Onkel Willis Kram', s: 9, p: 2600 }] }; ctx.xp(80); toast('🏢 Gegründet! Die Visitenkarten sind schon falsch gedruckt.'); return firm(); }
-    if (what === 'femp' && pay(180, 'Firma')) { f.emp++; f.share = Math.min(100, f.share + 1.2); return firm(); } if (what === 'fad' && pay(350, 'Firma')) { f.share = Math.min(100, f.share + 4); return firm(); } if (what === 'fsab') { f.share = Math.min(100, f.share + 6); ctx.wanted(Math.random() < .45 ? 4.5 : 1); return firm(); }
+    if (what === 'femp' && pay(180, 'Firma')) { f.emp++; f.share = Math.min(100, f.share + 1.2); return firm(); } if (what === 'fad' && pay(350, 'Firma')) { f.share = Math.min(100, f.share + 4); return firm(); } if (what === 'fsab') { f.share = Math.min(100, f.share + 6); ctx.misdeed(Math.random() < .45 ? 4 : 1); return firm(); }
     if (what === 'fbuy' && pay(f.rivals[+x].p, 'Firma')) { const r = f.rivals.splice(+x, 1)[0]; f.share = Math.min(100, f.share + r.s); f.emp += 4; ctx.xp(60); toast(`🤝 ${r.n} geschluckt.`); return firm(); } if (what === 'fsell') { eco.book('Firma', firmWorth(f)); s.firm = null; return firm(); }
     if (what === 'buy') { if (bought(x)) delete s.bought[x]; else if (pay(PAPER[x][3], 'Schmiergeld')) { s.bought[x] = 1; toast(`${PAPER[x][0]} Man versteht sich.`); } return influence(); }
   }
@@ -117,7 +116,7 @@ export function makeCareers(ctx) {
     for (const t of Object.keys(TOWNS)) { const l = lawOf(t), o = q.office[t]; if (o) book('Gehalt', o === 2 ? 380 : 130); if (o === 2) { q.till[t] = Math.round((q.till[t] || 0) + 260 + VAL.tax[l.tax] * 2600); for (const d of TOWNS[t].d) D.grow(d, [2.5, .5, -2][l.tax] + [-2, 0, 1.5][l.police]); q.inf[t] = clamp((q.inf[t] || 0) + [4, 0, -7][l.tax] - 1, 0, 100); } }
     if (q.landrat) book('Gehalt', 900);
     const f = s.firm; if (f) { const g = Math.round(f.share * ({ bau: 19, spedition: 17, brauerei: 24 }[f.k]) * Math.min(1, .4 + f.emp / (4 + f.share / 6)) - f.emp * 45); f.last = g; book('Firma', g); f.share = Math.max(3, f.share - rnd(0, 1.8) * (f.rivals.length ? 1 : 0)); }
-    for (const k of Object.keys(s.bought)) { if (s.money < PAPER[k][3]) { delete s.bought[k]; notes.push(`${PAPER[k][0]} ${PAPER[k][1]} will nichts mehr von dir wissen.`); continue; } book('Schmiergeld', -PAPER[k][3]); if (Math.random() < .07) { delete s.bought[k]; notes.push('📰 Eine Bestechung ist aufgeflogen!'); ctx.wanted(3); for (const d of Object.keys(DISTRICTS)) D.respect(d, -4); } }
+    for (const k of Object.keys(s.bought)) { if (s.money < PAPER[k][3]) { delete s.bought[k]; notes.push(`${PAPER[k][0]} ${PAPER[k][1]} will nichts mehr von dir wissen.`); continue; } book('Schmiergeld', -PAPER[k][3]); if (Math.random() < .07) { delete s.bought[k]; notes.push('📰 Eine Bestechung ist aufgeflogen!'); for (const d of Object.keys(DISTRICTS)) D.respect(d, -4); } }
     if (bought('zeitung')) for (const d of Object.keys(DISTRICTS)) D.respect(d, 4);
   }
   function update(dt) { police(dt); const q = pol(); if (q.run && S().time >= q.run.at) election(); }
