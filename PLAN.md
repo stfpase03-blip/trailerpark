@@ -79,3 +79,25 @@ neue CC0-Modelle aus `material`, Wäsche im Wind, flackernde Neonröhren, neue G
 Geprüft am 26.12.2026 (Testbrowser): 28 Raumarten betreten, Gehen, Menüs, Bauen, Autofahren, alle Wetterarten, Speichern/Laden,
 drei kaputte Spielstände, 150 zufällige Tipper, ohne Fehlermeldung. 20 Ansichten × Tag, Abendsonne, Nacht, Regen angesehen.
 Nicht geprüft: echtes iPhone (Bildrate), Ton (Nachhall nur eingebaut, nicht angehört).
+
+## Lebendige Welt (26.12.2026)
+
+- [x] 38 Gemeinsamer Wind mit Böen für Felder, Gras, Bäume, Büsche, Wäsche, Fahnen, Kabel, Rauch, Wasser (`js/wind.js`, `js/cloth.js`)
+- [x] 39 Pflanzen biegen sich um Figuren, Tiere, Fahrzeuge; Fahrspuren richten sich wieder auf; Halme, Staub, Laub, auffliegende Vögel
+- [x] 40 Federnde, sich neigende Fahrzeuge
+- [x] 41 Drei Kollisionsschichten: durchlässig, umwerfbar, fest (`js/props.js`)
+- [x] 42 Liegenbleibende Personen, Verschwinden nur außer Sicht, Ersatz an anderem Ort, gespeichert (`js/bodies.js`)
+- [x] 43 Alltag mit Beruf, Zuhause, Tagesplan und Orten mit Tätigkeit (`js/routine.js`); Antippen sagt, was die Person tut
+- [x] 44 Verkehr mit Ziel, Parken, aussteigenden Fahrern, Berufsverkehr
+- [x] 45 Gegner: Sehen, Hören, misstrauisch, Warnung, Angriff, Suche, Aufgeben, Umzingeln, Deckung, Verstärkung, Gedächtnis, Rache (`js/foes.js`)
+- [x] 46 Fahndungssystem entfernt; Folgen über Ruf, Angst, Opfer und Gangs; Polizei lebt als normale Leute, Polizeilaufbahn bleibt
+- [x] 47 Türen und Treppen ohne Knopf (`js/doors.js`)
+- [~] 48 Geschwindigkeit: nur im Testbrowser ohne Grafikchip gemessen, nicht auf einem iPhone
+
+Offen / vereinfacht: Fallen ist eine Animation, keine Physik (Ragdoll). Neue Sprüche haben nur Untertitel, keine Stimme.
+Straßenschilder schaukeln nicht (nur Hängeschilder). In Innenräumen kein neues Regal-Einräumen oder Theken-Trinken.
+An der Bushaltestelle kommt kein Bus. Wege folgen Gehwegen und Sichtlinien, keine volle Wegsuche.
+
+Geprüft (Testbrowser): Türen aller Gebäudearten gerade, schräg, rennend, langsam; Treppen; alle Story- und Kumpel-Aufträge,
+Nachbarschaftsaufträge, Polizeieinsätze; alter Spielstand; Überfahren/Besiegen/Wegfahren/Neuladen; Verbrechen ohne Verfolgung;
+Fahrten mit Moped und Auto durch Gras, Weizen, Mais; Beobachtung an zehn Orten zu je sieben Tageszeiten im Zeitraffer.
