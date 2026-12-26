@@ -33,6 +33,7 @@ export function makeStreet(ctx) {
       h += (STOCK[type] || []).map(k => row(ITEMS[k].i, `${ITEMS[k].n}`, `${ITEMS[k].d} Hast ${s.inv[k] || 0}`, 'st:buy:' + k, `${priceOf(k)} €`, s.money < priceOf(k))).join('');
       if (s.inv.leer && ['supermarkt', 'tanke'].includes(type)) h += row('♻️', 'Pfand abgeben', `${s.inv.leer} Flaschen`, 'st:pfand', `+${s.inv.leer} €`);
       const special = { waffen: 'Waffen ansehen', baumarkt: 'Sortiment ansehen', mode: 'Klamotten ansehen', barber: 'Frisuren ansehen', werkstatt: 'Karre reparieren und tunen', bank: 'Bankgeschäfte', casino: 'An den Spieltisch', puff: 'Séparée buchen' }[type]; if (special) h += big('st:special', `${TITLE[type]} ${special}`);
+      if (['waffen', 'saloon', 'supermarkt'].includes(type)) for (const k of type === 'waffen' ? ['fell', 'geweih', 'wild'] : ['wild']) if (s.goods[k] > 0) h += row(GOODS[k].i, `${GOODS[k].n} verkaufen`, s.license ? `Du hast ${s.goods[k]} · mit Jagdschein gibt es den vollen Preis` : 'Nur mit Jagdschein. Ohne nimmt es höchstens der Hehler', 'st:game:' + k, `+${Math.round(GOODS[k].p * 1.35)} €`, !s.license);
       if (type === 'elektro') h += Object.entries({ handy: 'Handy', tv: 'Fernseher' }).map(([k, v]) => row(GOODS[k].i, v, 'Eine Nummer für alle Fälle', 'st:good:' + k, `${GOODS[k].p * 2} €`, s.money < GOODS[k].p * 2)).join('');
       if (type === 'buch') h += row('📖', 'Dicker Schmöker', 'Macht schlau: Erfahrung +15', 'st:book', '18 €', s.money < 18);
       if (type === 'strip') h += row('💸', 'Scheine werfen', 'Hebt die Laune ordentlich', 'st:tip', '20 €', s.money < 20);
@@ -46,6 +47,7 @@ export function makeStreet(ctx) {
     const [what, k] = a, s = S(), r = room;
     if (what === 'buy') { const p = priceOf(k); if (s.money < p) return; eco.book('Einkauf', -p); s.inv[k] = (s.inv[k] || 0) + 1; ctx.sfx.coin(); D.respect(here(), .3); return till(r, shop); }
     if (what === 'good') { const p = GOODS[k].p * 2; if (eco.spend(p)) s.goods[k] = (s.goods[k] || 0) + 1; return till(r, shop); }
+    if (what === 'game' && s.license && s.goods[k] > 0) { const p = Math.round(GOODS[k].p * 1.35); s.goods[k]--; eco.book('Jagd', p); ctx.sfx.coin(); D.respect(here(), .5); return till(r, shop); }
     if (what === 'pfand') { eco.book('Pfand', s.inv.leer); toast(`+${s.inv.leer} € Pfand`); s.inv.leer = 0; ctx.sfx.coin(); return till(r, shop); }
     if (what === 'book' && eco.spend(18)) { ctx.xp(15); ctx.add('fun', 6); toast('📖 Du hast ein Buch gekauft. Und reingeschaut!'); return till(r, shop); } if (what === 'tip' && eco.spend(20)) { ctx.add('fun', 25); toast('💸 Es regnet Scheine.'); return ctx.closeMenu(); }
     if (what === 'special') return ctx.special(shop, r); if (what === 'offer') return eco.open(r);

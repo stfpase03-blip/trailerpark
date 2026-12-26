@@ -32,5 +32,5 @@ export function makeHunt(ctx) {
   }
   function hit(a, dmg) { a.hp -= dmg; if (a.hp > 0) { a.state = a.G.angry ? 'hunt' : 'flee'; a.t = 9; return; } a.state = 'dead'; a.sp = 0; a.obj.userData.reset?.(); a.gone = 90; toast(`🎯 ${a.G.n} erlegt. Geh hin und nimm es aus.`); ctx.xp(15); if (!S().license && Math.random() < .4) { ctx.ranger(); } }
   function skin(a) { const s = S(); P.action = 'PickUp_Table'; P.use = 1.2; play('knife', { vol: .5 }); for (const [k, n] of Object.entries(a.G.loot)) s.goods[k] = (s.goods[k] || 0) + n; s.stats.game = (s.stats.game || 0) + 1; toast(`🥩 ${a.G.n}: ${Object.entries(a.G.loot).map(([k, n]) => `${n}× ${ctx.goods[k].n}`).join(', ')}`); drop(a); ctx.save(); }
-  return { herd, update, hit, skin, nearest: p => herd.find(a => a.state === 'dead' && Math.hypot(a.obj.position.x - p.x, a.obj.position.z - p.z) < 2.4), clear: () => { for (const a of [...herd]) drop(a); } };
+  return { herd, update, hit, skin, nearest: p => herd.find(a => a.state === 'dead' && Math.hypot(a.obj.position.x - p.x, a.obj.position.z - p.z) < 3), clear: () => { for (const a of [...herd]) drop(a); } };
 }

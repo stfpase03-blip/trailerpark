@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { roadside, mailbox } from './roadside.js';
+import { roadside, mailbox, lot } from './roadside.js';
 import { Builder, seeded, MAT, uDetail, SIDING, RIBS, GLASS, uSnow, uAutumn, uNight } from './util.js';
 import { DECO, YARD } from './deco.js';
 import { PLACES, scatter } from './outskirts.js';
@@ -8,7 +8,7 @@ import { GANGS } from './zones.js';
 import { chunkKind, gangOf, areaOf, hasRoad, siteAt, near, segmentsIn, otherRoad, river, lake, riversIn, LAKES, alpine } from './layout.js';
 import { camp, homeCamp } from './camp.js';
 import { PLACES as QUARTERS } from './districts.js';
-import { CITY } from './city.js';
+import { lamp, CITY } from './city.js';
 import { RURAL } from './rural.js';
 import { makeCar, freeCar } from './vehicles.js';
 import { plant } from './nature.js';
@@ -233,6 +233,7 @@ export class Chunk {
     }
     this.waters();
     if (this.bloom < 34 && !hilly) this.shabby(); else if (this.bloom > 66 && !hilly) this.pretty();
+    lot(this, this.kind, lamp); // erst jetzt, damit nichts übereinander steht
     // Findlinge zum Steine klopfen
     if (['junk', 'party', 'cabin', 'berg'].includes(this.kind)) for (let i = r() * 3 | 0; i >= 0; i--) this.rock(X + r.range(11, 15), Z + r.range(12, 60));
     // Laterne am Straßenrand

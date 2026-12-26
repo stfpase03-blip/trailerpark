@@ -9,32 +9,52 @@ Aufgabenliste zum Abhaken. `[x]` = gebaut und im Browser geprüft, `[~]` = gebau
 - Neuer Spielstand-Schlüssel; alte Stände werden ignoriert.
 
 ## Aufgaben
-- [ ] 1 Karte: Trailerpark, Großstadt mit Vierteln, Kleinstadt, Hillbilly-Stadt, Dörfer, Höfe, Wälder, Gebirge, Seen, Flüsse, Felder, Straßen, Waldwege
-- [ ] 2 Jeder Ort mit eigenen Leuten, Läden, Autos, Geräuschen; Verkehr und Fußgänger
-- [ ] 3 Echte Innenräume mit Decke, Fenstern, Türen, Stockwerken, Lampenlicht, gedämpftem Außenklang; Kamera bleibt im Raum
-- [ ] 4 Schränke, Kassen, Kühlschränke durchsuchbar
-- [ ] 5 Mein Trailer (mobile-home-trailer.glb) mit Wohnzimmer, Küche, Schlafzimmer, Bad, Flur; frei einrichtbar
-- [ ] 6 Grundstücke kaufen, Gebäude setzen, drehen, versetzen, ausbauen, abreißen; Wege, Zäune, Bäume, Lampen, Deko
-- [ ] 7 Bestehende Häuser und Läden kaufen und umgestalten; verkaufen und vermieten
-- [ ] 8 Uhrzeit, Wochentag, Monat, Jahreszeiten, Wetter, Öffnungszeiten, Tagesablauf der Leute, eigener Tag
-- [ ] 9 Monatsabrechnung, Kredite, Steuern, Strom, Löhne, Schmiergeld
-- [ ] 10 Mieter mit Namen und Eigenheiten
-- [ ] 11 Viertel blühen auf oder verkommen (sichtbar)
-- [ ] 12 Jagen mit Spuren, erlaubt oder als Wilderer
-- [ ] 13 Verbrechen: Raub, Einbruch, Schutzgeld, Entführung, Drogen
-- [ ] 14 Gangs: mitmachen, bekämpfen, einigen, eigene Gang, Gebiete
-- [ ] 15 Geschäfte mit Personal, Ware, Preisen, Kundschaft
-- [ ] 16 Laufbahn Polizei (sauber oder korrupt)
-- [ ] 17 Laufbahn Politik (Wahlkampf, Ämter, Gesetze)
-- [ ] 18 Laufbahn Unternehmer (Firmen, Konkurrenz)
-- [ ] 19 Einfluss kaufen, Ruf je Ort, Folgen
-- [ ] 20 Details nach Fotovorlagen
-- [ ] 21 Freundin restlos entfernt
-- [ ] 22 Aufträge, Sounds, Stimmen an die neue Welt angepasst; Einführung Schritt für Schritt
-- [ ] 23 Geschwindigkeit, Knopfgrößen, deutsche Texte
-- [ ] 24 Automatische Prüfungen und Durchspielen
+- [x] 1 Karte: Trailerpark, Großstadt mit Vierteln, Kleinstadt, Hillbilly-Stadt, Dörfer, Höfe, Wälder, Gebirge, Seen, Flüsse, Felder, Straßen, Waldwege
+- [x] 2 Jeder Ort mit eigenen Leuten, Läden, Autos, Geräuschen; Verkehr und Fußgänger
+- [x] 3 Echte Innenräume mit Decke, Fenstern, Türen, Stockwerken, Lampenlicht, gedämpftem Außenklang; Kamera bleibt im Raum
+- [x] 4 Schränke, Kassen, Kühlschränke durchsuchbar
+- [x] 5 Mein Trailer (mobile-home-trailer.glb) mit Wohnzimmer, Küche, Schlafzimmer, Bad, Flur; frei einrichtbar
+- [x] 6 Grundstücke kaufen, Gebäude setzen, drehen, versetzen, ausbauen, abreißen; Wege, Zäune, Bäume, Lampen, Deko
+- [x] 7 Bestehende Häuser und Läden kaufen und umgestalten; verkaufen und vermieten
+- [x] 8 Uhrzeit, Wochentag, Monat, Jahreszeiten, Wetter, Öffnungszeiten, Tagesablauf der Leute, eigener Tag
+- [x] 9 Monatsabrechnung, Kredite, Steuern, Strom, Löhne, Schmiergeld
+- [x] 10 Mieter mit Namen und Eigenheiten
+- [x] 11 Viertel blühen auf oder verkommen (sichtbar)
+- [x] 12 Jagen mit Spuren, erlaubt oder als Wilderer
+- [x] 13 Verbrechen: Raub, Einbruch, Schutzgeld, Entführung, Drogen
+- [x] 14 Gangs: mitmachen, bekämpfen, einigen, eigene Gang, Gebiete
+- [x] 15 Geschäfte mit Personal, Ware, Preisen, Kundschaft
+- [x] 16 Laufbahn Polizei (sauber oder korrupt)
+- [x] 17 Laufbahn Politik (Wahlkampf, Ämter, Gesetze)
+- [x] 18 Laufbahn Unternehmer (Firmen, Konkurrenz)
+- [x] 19 Einfluss kaufen, Ruf je Ort, Folgen
+- [x] 20 Details nach Fotovorlagen
+- [x] 21 Freundin restlos entfernt
+- [x] 22 Aufträge, Sounds, Stimmen an die neue Welt angepasst; Einführung Schritt für Schritt
+- [~] 23 Geschwindigkeit, Knopfgrößen, deutsche Texte (Texte und Knöpfe geprüft; Geschwindigkeit nur im Testbrowser gemessen, nicht auf einem echten iPhone)
+- [x] 24 Automatische Prüfungen und Durchspielen
 - [ ] 25 Veröffentlicht und dort geprüft
+
+- [x] 26 Kalender mit Einladungen und Terminen
+- [x] 27 Verkehr auf Landstraßen, Ampeln, Straßenschilder, Briefkästen, Parkplätze, Laternenlicht
+
+## Prüfungen (Testbrowser in Handygröße, 26.12.2026)
+- Türen: von jeder Kachelart bis zu 2 Orte mit je bis zu 7 Häusern, bis zu 3 Etagen: rein, alles Benutzbare erreichbar, wieder raus. Nicht jedes einzelne Haus der Karte.
+- Kamera: 896 echte Bilder außen, dazu Stichproben in jedem getesteten Raum, keine in einer Wand
+- Bauen: jedes Gebäude und jedes Dekostück gesetzt, umgenutzt, versetzt, verkauft; alle Möbel, Wände, Böden, Außenfarben, Veranden
+- Geld: Kaufen, Vermieten, Mahnen, Laden, Kredit, vier Monatsabrechnungen mit stimmender Summe
+- Aufträge: alle 56 festen und 40 zufällige durchgespielt, dabei zum Ziel gesprungen statt gefahren; Gegner per Test umgehauen
+- Laufbahnen, Jagd, Gangs, Raub, Einbruch, Entführung, Schutzgeld, Drogenverkauf: über die Menüs durchgespielt
+- Zufallstest: rund 3500 Menüklicks ohne Fehlermeldung
+- Spielstand: speichern, laden, sechs kaputte oder alte Stände ohne Absturz
+- Nicht geprüft: echtes Handy, echter Ton
 
 ## Fotovorlagen (Notizen, keine Fotos im Spiel)
 - Trailerpark: rissige, breite Asphaltstraße ohne Bordstein, Mülltonnen am Rand, flache weiße Trailer quer zur Straße, Schürze unten, Vordächer, Masten mit Kabeln
 - Diner: Schachbrettboden, rote Sitznischen mit weißem Streifen, runde Chromhocker, langer Tresen mit Edelstahl, gewölbte Decke, Neonschild
+- Gebirgsort (Rhodell, West Virginia): schiefes Parkschild, Masten, Kabel über der Straße, Unkraut am Bordstein, Autos am Rand
+- Hauptstraße (Logan, West Virginia): Leuchtschilder quer zur Fassade
+- Kreuzung (Freret Street, New Orleans): Ampeln an Auslegern, breite Zebrastreifen, Gullydeckel
+- Laden: Lichtband über der Kühlwand, Preisleisten, Werbezettel
+- Kneipe: Theke mit Kassetten, Messinglampen, Zapfhähne, Kreidetafel
+- Werkstatt: Auto auf der Hebebühne ohne Räder, Grube mit gelbem Rand, Ölkanister
