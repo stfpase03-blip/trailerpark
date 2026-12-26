@@ -17,13 +17,13 @@ const F = {
   pflanze: ['houseplant_6', .0105], pflanze2: ['houseplant_1', .0125], pflanze3: ['houseplant_5', .013], kaktus: ['houseplant_3', .009], muell: ['trashcan_large', .005], muell2: ['trashcan_small1', .008],
   teppich: ['carpet_1', .009], teppich2: ['carpet_2', .0085], rund: ['carpet_round', .0095],
 };
-const WALLS = ['#e8dcc4', '#cfdbe0', '#dfe6cf', '#e6cfc4', '#d8d0e0', '#efe6d0', '#c9d6cf'], FLOORS = [['#a8794a', '#96693d'], ['#8a5f3c', '#7a5232'], ['#c4a070', '#b48f5e'], ['#6e4a30', '#5f3f29']];
+const WALLS = ['#d8c49c', '#a8c0cc', '#b8c89c', '#d8a894', '#b4a8cc', '#e0cc94', '#9cbcac', '#c89c74', '#8fa4b8'], FLOORS = [['#a8794a', '#96693d'], ['#8a5f3c', '#7a5232'], ['#c4a070', '#b48f5e'], ['#6e4a30', '#5f3f29']];
 const NEON = ['#ff3fa4', '#3fd0ff', '#ffd23a', '#7dff6a', '#b06aff'];
 
 // Baut Raum und liefert Netz, Hindernisse, Benutzbares und wo Leute stehen
 export function furnish(room, floor = 0) {
   const { w: W, d: D, face, cx, cz, type, y = 0 } = room, r = seeded(Math.round(cx * 3) + floor * 101, Math.round(cz * 3) - floor * 57);
-  const b = new Builder(), g = new Builder(), L = -W / 2, R = W / 2, B = -D / 2, T = D / 2, boxes = [], things = [], people = [];
+  const b = new Builder(), g = new Builder(), B = -D / 2, T = D / 2, boxes = [], things = [], people = []; let L = -W / 2, R = W / 2;
   const cos = [1, 0, -1, 0][face], sin = [0, 1, 0, -1][face], at = (x, z) => [x * cos + z * sin + cx, z * cos - x * sin + cz];
   const block = (x0, z0, x1, z1) => { const [a, c] = at(x0, z0), [e, f] = at(x1, z1); boxes.push([Math.min(a, e), Math.min(c, f), Math.max(a, e), Math.max(c, f)]); };
   // Möbel: Ort, Vierteldrehung, fest = man läuft dagegen
@@ -41,7 +41,7 @@ export function furnish(room, floor = 0) {
   const tiled = (x0, z0, x1, z1, a, c) => { const n = .62; for (let i = 0; x0 + i * n < x1; i++) for (let j = 0; z0 + j * n < z1; j++) if ((i + j) % 2) b.sheet(x0 + (i + .5) * n, .046, z0 + (j + .5) * n, n, n, c); b.sheet((x0 + x1) / 2, .042, (z0 + z1) / 2, x1 - x0, z1 - z0, a); };
 
   // ---- Hülle: Boden, volle Wände mit Fensteröffnungen, Decke, Lampen ----
-  const wall = room.paint || r.pick(WALLS), [f1, f2] = room.ground || r.pick(FLOORS), dx = room.door, home = ['wohnung', 'leer', 'trailer', 'eigen'].includes(type), H = room.ceil || 2.75;
+  const wall = room.paint || { bar: '#7a4a34', saloon: '#8a5f3e', strip: '#4a2440', puff: '#7a2f42', casino: '#7a3038', hq: '#5f5a50', lager: '#9a9c98', scheune: '#8a6240', werkstatt: '#8f979c', labor: '#c8d4d0', klinik: '#c4dcdc', bank: '#b8a88a', kirche: '#d8ccb4', diner: '#5fb0ac', rathaus: '#a8b494', police: '#a4b4c8', baecker: '#e0b884', waffen: '#8a7a58', baumarkt: '#d8a468', apotheke: '#a8d0b4', buch: '#a88a68', elektro: '#8fa8c0', mode: '#d8a8bc', barber: '#8ab4c0', supermarkt: r.pick(['#d8c478', '#b8ccd8', '#c8d8a8']), tanke: '#d8c088' }[type] || r.pick(WALLS), [f1, f2] = room.ground || r.pick(FLOORS), dx = room.door, home = ['wohnung', 'leer', 'trailer', 'eigen'].includes(type), H = room.ceil || 2.75;
   const walls = [], lamps = [], windows = [], TH = .16;
   box(0, -.03, 0, W + .3, .12, D + .3, f1);
   if (home || ['bar', 'buero', 'rathaus', 'saloon', 'kirche'].includes(type)) for (let i = 0, n = Math.floor(D / .22); i < n; i++) if (i % 3) b.sheet(0, .036, B + (i + .5) * D / n, W, D / n - .012, i % 3 === 1 ? f2 : r() < .5 ? f1 : '#9a7046');
@@ -63,12 +63,12 @@ export function furnish(room, floor = 0) {
   };
   const win = (m, w = 1.25) => [m, w, .95, 2.15], shopwin = ['wohnung', 'leer', 'trailer', 'eigen', 'lager', 'labor', 'puff', 'strip', 'casino', 'hq'].includes(type) ? null : 1, front = floor ? [] : [[dx, 1.1, 0, 2.15, 'tuer']], gap = 2.6;
   for (let x = L + 1.15; x < R - .8; x += gap) if (Math.abs(x - dx) > 1.35 || floor) front.push(shopwin && !floor && Math.abs(x - dx) > 1.6 ? [x, 1.9, .55, 2.3] : win(x));
-  const back = []; if (!room.blind) for (let x = L + 1.3; x < R - .8; x += gap) back.push(win(x));
+  const back = []; const shoppy = ['supermarkt', 'baecker', 'apotheke', 'buch', 'elektro', 'mode', 'barber', 'waffen', 'baumarkt', 'tanke', 'bar', 'saloon', 'diner', 'imbiss', 'bank', 'police', 'strip'].includes(type); if (!room.blind && !shoppy) for (let x = L + 1.3; x < R - .8; x += gap) back.push(win(x));
   const ends = room.free ? [win(0, 1.1)] : []; // freistehend: auch an den Seiten Fenster
   if (room.plan) { front.length = 0; if (!floor) front.push([dx, 1.1, 0, 2.15, 'tuer']); room.plan.front.forEach(x => front.push(win(x))); back.length = 0; room.plan.back.forEach(x => back.push(win(x))); }
   run(L, B, R, B, type === 'lager' || type === 'labor' || type === 'casino' ? [] : back); run(L, T, R, T, type === 'labor' ? front.slice(0, 1) : front);
   run(L, B, L, T, ends.map(e => [...e])); run(R, B, R, T, ends.map(e => [...e]));
-  if (floor) block(dx - .8, T - .1, dx + .8, T + .1); else b.sheet(dx, .05, T - .55, 1.3, .8, '#5a4a3a');
+  { const [a, c] = at(dx - .7, T - .08), [e, f] = at(dx + .7, T + .08), q = [Math.min(a, e), Math.min(c, f), Math.max(a, e), Math.max(c, f)]; boxes.push(q); walls.push(q); } if (!floor) b.sheet(dx, .05, T - .55, 1.3, .8, '#5a4a3a');
   box(0, H + .06, 0, W + .3, .12, D + .3, room.top || '#f0ece0', 0);
   // Trennwand; hole: Mitte eines Durchgangs
   const inner = (x0, z0, x1, z1, hole = null) => run(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), hole === null ? [] : [[hole, 1, 0, 2.1, 'durch']]);
@@ -81,7 +81,9 @@ export function furnish(room, floor = 0) {
     if (room.floors > 4) { const x = R - .75; box(x, 1.15, T - .32, 1.3, 2.3, .5, '#8d9499', METAL); box(x - .3, 1.1, T - .59, .56, 2.05, .04, '#c6cbd0', METAL); box(x + .3, 1.1, T - .59, .56, 2.05, .04, '#c6cbd0', METAL); g.add('box', x, 2.42, T - .6, .5, .14, .03, '#ffcf60'); block(R - 1.45, T - .6, R, T); thing('stairs', x, T - 1.25, 1.3, { lift: true }); }
     else { const x = R - .62; for (let i = 0; i < 9; i++) box(x, .14 + i * .3, T - .4 - i * .24, 1.0, .1, .27, i % 2 ? '#8a6a48' : '#9a7852'); box(x - .5, 1.5, T - 1.3, .05, .06, 2.3, '#6e4a30'); for (let i = 0; i < 6; i++) box(x - .5, .9 + i * .2, T - .5 - i * .4, .04, .9, .04, '#6e4a30'); block(R - 1.15, T - 2.4, R, T); thing('stairs', R - 1.55, T - 1.3, 1.35); }
   }
-  const right = room.floors > 1 ? R - 1.4 : R; // links von der Treppe ist Platz
+  const right0 = room.floors > 1 ? R - 1.4 : R; let right = right0; // links von der Treppe ist Platz
+  const side_ = [];
+  if (W > 13.5 && !room.plan && !['diner', 'casino', 'kirche', 'scheune', 'mode', 'baumarkt', 'strip', 'supermarkt', 'waffen'].includes(type)) { const keep = Math.min(12.4, W * .56), a = -keep / 2, c = keep / 2; if (dx > a + 1 && dx < c - 1) { side_.push([L, a, -1], [c, right0, 1]); L = a; R = c; right = c; } }
 
   const till = (x, z, len, color, text) => { box(x, .5, z, len, .98, .6, color); box(x, 1.02, z, len + .12, .07, .72, '#e8e0cc'); box(x + len * .3, 1.17, z, .42, .26, .36, '#33363c'); g.add('box', x + len * .3, 1.24, z + .19, .3, .12, .01, '#9fffb0'); block(x - len / 2, z - .3, x + len / 2, z + .3); thing('kasse', x, z + .75, 1.5, { shop: text }); who('clerk', x, z - .7, 0); };
   const goods = (k, x, z, q, cols) => { const [a, c] = p(k, x, z, q); for (let j = 0; j < 4; j++) for (let i = 0; i < 6; i++) { const o = (i - 2.5) * (k === 'grossregal' ? .24 : .16), h = .28 + j * .46; b.add(r() < .5 ? 'box' : 'cyl', q % 2 ? a : a + o, h, q % 2 ? c + o : c, .13, .2 + r() * .1, .13, r.pick(cols)); } };
@@ -93,6 +95,17 @@ export function furnish(room, floor = 0) {
   const bottles = (x0, x1, y, z) => { for (let x = x0; x < x1; x += .17) b.add('cyl', x, y, z, .09, .3, .09, r.pick(['#2f8f4a', '#c98a2e', '#d9e8ee', '#8a2f3a', '#3f6fc4'])); };
   const lampion = (x, z, c) => g.add('ball', x, 2.5, z, .3, .3, .3, c);
 
+  // Bilder und Plakate an den Seitenwänden
+  if (!room.fill) for (const [x, q] of [[L + .1, 1], [R - .1, -1]]) for (let i = 0, n = 1 + (r() * 3 | 0); i < n; i++) { const z = B + 1.2 + (i + r() * .5) * (D - 2.4) / n, h = .5 + r() * .5, w = .5 + r() * .7; box(x, 1.65, z, .04, h + .08, w + .08, r.pick(['#3a2a1e', '#e8e0cc', '#26282c'])); box(x + q * .02, 1.65, z, .03, h, w, r.pick(['#c4785a', '#5f8fa8', '#d8b04a', '#6f9a5a', '#a86a8a', '#e8dcc0'])); box(x + q * .035, 1.65 - h * .16, z + w * .1, .02, h * .4, w * .5, r.pick(['#f4f1e6', '#2f4a5a', '#c4392f', '#3f6a3a'])); }
+  // Nebenräume: Besprechung, Archiv, Pausenraum, Schlafraum
+  for (const [a, c, q] of side_) {
+    const wx = q < 0 ? c : a, mid = (a + c) / 2, w = c - a; inner(wx, B, wx, T, .4); if (w < 2.2) continue; lampAt(mid, -.2, ...mood); const kind = type === 'police' ? (q < 0 ? 'archiv' : 'pause') : type === 'klinik' ? (q < 0 ? 'betten' : 'archiv') : type === 'hq' ? (q < 0 ? 'betten' : 'pause') : type === 'puff' ? 'betten' : type === 'lager' || type === 'werkstatt' ? 'archiv' : r.pick(['runde', 'archiv', 'pause']);
+    const P2 = (k, x, z, t, o) => p(k, Math.max(a + .7, Math.min(c - .7, x)), z, t, o);
+    if (kind === 'runde') { P2('tafel', mid, -.4, 0, { s: Math.min(1, w / 4) }); for (const [x, z, t] of [[-1.2, -.4, 1], [1.2, -.4, 3], [0, -1.7, 0], [0, .95, 2]]) P2('cafestuhl', mid + x, z - .0, t); P2('pflanze3', a + .5, B + .5, 0); box(mid, 1.7, B + .1, Math.min(2.4, w - 1), 1.2, .05, '#f4f4f0'); for (let i = 0; i < 4; i++) box(mid - .6 + i * .4, 1.5 + i * .12, B + .13, .2, .5 + i * .16, .02, r.pick(['#c4392f', '#3f6fc4', '#2f8a5a'])); }
+    else if (kind === 'archiv') { for (let i = 0; i < Math.floor(w / 1.15); i++) P2(i % 2 ? 'buecher' : 'grossregal', a + .7 + i * 1.15, B + .32, 0); P2('schreibtisch', mid, 1.0, 2); P2('buero', mid, 1.75, 2); thing('stash', mid, B + 1.1, 1.3); for (let i = 0; i < 4; i++) box(a + .5 + (i % 2) * .5, .22 + (i >> 1) * .4, T - .5, .45, .38, .4, '#c49a62'); }
+    else if (kind === 'betten') { for (let i = 0; i < Math.floor(w / 1.7); i++) { P2('bett', a + 1 + i * 1.7, B + 1.15, 0); P2('nacht2', a + 1.75 + i * 1.7, B + .35, 0); } P2('kleider', mid, T - .4, 2); thing('loot', mid, T - 1.1, 1.2); }
+    else { P2('sofa', mid, T - .6, 2); P2('tisch2', mid, .6, 0, { s: .7 }); P2('kuehl', a + .6, B + .4, 0); P2('spuele', a + 1.4, B + .4, 0); P2('schrank', a + 2.0, B + .4, 0); thing('fridge', a + .6, B + 1.2, 1.1); P2('pflanze', c - .5, B + .5, 0); }
+  }
   switch (type) {
     case 'wohnung': {
       const big = W > 9, k = r() * 3 | 0;
@@ -162,7 +175,7 @@ export function furnish(room, floor = 0) {
     case 'werkstatt': b.sheet(0, .044, 0, W, D, '#8a8c8e'); box(L + .5, .5, 0, .7, .95, 2.6, '#8a5a34'); block(L, -1.3, L + .9, 1.3); for (let i = 0; i < 6; i++) box(L + .1, 1.1, -1 + i * .4, .05, .3, .08, '#aab2b8', METAL); for (let i = 0; i < 4; i++) b.add('torus', R - .8, .16 + i * .28, B + .8, 1.1, 1.1, 1.1, '#222428', Math.PI / 2); block(R - 1.3, B + .3, R - .3, B + 1.3); till(.2, B + 1.3, 1.8, '#4a5a6a', 'werkstatt'); break;
     case 'police': till(-1, -.2, Math.min(5, W - 4), '#2c4a8f', 'police'); for (let i = 0; i < 3; i++) { const x = L + 1.4 + i * 2.4; if (x > R - 1) break; for (let k = -1; k <= 1; k += .25) b.add('cyl', x + k, .9, B + 2.1, .05, 1.8, .05, '#8d9499'); p('bett', x, B + .9, 1, { s: .8 }); block(x - 1.1, B + 2, x + 1.1, B + 2.2); } seat('sessel2', L + .7, T - .8, 1); p('kommode2', right - .8, B + .5); break;
     case 'puff': b.sheet(0, .044, 0, W, D, '#5a1a30'); till(L + 2, B + 1.3, 2.4, '#6a1a3a', 'puff'); for (let i = 0; i < 3; i++) { const x = 0 + i * 3; if (x > right - 1.2) break; inner(x - 1.4, B, x - 1.4, B + 2.6); lamps.push({ x, y: 2.2, z: B + 1.2, c: '#ff5a6a', k: .4 }); p('edelbett', x, B + 1.4); lampion(x, B + .4, '#ff4a6a'); } seat('sofa', L + 1.9, T - .7, 2); seat('ledersofa', 1.4, T - .7, 2); p('pflanze3', L + .4, T - .4); lampion(L + 2, 0, '#ff3fa4'); break;
-    case 'hq': seat('ecksofa', L + 2, T - 1.6, 2); b.add('box', 1.2, .8, B + 1.8, 2.4, .22, 1.3, '#5a3a24').add('box', 1.2, .92, B + 1.8, 2.2, .04, 1.1, '#7a1a2a'); block(0, B + 1.1, 2.4, B + 2.5); for (let i = 0; i < 3; i++) box(L + .7, .25 + i * .45, B + .8, .7, .44, .7, '#4a5a3a'); block(L + .3, B + .4, L + 1.1, B + 1.2); thing('loot', L + 1.6, B + 1, 1.2); p('grossregal', right - 1, B + .3); who('guard', 2.9, B + 2.0, -1.5); who('guard', -1, B + 1.4, 0); thing('stash', right - 1, B + 1.0, 1.2); bottles(.3, 1.4, 1.1, B + 1.4); break;
+    case 'hq': seat('ecksofa', L + 2, T - 1.6, 2); b.add('box', 1.2, .8, B + 1.8, 2.4, .22, 1.3, '#5a3a24').add('box', 1.2, .92, B + 1.8, 2.2, .04, 1.1, '#7a1a2a'); block(0, B + 1.1, 2.4, B + 2.5); for (let i = 0; i < 3; i++) box(L + .7, .25 + i * .45, B + .8, .7, .44, .7, '#4a5a3a'); block(L + .3, B + .4, L + 1.1, B + 1.2); thing('loot', L + 1.6, B + 1, 1.2); p('grossregal', right - 1, B + .3); p('kamin', L + .4, .6, 1); p('tafel', 2.2, 1.0, 0, { s: .8 }); for (const [x, z, t] of [[1.1, 1, 1], [3.3, 1, 3]]) p('stuhl3', x, z, t); box(0, 1.9, B + .1, 3, 1.3, .04, '#1c1c22'); g.add('box', 0, 1.9, B + .13, 1.6, .14, .02, '#ff5a3a'); who('guard', 2.9, B + 2.0, -1.5); who('guard', -1, B + 1.4, 0); thing('stash', right - 1, B + 1.0, 1.2); bottles(.3, 1.4, 1.1, B + 1.4); break;
     default: { // Läden: Regale voller Ware und eine Kasse
       const cols = { baecker: ['#c98a4a', '#e0b070', '#8a5a2e', '#f1dcae'], apotheke: ['#f4f4f4', '#4fb06a', '#e8483a', '#7fb8e0'], buch: ['#c4392f', '#3f6fc4', '#2f7a4a', '#e8c24a', '#7a4f7a'], elektro: ['#26282e', '#5a5f66', '#3fb0c9', '#e8e8e8'], mode: ['#c4392f', '#3f6fc4', '#ee6fa8', '#f2b01e', '#2f8a5a'], barber: ['#3f6fc4', '#f4f1e6'], waffen: ['#4a5a3a', '#26282c', '#8a5a32'], baumarkt: ['#c49a62', '#f08a2a', '#5a5f66', '#aab2b8'], supermarkt: ['#c4392f', '#ffd23a', '#2f8f4a', '#3f6fc4', '#f4f1e6'] }[type] || ['#c4392f', '#3f6fc4', '#e8c24a'];
       tiled(L, B, R, T, '#e2ddd0', '#d0c9b8');

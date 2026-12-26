@@ -711,6 +711,16 @@ export class World {
     }
   }
   roomAt() { return this.inside?.room || null; }
+  // Wie weit darf die Kamera nach hinten, bevor ein Haus im Weg ist?
+  reach(x, z, dx, dz, max) {
+    let free = max; const flat = Math.hypot(dx, dz) || 1e-4;
+    for (const c of this.near(x, z, false)) for (const [x1, z1, x2, z2] of c.boxes) {
+      if (x2 - x1 < 3.4 || z2 - z1 < 3.4) continue; const m = .45; let a = 0, b = free, hit = true;
+      for (const [o, d, lo, hi] of [[x, dx, x1 - m, x2 + m], [z, dz, z1 - m, z2 + m]]) { if (Math.abs(d) < 1e-5) { if (o < lo || o > hi) { hit = false; break; } continue; } let u = (lo - o) / d, v = (hi - o) / d; if (u > v) [u, v] = [v, u]; a = Math.max(a, u); b = Math.min(b, v); }
+      if (hit && a < b && a < free) free = Math.max(1.6, a);
+    }
+    return flat ? free : max;
+  }
   // Nur zeichnen, was man sieht: Schatten und Kleinkram nur nah, weit Entferntes gar nicht
   detail(x, z) {
     for (const c of this.chunks.values()) {
@@ -719,7 +729,7 @@ export class World {
       if (!c.group.visible) continue;
       if (!c.casters) c.casters = c.group.children.filter(m => m.isMesh && m.castShadow);
       for (const m of c.casters) m.castShadow = d < 22;
-      if (c.built) { c.built.near.visible = mid < this.lod * 1.7; c.built.far.visible = !c.built.near.visible; if (c.built.near.visible) for (const m of c.built.near.children) m.castShadow = d < 30; }
+      if (c.built) { c.built.near.visible = mid < this.lod * 1.1; c.built.far.visible = !c.built.near.visible; if (c.built.near.visible) for (const m of c.built.near.children) m.castShadow = d < 14; }
       if (c.merged) { c.single.visible = d < 3; c.merged.visible = d >= 3; }
       c.small.visible = mid < this.small;
       if (n) { n.near.visible = mid < this.lod; for (const m of n.near.children) m.castShadow = mid < 34; n.far.visible = !n.near.visible; n.grass.visible = mid < this.lod * 0.9; n.rocks.visible = mid < this.small; }

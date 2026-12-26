@@ -1339,7 +1339,7 @@ function update(dt) {
 const ambience = makeAmbience({ player, world, life, P, npcs, state: () => S });
 
 const slopeAt = (p, yaw) => { const x = Math.sin(yaw) * 1.5, z = Math.cos(yaw) * 1.5; return -Math.atan2(height(p.x + x, p.z + z) - height(p.x - x, p.z - z), 3); };
-let camRise = 0;
+let camRise = 0, camNow = 8;
 function environment(dt) {
   const p = player.position;
   // Tag/Nacht: 0.25 morgens, 0.5 mittags, 0.75 abends
@@ -1365,7 +1365,7 @@ function environment(dt) {
   clouds.visible = !indoors; if (camera.near !== (indoors ? .06 : .3)) { camera.near = indoors ? .06 : .3; camera.updateProjectionMatrix(); }
   shake = Math.max(0, shake - dt); world.detail(p.x, p.z);
   if (indoors) { inside.camera(camera, camYaw, Math.min(camPitch - .12, building ? .62 : .55), building ? 3.3 : camDist < 5 ? camDist * .5 : 2.7, dt); if (shake > 0) camera.position.y += rnd(-shake, shake) * .06; }
-  const pitch = camPitch, dist = camDist;
+  const pitch = camPitch, wantD = building ? camDist : world.reach(p.x, p.z, -Math.sin(camYaw) * Math.cos(pitch), -Math.cos(camYaw) * Math.cos(pitch), camDist); camNow = wantD < camNow ? wantD : camNow + (wantD - camNow) * Math.min(1, dt * 5); const dist = camNow;
   if (!indoors) {
   const cp = Math.cos(pitch);
   camPos.set(p.x - Math.sin(camYaw) * cp * dist, 1.8 + Math.sin(pitch) * dist, p.z - Math.cos(camYaw) * cp * dist);

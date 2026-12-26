@@ -25,12 +25,13 @@ INNER.onBeforeCompile = s => {
     diffuseColor.rgb *= L;`);
 };
 
+const crosses = (ax, az, bx, bz, [x1, z1, x2, z2]) => { let a = 0, b = 1; for (const [o, d, lo, hi] of [[ax, bx - ax, x1, x2], [az, bz - az, z1, z2]]) { if (Math.abs(d) < 1e-6) { if (o < lo || o > hi) return false; continue; } let u = (lo - o) / d, v = (hi - o) / d; if (u > v) [u, v] = [v, u]; a = Math.max(a, u); b = Math.min(b, v); } return a < b; };
 export function makeInside(ctx) {
   const { scene, world, player, P, npcs, glow, doors } = ctx; let now = null, busy = 0;
   const glass = new THREE.MeshBasicMaterial({ color: '#0a1024', transparent: true, opacity: .1, depthWrite: false, side: THREE.DoubleSide });
   const people = [];
   // Türpunkt außen und innen, in Weltkoordinaten
-  const doorOf = r => { const c = [1, 0, -1, 0][r.face], s = [0, 1, 0, -1][r.face], at = (x, z) => ({ x: x * c + z * s + r.cx, z: z * c - x * s + r.cz }); return { out: at(r.door, r.d / 2 + (r.step || .9)), wall: at(r.door, r.d / 2), in: at(r.door, r.d / 2 - 1.05), yaw: r.face * Math.PI / 2 }; };
+  const doorOf = r => { const c = [1, 0, -1, 0][r.face], s = [0, 1, 0, -1][r.face], at = (x, z) => ({ x: x * c + z * s + r.cx, z: z * c - x * s + r.cz }); return { out: at(r.door, r.d / 2 + (r.step || .9)), wall: at(r.door, r.d / 2), in: at(r.door, r.d / 2 - 1.75), mat: at(r.door, r.d / 2 - .6), yaw: r.face * Math.PI / 2 }; };
   // Türblatt, das sichtbar aufschwingt
   function leaf(room, outside) {
     const d = doorOf(room), g = new THREE.Group(), b = new Builder(), h = 2.1; b.add('box', .52, h / 2, 0, 1.02, h, .06, room.leaf || '#7a4f36').add('box', .52, h * .68, .035, .7, .55, .02, '#8a6248').add('box', .52, h * .27, .035, .7, .7, .02, '#8a6248').add('box', .52, h * .68, -.035, .7, .55, .02, '#8a6248').add('ball', .92, 1.0, .07, .09, .09, .09, '#e0c060').add('ball', .92, 1.0, -.07, .09, .09, .09, '#e0c060');
@@ -51,7 +52,7 @@ export function makeInside(ctx) {
     const near = (list, k) => list.slice().sort((a, b) => Math.hypot(a.x - px, a.z - pz) - Math.hypot(b.x - px, b.z - pz)).slice(0, k); const c = new THREE.Color();
     now = { room, floor, base, group, boxes: made.boxes, walls: made.walls, circles: [], things: made.things, H: made.H, lamps: made.lamps, windows: made.windows, near, staff: made.people, t: 0, leaf: floor ? null : leaf(room, false) };
     U.uFloor.value = base; lights(); world.inside = now;
-    if (!floor) now.things.push({ type: 'raus', x: doorOf(room).in.x, z: doorOf(room).in.z, r: 1.25, id: 'raus' });
+    if (!floor) now.things.push({ type: 'raus', x: doorOf(room).mat.x, z: doorOf(room).mat.z, r: 1.5, id: 'raus' });
     ctx.crew?.(now); populate(); return now;
   }
   function lights() {
@@ -71,7 +72,7 @@ export function makeInside(ctx) {
   function enter(room, floor = 0) {
     if (busy || now) return; busy = 1; const d = doorOf(room), l = leaf(room, true); l.want = -1.9; swing.push(l); play('lever', { vol: .5 }); P.yaw = d.yaw + Math.PI; P.hold = .55;
     ctx.later(.42, () => {
-      l.drop(); swing.splice(swing.indexOf(l), 1); room.hide.visible = false; player.position.set(d.in.x, player.position.y, d.in.z); show(room, floor); now.leaf.open = -1.9; now.leaf.want = 0; ctx.cam(d.yaw + Math.PI); muffle(true); busy = 0; ctx.entered(room);
+      l.drop(); swing.splice(swing.indexOf(l), 1); room.hide.visible = false; player.position.set(d.in.x, player.position.y, d.in.z); show(room, floor); ctx.collide(player.position, .32); now.leaf.open = -1.9; now.leaf.want = 0; ctx.cam(d.yaw + Math.PI); muffle(true); busy = 0; ctx.entered(room);
     });
   }
   function leave(quick) {
@@ -92,7 +93,7 @@ export function makeInside(ctx) {
     for (const [x1, z1, x2, z2] of now.walls) { let a = 0, b = free + m; for (const [o, d, lo, hi] of [[p.x, dx, x1 - m, x2 + m], [p.z, dz, z1 - m, z2 + m]]) { if (Math.abs(d) < 1e-5) { if (o < lo || o > hi) { a = 9; b = 0; } continue; } let u = (lo - o) / d, v = (hi - o) / d; if (u > v) [u, v] = [v, u]; a = Math.max(a, u); b = Math.min(b, v); } if (a < b && a < free) free = Math.max(0, a); }
     now.zoom = free < (now.zoom ?? free) ? free : (now.zoom ?? free) + (free - (now.zoom ?? free)) * Math.min(1, dt * 4);
     const first = now.zoom < .95 || dist < 1; now.first = first; if (first) { cam.position.set(p.x, y0 + .02, p.z); V.set(p.x - dx * 3, y0 - dy * 3, p.z - dz * 3); cam.lookAt(V); }
-    else { cam.position.set(p.x + dx * now.zoom, y0 + dy * now.zoom, p.z + dz * now.zoom); cam.lookAt(p.x - dx, y0 - dy * .35 - .12, p.z - dz); }
+    else { const sx = -Math.cos(yaw), sz = Math.sin(yaw); let o = .42; for (const q of [.2, .4]) { const x = p.x + sx * (q + .22) + dx * now.zoom, z = p.z + sz * (q + .22) + dz * now.zoom; if (now.walls.some(w => x > w[0] - .06 && x < w[2] + .06 && z > w[1] - .06 && z < w[3] + .06) || now.walls.some(w => crosses(p.x, p.z, x, z, w))) { o = q - .2; break; } } now.over = (now.over ?? o) + (o - (now.over ?? o)) * Math.min(1, dt * 6); if (o < now.over) now.over = o; o = now.over; cam.position.set(p.x + dx * now.zoom + sx * o, y0 + dy * now.zoom, p.z + dz * now.zoom + sz * o); cam.lookAt(p.x - dx * 1.6 + sx * o * .8, y0 - dy * .5 - .1, p.z - dz * 1.6 + sz * o * .8); }
     return first;
   }
   function update(dt, day, sky) {

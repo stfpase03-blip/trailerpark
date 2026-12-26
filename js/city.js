@@ -20,8 +20,8 @@ export function row(c, side, names, from, to, o = {}) {
   }
 }
 const widths = {}, offs = { haus_2story_double: -.6, haus_4story: -.6 };
-for (const n of ['haus_1story_sign', 'haus_2story_2', 'haus_2story_balcony', 'haus_2story_center', 'haus_2story_columns', 'haus_2story_double', 'haus_2story_sign', 'haus_2story_slim', 'haus_2story_stairs', 'haus_2story_wide', 'haus_2story', 'haus_2story_gableroof', 'haus_3story_balcony', 'haus_3story_slim', 'haus_3story_small', 'haus_4story_center', 'haus_4story', 'haus_4story_wide_2doors', 'haus_4story_wide_2doors_roof', 'haus_2story_wide_2doors', 'haus_6story_stack']) widths[n] = sizeOf(n)[0];
-export const HIGH = ['haus_4story_center', 'haus_4story', 'haus_6story_stack', 'haus_3story_slim', 'haus_3story_small', 'haus_3story_balcony'], MID = ['haus_2story_balcony', 'haus_2story_center', 'haus_2story_double', 'haus_2story_slim', 'haus_3story_slim', 'haus_3story_balcony', 'haus_2story_columns', 'haus_2story_stairs'], SHOPROW = ['haus_2story_sign', 'haus_1story_sign', 'haus_2story_2', 'haus_2story_wide', 'haus_2story_slim'];
+for (const n of ['haus_1story_sign', 'haus_2story_2', 'haus_2story_balcony', 'haus_2story_center', 'haus_2story_columns', 'haus_2story_double', 'haus_2story_sign', 'haus_2story_stairs', 'haus_2story_wide', 'haus_2story', 'haus_2story_gableroof', 'haus_3story_balcony', 'haus_3story_small', 'haus_4story_center', 'haus_4story', 'haus_4story_wide_2doors', 'haus_4story_wide_2doors_roof', 'haus_2story_wide_2doors', 'haus_6story_stack']) widths[n] = sizeOf(n)[0];
+export const HIGH = ['haus_4story_center', 'haus_4story', 'haus_6story_stack', 'haus_3story_small', 'haus_3story_balcony'], MID = ['haus_2story_balcony', 'haus_2story_center', 'haus_2story_double', 'haus_3story_balcony', 'haus_2story_columns', 'haus_2story_stairs'], SHOPROW = ['haus_2story_sign', 'haus_1story_sign', 'haus_2story_2', 'haus_2story_wide'];
 
 // Pflaster, Bordstein, Laternen, Bäume, Hydranten, Mülleimer
 export function pavement(c, color = '#a9a59c') {
@@ -66,7 +66,7 @@ export const CITY = {
   cityshops(c) {
     pavement(c, '#b0a99a'); row(c, 0, SHOPROW, 10, 63.5, { shops: 1 }); row(c, 2, SHOPROW, 10, 63.5, { shops: 1 }); row(c, 1, MID, 20, 54, { shops: .5 });
     const { X, Z, r } = c; for (let i = 0; i < 5; i++) { const x = X + 17 + i * 6.5, z = Z + 34 + (i % 2) * 8; c.d.add('cyl', x, .7, z, 1.4, .08, 1.4, '#e8e4da').add('cyl', x, .35, z, .12, .7, .12, '#8d9499').add('cone', x, 2.5, z, 3, .8, 3, r.pick(['#c4392f', '#2f8a5a', '#3f6fc4', '#ffd23a'])).add('cyl', x, 1.4, z, .08, 2.4, .08, '#c6cbd0'); c.circles.push([x, z, .7]); }
-    c.kiosk(X + 27, Z + 27); cars(c, [[14, 12.2], [46, 12.2]]);
+    c.kiosk(X + 27, Z + 27); cars(c, [[16, 38], [54, 30]]);
   },
   citypark(c) {
     const { X, Z, r, b } = c; c.rect(9, 9, 55, 55, .02, '#6fae48'); c.rect(34.5, 9, 4, 55, .035, '#c9b48a'); c.rect(9, 34.5, 55, 4, .036, '#c9b48a');
@@ -103,6 +103,6 @@ export const CITY = {
   mainstreet(c) {
     const kinds = ['baecker', 'supermarkt', 'apotheke', 'diner', 'bar', 'bank', 'buch', 'elektro', 'werkstatt'];
     pavement(c, '#b8b09c'); row(c, 0, SHOPROW, 10, 63.5, { shops: .85, kinds }); row(c, 2, [...SHOPROW, 'haus_2story_gableroof', 'haus_2story'], 10, 63.5, { shops: .7, kinds });
-    const { X, Z } = c; for (const [x, z] of [[18, 36], [36, 34], [54, 36]]) c.tree(X + x, Z + z, 1); c.kiosk(X + 28, Z + 36); cars(c, [[16, 42], [46, 42], [30, 12.2]]);
+    const { X, Z } = c; for (const [x, z] of [[18, 36], [36, 34], [54, 36]]) c.tree(X + x, Z + z, 1); c.kiosk(X + 28, Z + 36); cars(c, [[16, 42], [46, 42], [30, 26]]);
   },
 };
