@@ -8,6 +8,7 @@ export const L = {
   shock: [d('Oh my God!', 'Ach du Scheiße!'), d('Did you see that?!', 'Habt ihr das gesehen?!'), d('Run, run!', 'Weg hier, weg hier!'), d('That guy\'s not moving!', 'Der rührt sich nich mehr!')],
   help: [d('Somebody call a doctor!', 'Ruf doch mal einer nen Arzt!'), d('Stay with me, buddy.', 'Bleib bei mir, Kumpel.'), d('I got you. Don\'t move.', 'Ich bin da. Nich bewegen.')],
   gawk: [d('Poor bastard.', 'Arme Sau.'), d('I didn\'t see nothing.', 'Ich hab nix gesehen.'), d('That looks real bad.', 'Das sieht gar nich gut aus.')],
+  greet: [d('Hey there!', 'Na, du auch hier?'), d('Morning, neighbor.', 'Tach, Nachbar.'), d('How\'s it hangin\'?', 'Na, alles fit?'), d('Good to see ya.', 'Schön, dich zu sehen.')],
   wake: [d('Ow, man. What the hell happened?', 'Aua, Alter. Was zur Hölle war das?')],
   owner: [d('Get off my lawn!', 'Runter von meinem Rasen!'), d('You ain\'t knockin\'? Get out!', 'Nich mal geklopft? Raus hier!'), d('Scram, right now!', 'Zieh Leine, aber sofort!')],
   thief: [d('Hands off my stuff!', 'Pfoten weg von meinem Zeug!'), d('Thief! It\'s on now!', 'Dieb! Jetzt knallt\'s!'), d('I\'ll break your damn fingers!', 'Ich brech dir die verdammten Finger!')],

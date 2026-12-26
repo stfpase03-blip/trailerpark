@@ -58,7 +58,7 @@ export function makeBodies(ctx) {
     const q = v.obj.position, d = Math.hypot(q.x - p.x, q.z - p.z), want = o.state === 'help' ? 1.0 : 3.2;
     o.yaw = Math.atan2(q.x - p.x, q.z - p.z);
     if (d > want + .2) o.speed = o.state === 'help' ? 2.6 : 1.4;
-    else o.idle = o.state === 'help' ? 'Crouch_Idle_Loop' : d < 2.4 ? 'Idle_Loop' : 'Idle_FoldArms_Loop';
+    else o.idle = o.state === 'help' ? 'PickUp_Table' : d < 2.4 ? 'Idle_Loop' : 'Idle_FoldArms_Loop';
   }
   // der Stoß, der einen noch ein Stück weiterschiebt
   function slide(n, dt) {
