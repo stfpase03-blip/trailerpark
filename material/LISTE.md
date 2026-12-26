@@ -1,16 +1,16 @@
 # Neues Material für das Spiel
 
-Nur Rohmaterial, noch nichts davon ist im Spiel eingebaut. Doppelte Dateien sind aussortiert.
+Übersichtsbild: `VORSCHAU.jpg`. Nur Rohmaterial, noch nichts davon ist im Spiel eingebaut. Doppelte Dateien sind aussortiert.
 Die Dateien sind Originale. Vor dem Einbau fürs Handy Texturen verkleinern (z. B. 512 px, wie in tools/nature.py).
 
 ## Herkunft
 - Alles stammt von Quaternius (https://quaternius.com). natur/ und figuren/: CC0, Lizenzdatei liegt bei.
-- gebaeude*/ und tiere/: Herkunft Quaternius laut Angabe des Besitzers. Seine Gebäude- und Tierpakete sind auf opengameart.org als CC0 gelistet; das genaue Paket ist nicht geprüft.
+- Alle übrigen Ordner: aus den Original-Paketen von Quaternius in seinem Google Drive (Ultimate Textured Building, Ultimate Animated Animals, Ultimate House Interior, Furniture 2017 und 2019, Realistic Car, Posed Background Characters). Beim Gebäudepaket liegt CC0 bei (gebaeude/LIZENZ.txt). Seine Pakete sind auf opengameart.org als CC0 gelistet.
 
 ## gebaeude/ (FBX, ohne Animation)
 Zahl vorne = Stockwerke. Varianten mit `_Base` sind leer, ohne Türen und Fenster, zum Selbstgestalten mit gebaeude-teile/.
 
-**Farbbild:** `gebaeude/Texture_Yellow.png` (32x32 Farbpalette) gilt für alle Modelle in gebaeude/ und gebaeude-teile/. Die FBX verweisen nicht selbst darauf: als `map` am Material `Texture` setzen, Materialfarbe auf Weiß, NearestFilter, keine Mipmaps, sRGB. Andere Hausfarben: Palette umfärben.
+**Farbbilder:** 12 Farbpaletten `gebaeude/Texture_*.png` (32x32), jede ist eine andere Hausfarbe. `Texture_Signs` ist für Schilder, `Texture_Casino` für das Casino-Schild gedacht (dem Namen nach). Sie passen auf alle Modelle in gebaeude/ und gebaeude-teile/. Die FBX verweisen nicht selbst darauf: als `map` am Material `Texture` setzen, Materialfarbe auf Weiß, NearestFilter, keine Mipmaps, sRGB.
 
 1Story, 1Story_Base, 1Story_GableRoof, 1Story_GableRoof_Base, 1Story_RoundRoof, 1Story_RoundRoof_Base, 1Story_Sign, 1Story_Sign_Base, 2Story, 2Story_2, 2Story_Balcony, 2Story_Base, 2Story_Center, 2Story_Center_Base, 2Story_Columns, 2Story_Columns_Base, 2Story_Double, 2Story_GableRoof, 2Story_GableRoof_Base, 2Story_RoundRoof, 2Story_RoundRoof_Base, 2Story_Sidehouse, 2Story_Sidehouse_Base, 2Story_Sign, 2Story_Sign_Base, 2Story_Slim, 2Story_Slim_Base, 2Story_Stairs, 2Story_Wide, 2Story_Wide_2Doors, 2Story_Wide_2Doors_Base, 2Story_Wide_Base, 3Story_Balcony, 3Story_Base, 3Story_Slim, 3Story_Slim_Base, 3Story_Small, 4Story, 4Story_Center, 4Story_Center_Base, 4Story_Wide_2Doors, 4Story_Wide_2Doors_Base, 4Story_Wide_2Doors_Roof, 6Story_Stack
 
@@ -22,11 +22,43 @@ AC_Unit, AC_Unitx4, Balcony, Bricks_Half, Bricks_Large, Bricks_LeftStraight, Bri
 ## gebaeude-umfaerbbar/ (FBX, `_Mat`)
 Gleiche Form wie das Haus ohne `_Mat` in gebaeude/. Hier hat jedes Bauteil ein eigenes Material (Main = Wand, Bricks, Wood, Glass, RoofBricks usw.), man kann also Wände, Türen und Dach einzeln umfärben. Kein Farbbild nötig. Pro Haustyp nur eine der beiden Varianten einbauen.
 
-1Story_GableRoof_Mat, 1Story_Mat, 1Story_RoundRoof_Mat, 1Story_Sign_Mat, 2Story_2_Mat, 2Story_Balcony_Mat, 2Story_Wide_Mat, 3Story_Balcony_Mat, 3Story_Slim_Mat, 3Story_Small_Mat, 4Story_Center_Mat, 4Story_Mat, 4Story_Wide_2Doors_Roof_Mat, 6Story_Stack_Mat
+1Story_GableRoof_Mat, 1Story_Mat, 1Story_RoundRoof_Mat, 1Story_Sign_Mat, 2Story_2_Mat, 2Story_Balcony_Mat, 2Story_Center_Mat, 2Story_Columns_Mat, 2Story_Double_Mat, 2Story_GableRoof_Mat, 2Story_Mat, 2Story_RoundRoof_Mat, 2Story_Sidehouse_Mat, 2Story_Sign_Mat, 2Story_Slim_Mat, 2Story_Stairs_Mat, 2Story_Wide_2Doors_Mat, 2Story_Wide_Mat, 3Story_Balcony_Mat, 3Story_Slim_Mat, 3Story_Small_Mat, 4Story_Center_Mat, 4Story_Mat, 4Story_Wide_2Doors_Mat, 4Story_Wide_2Doors_Roof_Mat, 6Story_Stack_Mat
 
-## moebel/bad/ (FBX, Farben stecken im Material, kein Farbbild nötig)
+## moebel/ (FBX, Farben stecken im Material)
+**Achtung Farben:** Die Möbel sowie gebaeude-umfaerbbar/ wirken mit dem three.js FBXLoader zu dunkel. Vermutlich stehen die Farben linear in der Datei. Abhilfe: `material.color.convertLinearToSRGB()` nach dem Laden ausprobieren und optisch prüfen.
 
-Bathroom_Bathtub, Bathroom_Mirror1, Bathroom_Mirror2, Bathroom_Shower1, Bathroom_Sink, Bathroom_Toilet, Bathroom_Toilet2, Bathroom_ToiletPaper, Bathroom_ToiletPaperPile, Bathroom_Towel
+**moebel/bad** (Bad): Bathroom_Bathtub, Bathroom_Mirror1, Bathroom_Mirror2, Bathroom_Shower1, Bathroom_Sink, Bathroom_Toilet, Bathroom_Toilet2, Bathroom_ToiletPaper, Bathroom_ToiletPaperPile, Bathroom_Towel, Bathroom_WashingMachine
+
+**moebel/kueche** (Küche und Geschirr): Fork, Kitchen_1Drawers, Kitchen_2Drawers, Kitchen_3Drawers, Kitchen_Cabinet1, Kitchen_Cabinet2, Kitchen_CabinetSmall, Kitchen_Fridge, Kitchen_Oven, Kitchen_Oven_Large, Kitchen_Sink, Knife, Plate_1, Plate_2, Plate_3, Spoon
+
+**moebel/schlafzimmer** (Betten, Kommoden, Nachttische): Bed_Bunk, Bed_King, Bed_Single, Drawer_1, Drawer_2, Drawer_3, Drawer_4, Drawer_5, NightStand_1, NightStand_2, NightStand_3
+
+**moebel/wohnzimmer** (Sofas, Stühle, Tische, Regale, Teppiche, Kamin): Bookshelf, Carpet_1, Carpet_2, Carpet_Round, Chair_1, Chair_2, Chair_3, Chair_4, Couch_L, Couch_Large1, Couch_Large2, Couch_Large3, Couch_Medium1, Couch_Medium2, Couch_Small1, Couch_Small2, Fireplace, Shelf_1, Shelf_2, Shelf_Large, Shelf_Small1, Shelf_Small2, Shelf_Small3, Stool, Table_RoundLarge, Table_RoundSmall, Table_RoundSmall2
+
+**moebel/lampen** (Lampen): Light_Ceiling1, Light_Ceiling2, Light_Ceiling3, Light_Ceiling4, Light_Ceiling5, Light_Ceiling6, Light_CeilingSingle, Light_Chandelier, Light_Cube, Light_Cube2, Light_Desk, Light_Floor1, Light_Floor2, Light_Floor3, Light_Floor4, Light_Icosahedron, Light_Icosahedron2, Light_Small, Light_Stand1, Light_Stand2
+
+**moebel/deko** (Zimmerpflanzen, Mülleimer): Houseplant_1, Houseplant_2, Houseplant_3, Houseplant_4, Houseplant_5, Houseplant_6, Houseplant_7, Houseplant_8, Trashcan_Cylindric, Trashcan_Green, Trashcan_Large, Trashcan_Small1, Trashcan_Small2
+
+**moebel/fenster-tueren** (Türen, Fenster, Vorhänge für innen): Curtains_Double, Curtains_Single, Door_1, Door_2, Door_3, Door_4, Door_5, Door_6, Door_7, Door_8, Door_9, Door_Double, Window_Large1, Window_Large2, Window_Round1, Window_Round2, Window_Round3, Window_Small1, Window_Small2, Window_Small3
+
+**moebel/saeulen** (Säulen): Column_Round1, Column_Round2, Column_Round3, Column_SquareBig, Column_SquareSmall
+
+**moebel/serie-einfach** (Schlichte ältere Möbelserie. Kommt ohne Farben an (alles weiß), Farben selbst setzen): Bed, BedKing, BookCase, BookCaseBooks, BookCaseLarge, BookCaseLargeBooks, Chair, ChairCushioned, ChairHandle, Closet, Closet2, CoffeeTable, CoffeeTable2, Lamp, Lamp2, Plant, Sofa, SofaDouble, SofaLong, Stool, Table, Vase, Vase2
+
+**moebel/serie-detailreich** (Feinere Möbelserie mit mehr Details): BedDouble, BedTwin, Bookcase, Bookcase_Books, Chair, Closet, Desk, Door1, Door2, Door3, NightStand, OfficeChair, ShortCloset, Sofa, Sofa2, Sofa3, Sofa_individual, Stool, Table, Table2
+
+## fahrzeuge/ (FBX, Farben im Material)
+
+Cop, NormalCar1, NormalCar2, SUV, SportsCar, SportsCar2, Taxi
+
+## menschen-posen/ (FBX, feste Posen ohne Skelett-Animation, gut als Passanten im Hintergrund)
+Frisuren einzeln in menschen-posen/frisuren.
+
+Mann: Male_LookingUp, Male_PickingUp, Male_Running, Male_Sitting, Male_Sitting_Cheering, Male_Standing, Male_Standing_CoveringEyes, Male_Standing_Hips, Male_Standing_Waving, Male_Walking
+
+Frau: Female_LookingUp, Female_PickingUp, Female_Running, Female_Sitting, Female_Sitting_Cheering, Female_Standing, Female_Standing_CoveringEyes, Female_Standing_Hips, Female_Walking, Woman_Standing_Waving
+
+Frisuren: Female_Hairstyle_1, Female_Hairstyle_2, Female_Hairstyle_3, Female_Hairstyle_4, Male_Hairstyle_1, Male_Hairstyle_2, Male_Hairstyle_3, Male_Hairstyle_4
 
 ## tiere/ (FBX, Skelett und Animationen, Farben stecken im Material)
 
@@ -41,6 +73,7 @@ Bathroom_Bathtub, Bathroom_Mirror1, Bathroom_Mirror2, Bathroom_Shower1, Bathroom
 - **Husky**: Attack, Death, Eating, Gallop, Gallop_Jump, Idle, Idle_2, Idle_2_HeadLow, Idle_HitReact_Left, Idle_HitReact_Right, Jump_ToIdle, Walk
 - **ShibaInu**: Attack, Death, Eating, Gallop, Gallop_Jump, Idle, Idle_2, Idle_2_HeadLow, Idle_HitReact_Left, Idle_HitReact_Right, Jump_ToIdle, Walk
 - **Stag**: Attack_Headbutt, Attack_Kick, Death, Eating, Gallop, Gallop_Jump, Idle, Idle_2, Idle_Headlow, Idle_HitReact_Left, Idle_HitReact_Right, Jump_toIdle, Walk
+- **Wolf**: Attack, Death, Eating, Gallop, Gallop_Jump, Idle, Idle_2, Idle_2_HeadLow, Idle_HitReact_Left, Idle_HitReact_Right, Jump_ToIdle, Walk
 
 ## natur/ (glTF, Quaternius Stylized Nature MegaKit, CC0)
 Die 14 Modelle, die schon in models/nature stecken, sind weggelassen.
