@@ -199,12 +199,9 @@ export function makeUnderworld(ctx) {
     for (const n of npcs) {
       if (n.ko || n.state === 'fight' || n.state === 'flee' || P.ko) continue;
       const d = dist(n);
-      if (n.mugger && !n.loot && d < 9 && Math.random() < 0.25 && !(n.cooldown > 0)) { n.mug = true; n.cooldown = 1; attack(n); say(n.obj, pick(L.mugger)); }
+      if (n.mugger && !n.loot && !n.demanding && d < 7 && Math.random() < 0.25 && !(n.cooldown > 0)) { n.demanding = .01; n.cooldown = 1; say(n.obj, pick(L.mugger)); toast('🔪 Der will an dein Geld. Weggehen oder zuschlagen.'); }
       else if (n.gang && n.role !== 'biker') {
-        const foe = npcs.find(o => o.gang === GANGS[n.gang].rival && !o.ko && o.role !== 'biker' && o.obj.position.distanceTo(n.obj.position) < 13);
-        if (me && GANGS[me.id].rival === n.gang && d < 11 && !ctx.peace(n.gang)) { attack(n); say(n.obj, pick(L.gangwarn)); }
-        else if (foe) { attack(n, foe); attack(foe, n); say(n.obj, pick(L.gangwarn)); }
-        else if (d < 7 && Math.random() < 0.05) say(n.obj, pick(L.gangchat));
+        if (d < 7 && !n.alert && Math.random() < 0.05) say(n.obj, pick(L.gangchat));
       } else if (d < 8 && Math.random() < 0.035) {
         if (n.homeless) say(n.obj, pick(L.homeless)); else if (n.snob) say(n.obj, pick(L.snob));
       }

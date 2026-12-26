@@ -31,6 +31,7 @@ const ARCH = {
   jogger: { n: 'Joggerin', look: { shirt: '#e8486a', pants: '#1c1c22', shorts: true, tank: true, shoe: '#f4f1e6' }, work: ['buero', 'laden', 'bank'] },
   saeufer: { n: 'Säufer', male: true, look: { shirt: '#6a6a52', pants: '#3a342a', stain: true, beard: true }, work: ['saufen', 'saufen', 'gruppe', 'bank'] },
   haus: { n: 'Nachbar', work: ['maeher', 'fegen', 'einkauf', 'hund', 'grill'] },
+  gang: { n: 'Gangmitglied', male: true, work: ['wache', 'revier', 'dealen', 'abhaengen', 'umladen'] },
   polizist: { n: 'Polizist', male: true, look: { shirt: '#2c4a8f', pants: '#1c2540', style: 'cap', capColor: '#1c2540' }, work: ['streife', 'streife', 'verkehr', 'kaffee'] },
 };
 const MIX = {
@@ -65,13 +66,18 @@ const DO = {
   warten: { t: 'wartet auf den Bus', anim: 'Idle_FoldArms_Loop', dur: [20, 60] },
   verkehr: { t: 'regelt den Verkehr', anim: 'Interact', prop: 'kelle', dur: [30, 60] },
   streife: { t: 'geht Streife', dur: [3, 6], at: 'tuer' },
+  wache: { t: 'hält Wache für die Gang', anim: 'Idle_FoldArms_Loop', dur: [20, 50], at: 'tuer' },
+  revier: { t: 'läuft Streife im Revier', dur: [3, 6], at: 'tuer' },
+  dealen: { t: 'wartet an der Ecke auf Kundschaft', consume: 'kippe', dur: [20, 45], at: 'tuer' },
+  abhaengen: { t: 'hängt mit der Gang ab', consume: 'bier', talk: true, dur: [30, 70], at: 'gruppe' },
+  umladen: { t: 'lädt Ware um', prop: 'kiste', line: 1.1, dur: [25, 45], at: 'kisten' },
   joggen: { t: 'joggt seine Runde', dur: [1, 2], at: 'tuer' },
   hund: { t: 'führt den Hund aus', prop: 'leine', dur: [4, 9], at: 'tuer', out: 1 },
   einkauf: { t: 'schiebt den Einkaufswagen', prop: 'wagen', dur: [8, 15], at: 'laden' },
 };
 
 // was jemand vorhat, während er noch unterwegs ist
-const TO = { bank: 'geht zur Bank, um kurz zu sitzen', zeitung: 'geht mit der Zeitung zur Bank', essen: 'sucht sich einen Platz zum Essen', saufen: 'steuert die Bank mit dem Bier an', karten: 'ist auf dem Weg zur Kartenrunde', grill: 'will den Grill anwerfen', grillen: 'geht rüber zum Grillen', gruppe: 'geht zu den anderen quatschen', fegen: 'holt den Besen', maeher: 'geht den Rasen mähen', ernten: 'geht aufs Feld zur Ernte', schrauben: 'geht zum Auto schrauben', bauen: 'geht zur Baustelle', kisten: 'geht Kisten schleppen', telefon: 'sucht Empfang zum Telefonieren', rauchen: 'geht eine rauchen', unterstellen: 'sucht Schutz vor dem Regen', kaffee: 'holt sich einen Kaffee', warten: 'läuft zur Bushaltestelle', verkehr: 'geht zur Kreuzung, Verkehr regeln', streife: 'geht Streife', joggen: 'joggt seine Runde', hund: 'führt den Hund aus', einkauf: 'schiebt den Einkaufswagen zum Laden', heim: 'ist auf dem Heimweg', kneipe: 'will in die Kneipe', buero: 'ist auf dem Weg zur Arbeit', laden: 'will einkaufen', auto: 'geht zurück zum Auto' };
+const TO = { bank: 'geht zur Bank, um kurz zu sitzen', zeitung: 'geht mit der Zeitung zur Bank', essen: 'sucht sich einen Platz zum Essen', saufen: 'steuert die Bank mit dem Bier an', karten: 'ist auf dem Weg zur Kartenrunde', grill: 'will den Grill anwerfen', grillen: 'geht rüber zum Grillen', gruppe: 'geht zu den anderen quatschen', fegen: 'holt den Besen', maeher: 'geht den Rasen mähen', ernten: 'geht aufs Feld zur Ernte', schrauben: 'geht zum Auto schrauben', bauen: 'geht zur Baustelle', kisten: 'geht Kisten schleppen', telefon: 'sucht Empfang zum Telefonieren', rauchen: 'geht eine rauchen', unterstellen: 'sucht Schutz vor dem Regen', kaffee: 'holt sich einen Kaffee', warten: 'läuft zur Bushaltestelle', verkehr: 'geht zur Kreuzung, Verkehr regeln', streife: 'geht Streife', joggen: 'joggt seine Runde', hund: 'führt den Hund aus', einkauf: 'schiebt den Einkaufswagen zum Laden', heim: 'ist auf dem Heimweg', kneipe: 'will in die Kneipe', buero: 'ist auf dem Weg zur Arbeit', laden: 'will einkaufen', wache: 'geht auf seinen Wachposten', revier: 'läuft Streife im Revier', dealen: 'sucht sich eine Ecke zum Dealen', abhaengen: 'geht zu den Jungs', umladen: 'holt neue Ware', auto: 'geht zurück zum Auto' };
 
 // ---------- Gegenstände in der Hand ----------
 const PROPS = {};
@@ -171,6 +177,7 @@ export function makeRoutine(ctx) {
     const a = ARCH[n.life.arch], w = a.work, free = week >= 5, out = [];
     const add = (weight, ...kinds) => { for (const k of kinds) out.push([k, weight]); };
     if (n.life.arch === 'polizist') { add(3, 'streife'); add(2, 'verkehr'); add(1.5, 'kaffee'); return out; }
+    if (n.life.arch === 'gang') { add(2.5, 'wache', 'revier'); add(h > 16 || h < 4 ? 3 : 1.5, 'dealen', 'abhaengen'); add(1.5, 'umladen'); add(1, 'rauchen'); if (h > 3 && h < 8) add(3, 'heim'); return out; }
     if (n.life.arch === 'saeufer') { add(3, 'saufen', 'gruppe'); if (h > 17 || h < 3) add(3, 'kneipe'); add(1, 'heim'); return out; }
     if (h >= 23 || h < 5) { add(5, 'heim'); add(.6, 'rauchen', 'kneipe'); return out; }
     if (h < 9) { add(4, ...(free ? ['hund', 'joggen'] : w)); if (!free && !['rentner', 'haus', 'jogger'].includes(n.life.arch)) add(3, 'buero', 'warten'); if (n.life.arch === 'jogger' || n.life.arch === 'rentner') add(5, n.life.arch === 'jogger' ? 'joggen' : 'hund', 'zeitung'); add(1.5, 'warten', 'kaffee', 'telefon'); }
@@ -341,7 +348,7 @@ export function makeRoutine(ctx) {
   // jemanden, den ein anderes Modul erzeugt hat, in den Alltag aufnehmen
   function adopt(n) {
     const area = areaOf(...chunkOf(n.obj.position.x, n.obj.position.z));
-    n.life = { arch: n.role === 'bulle' ? 'polizist' : pick(MIX[area] || MIX.village), home: null, stage: 'warten', t: rnd(0, 1.5) };
+    n.life = { arch: n.role === 'bulle' ? 'polizist' : n.gang ? 'gang' : pick(MIX[area] || MIX.village), home: null, stage: 'warten', t: rnd(0, 1.5) };
   }
   let t = 0, warm = 0;
   function update(dt) {
@@ -374,8 +381,8 @@ export function makeRoutine(ctx) {
     const l = n.life; if (!l) return null;
     const { h } = when(S().time), a = ARCH[l.arch], who = n.female && a.n === 'Bauer' ? 'Bäuerin' : n.female && a.n === 'Rentner' ? 'Rentnerin' : !n.female && a.n === 'Joggerin' ? 'Jogger' : !n.female && a.n === 'Verkäuferin' ? 'Verkäufer' : !n.female && a.n === 'Büroangestellte' ? 'Büroangestellter' : n.female && a.n === 'Nachbar' ? 'Nachbarin' : a.n;
     const why = wet() ? 'bei dem Wetter' : h < 5 || h >= 22 ? 'mitten in der Nacht' : h < 9 ? 'am frühen Morgen' : h < 12 ? 'am Vormittag' : h < 14 ? 'in der Mittagspause' : h < 17 ? 'am Nachmittag' : 'nach Feierabend';
-    const what = n.state === 'flee' ? 'rennt weg' : n.state === 'fight' ? 'ist auf 180' : n.state === 'gaffen' ? 'schaut, was passiert ist' : n.state === 'help' ? 'leistet erste Hilfe' : !l.goal ? 'überlegt, was als Nächstes kommt' : l.stage === 'gehen' ? TO[l.goal] : DO[l.goal].t;
-    return `${n.name} (${who}) ${what} – ${why}${l.waits ? ', wartet an der Ampel' : ''}.`;
+    const what = n.alert === 'warnung' ? 'warnt dich' : n.alert ? 'behält dich im Auge' : n.state === 'surrender' ? 'hat aufgegeben' : n.state === 'search' ? 'sucht dich' : n.state === 'flee' ? 'rennt weg' : n.state === 'fight' ? 'ist auf 180' : n.state === 'gaffen' ? 'schaut, was passiert ist' : n.state === 'help' ? 'leistet erste Hilfe' : !l.goal ? 'überlegt, was als Nächstes kommt' : l.stage === 'gehen' ? TO[l.goal] : DO[l.goal].t;
+    return `${n.name} (${n.gang ? 'Gang' : who}) ${what} – ${why}${l.waits ? ', wartet an der Ampel' : ''}.`;
   }
   return { update, driver, tick, hold, release, adopt, describe, around, DO };
 }

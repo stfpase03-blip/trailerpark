@@ -24,6 +24,7 @@ import { GANGS, UNIFORM, hasRoad, regionOf } from './zones.js';
 import { FURN, FURN_CATS, WALLS, FLOORS, OUTSIDE, PORCH, PLAN, HOME, freshHome, whyNot, fillHome, foot } from './home.js';
 import { makeBodies } from './bodies.js';
 import { makeRoutine } from './routine.js';
+import { makeFoes } from './foes.js';
 import { makeProps } from './props.js';
 import { makeDoors } from './doors.js';
 import { makeInside } from './inside.js';
@@ -243,6 +244,7 @@ function populate(dt) {
 function knockOut(n, byPlayer, from = byPlayer ? player.position : n.target === P ? player.position : n.target?.obj?.position) {
   if (n.ko) return;
   bodies.down(n, { from });
+  if (byPlayer && n.gang) foes.remember(n.gang, n.raider ? .5 : 1);
   if (byPlayer) {
     n.lootable = true;
     S.stats.ko++; story.xp(5);
@@ -324,19 +326,24 @@ function updateNPC(n, dt) {
     const isP = n.target === P, tp = isP ? player.position : n.target?.obj.position;
     const d = tp ? p.distanceTo(tp) : 99;
     if (!tp || d > 25 || (isP ? P.ko : n.target.ko || !npcs.includes(n.target))) { n.state = 'idle'; n.t = 1; }
-    else if (!(isP && n.armed && arms.gunfight(n, d, dt))) {
+    else if (isP) {
+      if (foes.fight(n, d, dt)) {
+        n.cool = rnd(0.8, 1.5); n.punch = 0.3; n.hand = !n.hand; sfx.hit(p); if (Math.random() < 0.3) say(n.obj, pick(L.angry));
+        if (fx.pille > 0) { n.state = 'idle'; n.target = null; say(n.obj, L.hug[0]); } else { hurt(rnd(4, 9), n); if (n.mug && !P.ko) under.rob(n); }
+      }
+    } else {
       const way = tp;
       n.yaw = Math.atan2(way.x - p.x, way.z - p.z);
-      if (d > 1.3 || way !== tp) n.speed = n.role === 'bulle' ? 5.2 : 3.6;
+      if (d > 1.3) n.speed = n.role === 'bulle' ? 5.2 : 3.6;
       else if (n.cool <= 0) {
         n.cool = rnd(0.8, 1.5); n.punch = 0.3; n.hand = !n.hand; sfx.hit(p);
         if (Math.random() < 0.3) say(n.obj, pick(L.angry));
         const dmg = rnd(4, 9);
-        if (isP) { if (fx.pille > 0) { n.state = 'idle'; n.target = null; say(n.obj, L.hug[0]); } else { hurt(dmg, n); if (n.mug && !P.ko) under.rob(n); } }
-        else { n.target.hit = 0.4; if (Math.random() < 0.3) say(n.target.obj, pick(L.ouch)); n.target.hp -= dmg * 1.5; if (n.target.hp <= 0) { knockOut(n.target, false); if (n.role === 'crew') { n.target.lootable = true; n.target.t = 25; } } }
+        { n.target.hit = 0.4; if (Math.random() < 0.3) say(n.target.obj, pick(L.ouch)); n.target.hp -= dmg * 1.5; if (n.target.hp <= 0) { knockOut(n.target, false); if (n.role === 'crew') { n.target.lootable = true; n.target.t = 25; } } }
       }
     }
-  } else if (n.state === 'call') {
+  } else if (n.state === 'search' || n.state === 'surrender') foes.other(n, dt);
+  else if (n.state === 'call') {
     n.yaw = Math.atan2(player.position.x - p.x, player.position.z - p.z);
     if (n.t <= 0) { n.state = 'idle'; callHelp(n); }
   } else if (n.fixed && n.state !== 'flee') {
@@ -347,6 +354,7 @@ function updateNPC(n, dt) {
   else if (!['dealer', 'boss', 'fence', 'crew', 'friend', 'worker', 'gast'].includes(n.role)) {
     if (n.state === 'flee') { const from = n.from || player.position; n.yaw = Math.atan2(p.x - from.x, p.z - from.z); n.speed = n.pace || 4.4; if (n.t <= 0) { n.state = 'idle'; n.from = null; } }
     else if (n.offer || n.client) { if (p.distanceTo(player.position) < 6) n.yaw = Math.atan2(player.position.x - p.x, player.position.z - p.z); n.idle = 'Idle_Loop'; }
+    else if (foes.aware(n, dt)) { if (n.life && (n.life.spot || n.life.propKind)) { routine.release(n); n.life.stage = 'warten'; n.life.t = 1; } }
     else { if (!n.life) routine.adopt(n); routine.tick(n, dt); }
   } else if (n.role === 'crew' && biz.deal(n, dt)) {
     // verkauft gerade
@@ -403,6 +411,7 @@ const gangs = makeGangs({ state: () => S, npcs, player, P, toast, districts, eco
 const street = makeStreet({ state: () => S, npcs, player, P, say, toast, sfx, ITEMS, districts, eco, gangs, inside: () => !!inside.now, openMenu: (t, h) => openMenu(t, h), closeMenu: () => closeMenu(), misdeed, send: (g, n) => gangs.send(g, n), xp: v => story.xp(v), save: () => save(), add: (k, v) => add(k, v), skip: m => skip(m), removeNPC, describe: n => people.describe(n), chat: n => chat(n), carNear: () => !!P.car || !!nearParked() || Math.hypot(truck.position.x - player.position.x, truck.position.z - player.position.z) < 14, laws: () => careers.laws(DISTRICTS[inTown()].t === 'city' ? 'city' : ['town', 'rost'].includes(inTown()) ? inTown() : 'umland'), turfCheck: () => under.turfCheck(), special: (k, r) => special(k, r) });
 const inside = makeInside({ away: k => bodies.away(k), scene, world, player, P, npcs, glow: GLOW, time: () => S.time, spawnNPC, removeNPC, person: (q, room) => people.staff(q, room), resident: (room, f) => people.resident(room, f), mine: room => !!S.props[room.id] || room.home, finish: room => room.home ? { fill: fillHome(S.home, stageOf), plan: PLAN, paint: WALLS[S.home.wall][2], ground: FLOORS[S.home.floor][2] } : null, later: (t, f) => later(t, f), collide: (p, r) => world.collide(p, r), entered: r => entered(r), left: r => left(r) });
 const people = makePeople({ npcs, player, world, spawnNPC, removeNPC, under: { ambient: p => under.ambient(p) }, districts, state: () => S, inside: () => !!inside.now, storm: () => weather.rain, max: () => touch ? 20 : 30 });
+const foes = makeFoes({ npcs, player, P, say, toast, spawnNPC, world, state: () => S, inside: () => !!inside.now, peace: g => gangs.peace(g), uniform: g => UNIFORM[g], clear: (a, b) => arms.clear(a, b), gunfight: (n, d, dt) => arms.gunfight(n, d, dt), gunfightReady: () => !inside.now, seen: (x, z) => bodies.seen(x, z) });
 const routine = makeRoutine({ npcs, player, world, scene, spawnNPC, removeNPC: n => removeNPC(n), say: (o, l) => say(o, l), puff: (...a) => puff(...a), state: () => S, inside: () => !!inside.now, wet: () => weather.rain || weather.kind === 'schnee', seen: (x, z) => bodies.seen(x, z), away: k => bodies.away(k), max: () => touch ? 20 : 30, bustle, lookFor: people.lookFor, drive: c => traffic.go(c), female: n => FEMALE.has(n), ambient: q => under.ambient(q), liveliness: p => .7 + districts.bloom(districtAt(p)) / 160 });
 const hunt = makeHunt({ scene, player, P, toast, has: ANIMALS, goods: GOODS, state: () => S, inside: () => !!inside.now, hurt: d => hurt(d), xp: v => story.xp(v), save: () => save(), ranger: () => { const p = player.position, n = spawnNPC(p.x + 14, p.z + 9, 'owner', null, { shirt: '#3f6a3a', pants: '#4a3a24', style: 'hat', beard: true }); n.name = 'Förster Tannert'; n.state = 'fight'; n.target = P; n.brave = true; toast('🌲 Der Förster! Wilderei mag er gar nicht.'); misdeed(1); } });
 const traffic = makeTraffic({ scene, player, P, npcs, driver: (c, back) => routine.driver(c, back), state: () => S, max: () => inside.now ? 0 : Math.round((touch ? 11 : 15) * (when(S.time).h < 5 ? .3 : when(S.time).h > 22 ? .5 : 1)), hit: c => { hurt(26); toast('🚗 Augen auf im Straßenverkehr!'); } });
@@ -452,7 +461,8 @@ function punch() {
   if (!running || menuOpen || P.ko || P.cool > 0) return;
   if (P.ride || P.car) { P.cool = 0.5; play('car_horn', { vol: 0.5, rate: P.car ? 1 : 1.4 }); return; }
   standUp();
-  if (arms.attack()) return;
+  if (arms.attack()) { foes.noise(player.position, S.w?.cur ? 40 : 10); return; }
+  foes.noise(player.position, 8);
   P.cool = fx.brause > 0 ? 0.2 : 0.38; P.punch = 0.3; P.hand = !P.hand; sfx.whoosh();
   const p = player.position;
   let best = null, bd = 2.4;
@@ -1324,7 +1334,7 @@ function update(dt) {
   S.energy = clamp(S.energy - dt * (DAY / ((S.dayLen || 12) * 60)) / 60 * 4.6, 0, 100); if (S.energy <= 0) { S.energy = 18; blackout('Vor Müdigkeit umgekippt.', true); }
   arms.update(dt); arms.pose();
 
-  updateBuild(); grow(dt); careers.update(dt); street.update(dt); gangs.update(dt); diary.update(dt); hunt.update(dt); traffic.update(dt); routine.update(dt); inside.update(dt, sunk, air ? air.horizon : scene.background, weather.mood.grey); tips(dt);
+  updateBuild(); grow(dt); careers.update(dt); street.update(dt); gangs.update(dt); diary.update(dt); hunt.update(dt); traffic.update(dt); routine.update(dt); foes.update(dt); inside.update(dt, sunk, air ? air.horizon : scene.background, weather.mood.grey); tips(dt);
   if (P.car && !inside.now) traffic.push(p, 1.3);
   { const bx = world.moving.boxes; bx.length = 0; for (const c of traffic.cars) if (Math.hypot(c.x - p.x, c.z - p.z) < 14 && !P.car) { const h = c.d % 2 === 0; bx.push([c.x - (h ? 2 : .9), c.z - (h ? .9 : 2), c.x + (h ? 2 : .9), c.z + (h ? .9 : 2)]); } }
   under.update(dt);
@@ -1508,5 +1518,5 @@ function persist() {
 setInterval(persist, 5000);
 addEventListener('pagehide', persist);
 window.claude?.hot?.snapshot(() => ({ running, S: { ...S, x: player.position.x, z: player.position.z } }));
-if (location.hostname === 'localhost') window.__game = { routine, bodies, knockOut, runOver, props, doors, grass, post, level: () => level, diary, saga, npcs, spawnNPC, player, P, dress, openTailor, inside, eco, careers, street, gangs, people, hunt, traffic, land, districts, weather, target, act, skip, command, startBuild, stopBuild, place, get building() { return building; }, removeNPC, enterCar, exitCar, setMode: m => { building.mode = m; }, saveNow: persist, load, closeMenu, menu: () => menuOpen, getS: () => S, truck, arms, ambience, under, stolen, story, moped, openDealer, dealerAt, setDay: v => { S.time = Math.floor(S.time / DAY) * DAY + v * DAY; }, life, setCam: (y, pi, d) => { if (y === null) { camPitch = 0.42; camDist = 8.5; } else { camYaw = y; camPitch = pi; camDist = d; } }, jump, bigMap, openMap, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, fx, world, punch, consume, openInv, openShop, openGrill, chunkKind };
+if (location.hostname === 'localhost') window.__game = { foes, routine, bodies, knockOut, runOver, props, doors, grass, post, level: () => level, diary, saga, npcs, spawnNPC, player, P, dress, openTailor, inside, eco, careers, street, gangs, people, hunt, traffic, land, districts, weather, target, act, skip, command, startBuild, stopBuild, place, get building() { return building; }, removeNPC, enterCar, exitCar, setMode: m => { building.mode = m; }, saveNow: persist, load, closeMenu, menu: () => menuOpen, getS: () => S, truck, arms, ambience, under, stolen, story, moped, openDealer, dealerAt, setDay: v => { S.time = Math.floor(S.time / DAY) * DAY + v * DAY; }, life, setCam: (y, pi, d) => { if (y === null) { camPitch = 0.42; camDist = 8.5; } else { camYaw = y; camPitch = pi; camDist = d; } }, jump, bigMap, openMap, openStore, renderer, scene, camera, makeCharacter, randomLook, animate, get S() { return S; }, fx, world, punch, consume, openInv, openShop, openGrill, chunkKind };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});

@@ -21,7 +21,7 @@ export function makeGangs(ctx) {
   function send(g, n, target = P) { const p = player.position; for (let i = 0; i < n; i++) { const a = rnd(0, 6.28), q = ctx.spawnNPC(p.x + Math.cos(a) * 14, p.z + Math.sin(a) * 14, 'gang', null, { ...UNIFORM[g], uniform: true }); q.gang = g; q.brave = true; q.hp = rnd(50, 80); q.state = 'fight'; q.target = target; q.raider = true; } }
   function button(a) {
     const [what, x] = a, s = S(), c = chunk(player.position), key = c.join(','), g = gangOf(...c);
-    if (what === 'menu') return menu(); if (what === 'peace') { const v = 150 + count(x) * 12; if (eco.spend(v, 'Schmiergeld')) { s.peace[x] = s.time + 14400; toast(`${GANGS[x].i} Abgemacht. Einen Monat Ruhe.`); } return menu(); }
+    if (what === 'menu') return menu(); if (what === 'peace') { const v = 150 + count(x) * 12; if (eco.spend(v, 'Schmiergeld')) { s.peace[x] = s.time + 14400; delete s.grudge?.[x]; toast(`${GANGS[x].i} Abgemacht. Einen Monat Ruhe.`); } return menu(); }
     if (what === 'claim' && eco.spend(120, 'Gang')) { s.turf[key] = 'mine'; sync(); ctx.redraw(...c); ctx.xp(20); toast('🚩 Das Gebiet gehört dir.'); return menu(); } if (what === 'mode') { s.squeeze = !s.squeeze; return menu(); }
     if (what === 'attack' && g && !war) { ctx.closeMenu(); delete s.peace[g]; const hq = ctx.kind(...c) === 'hq', n = hq ? 6 : 4; send(g, n); war = { g, key, c, n, t: 150 }; toast(`⚔️ Kampf um das Gebiet! ${n} Gegner.`); for (const m of npcs) if (m.role === 'crew') { const f = npcs.find(q => q.raider && !q.ko); if (f) { m.state = 'fight'; m.target = f; } } play('laugh', { vol: .4 }); }
   }
