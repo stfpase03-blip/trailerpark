@@ -100,23 +100,38 @@ function road(cx, cz) {
   const segs = segmentsIn(cx, cz);
   if (!segs.length) return null;
   const pos = [], col = [], edges = [], c = new THREE.Color();
+  // die Fahrbahn liegt nie unter dem sichtbaren Gelände (dessen Raster ist 2 m weit)
+  const X = cx * CHUNK, Z = cz * CHUNK, step = CHUNK / 32;
+  const deck = (x, z) => {
+    const i = Math.floor((x - X) / step), j = Math.floor((z - Z) / step), u = (x - X) / step - i, v = (z - Z) / step - j, h = (p, q) => height(X + p * step, Z + q * step);
+    const under = u + v < 1 ? h(i, j) * (1 - u - v) + h(i + 1, j) * u + h(i, j + 1) * v : h(i + 1, j + 1) * (u + v - 1) + h(i, j + 1) * (1 - u) + h(i + 1, j) * (1 - v);
+    return Math.max(height(x, z), under);
+  };
   const quad = (p, q, r, s, color, lift, e0 = 0, e1 = 0) => {
     c.set(color);
-    for (const [[x, z], e] of [[p, e0], [q, e1], [r, e0], [q, e1], [s, e1], [r, e0]]) { pos.push(x, height(x, z) + lift, z); col.push(c.r, c.g, c.b); edges.push(e); }
+    for (const [[x, z], e] of [[p, e0], [q, e1], [r, e0], [q, e1], [s, e1], [r, e0]]) { pos.push(x, deck(x, z) + lift, z); col.push(c.r, c.g, c.b); edges.push(e); }
   };
   for (const { a, b, k, edge } of segs) {
     // Querrichtung je Ende aus den Nachbarpunkten, sonst klaffen Lücken in Kurven
     const dir = n => { const p = edge.pts[Math.max(0, n - 1)], q = edge.pts[Math.min(edge.pts.length - 1, n + 1)], l = Math.hypot(q.x - p.x, q.z - p.z) || 1; return [-(q.z - p.z) / l, (q.x - p.x) / l]; };
     const na = dir(k - 1), nb = dir(k), A = o => [a.x + na[0] * o, a.z + na[1] * o], Bq = o => [b.x + nb[0] * o, b.z + nb[1] * o];
     const lanes = [-4, -2, 0, 2, 4];
-    for (let n = 0; n < 4; n++) quad(A(lanes[n]), A(lanes[n + 1]), Bq(lanes[n]), Bq(lanes[n + 1]), '#67635f', 0.07, Math.abs(lanes[n]) / 4, Math.abs(lanes[n + 1]) / 4);
+    // nah am Ort in kurzen Stücken: was auf der Ortsstraße läge, bleibt weg, so entsteht eine saubere Einmündung
+    const onTown = (x, z) => { const i = Math.floor(x / CHUNK), j = Math.floor(z / CHUNK); return z - j * CHUNK < ROAD - .8 && hasRoad(i, j, 'top') || x - i * CHUNK < ROAD - .8 && hasRoad(i, j, 'left'); };
+    const site = siteAt(Math.floor(a.x / CHUNK), Math.floor(a.z / CHUNK)) || siteAt(Math.floor(b.x / CHUNK), Math.floor(b.z / CHUNK)), cuts = site ? Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / .7)) : 1;
+    const mix = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+    for (let n = 0; n < 4; n++) for (let s = 0; s < cuts; s++) {
+      const p = mix(A(lanes[n]), Bq(lanes[n]), s / cuts), q = mix(A(lanes[n + 1]), Bq(lanes[n + 1]), s / cuts), u = mix(A(lanes[n]), Bq(lanes[n]), (s + 1) / cuts), v = mix(A(lanes[n + 1]), Bq(lanes[n + 1]), (s + 1) / cuts);
+      if (site && onTown((p[0] + v[0]) / 2, (p[1] + v[1]) / 2)) continue;
+      quad(p, q, u, v, '#67635f', 0.1, Math.abs(lanes[n]) / 4, Math.abs(lanes[n + 1]) / 4);
+    }
     const free = (o, reach, first) => {
       const [x, z] = [(A(o)[0] + Bq(o)[0]) / 2, (A(o)[1] + Bq(o)[1]) / 2], i = Math.floor(x / CHUNK), j = Math.floor(z / CHUNK);
       if (z - j * CHUNK < ROAD && hasRoad(i, j, 'top') || x - i * CHUNK < ROAD && hasRoad(i, j, 'left')) return false;
       return !otherRoad(x, z, edge, reach, first);
     };
-    if (k % 3 && free(0, 3.8, true)) quad(A(-0.14), A(0.14), Bq(-0.14), Bq(0.14), '#e8d96a', 0.09);
-    for (const s of [-3.6, 3.6]) if (free(s, 3.7, false)) quad(A(s - 0.08), A(s + 0.08), Bq(s - 0.08), Bq(s + 0.08), '#d8d4c8', 0.09);
+    if (k % 3 && free(0, 3.8, true)) quad(A(-0.14), A(0.14), Bq(-0.14), Bq(0.14), '#e8d96a', 0.12);
+    for (const s of [-3.6, 3.6]) if (free(s, 3.7, false)) quad(A(s - 0.08), A(s + 0.08), Bq(s - 0.08), Bq(s + 0.08), '#d8d4c8', 0.12);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -194,7 +209,7 @@ export class Chunk {
     yield;
     const top = hasRoad(cx, cz, 'top'), left = hasRoad(cx, cz, 'left');
     if (top || !hilly) this.rect(0, 0, CHUNK, ROAD, 0, top ? '#6d6a68' : ground);
-    if (left || !hilly) this.rect(0, ROAD, ROAD, CHUNK - ROAD, 0, left ? '#6d6a68' : ground);
+    if (left || !hilly) this.rect(0, left ? 0 : ROAD, ROAD, left ? CHUNK : CHUNK - ROAD, 0, left ? '#6d6a68' : ground);
     if (!top && !left && (hasRoad(cx - 1, cz, 'top') || hasRoad(cx, cz - 1, 'left'))) this.rect(0, 0, ROAD, ROAD, 0.01, '#6d6a68');
     if (turf) for (const [x, z] of [[10.5, 10.5], [62, 10.5]]) { this.cyl(X + x, Z + z, 0.16, 4.2, '#555a60', true); b.add('box', X + x + 0.75, 3.6, Z + z, 1.4, 0.9, 0.06, turf.color).add('box', X + x + 0.75, 3.6, Z + z + 0.05, 0.7, 0.22, 0.02, turf.accent); }
     for (let i = 14; i < CHUNK; i += 8) { if (top) this.rect(i, 4.3, 3.5, 0.3, 0.02, '#e8d96a'); if (left) this.rect(4.3, i, 0.3, 3.5, 0.02, '#e8d96a'); }
@@ -453,6 +468,7 @@ export class Chunk {
     }
   }
   rock(x, z) {
+    if (this.blocked(x, z) || near(x, z).d < 6) return;
     this.grow('Rock_Medium_' + (1 + (this.r() * 3 | 0)), x, z, 0.62, 0.15);
     this.circles.push([x, z, 0.9]);
     this.thing('rock', x, z, 2.2);
@@ -464,7 +480,7 @@ export class Chunk {
       const [x, z] = [X + r.range(15, 57), Z + r.range(15, 57)], pine = r() < 0.55;
       for (let i = 0; i < 5; i++) this.tree(x + r.range(-7, 7), z + r.range(-7, 7), r.range(0.8, 1.35), pine);
     }
-    for (let i = 0; i < 6; i++) { const [x, z] = spot(), s = r.range(0.6, 1.6); if (this.blocked(x, z)) continue; this.grow('Rock_Medium_' + (1 + (r() * 3 | 0)), x, z, s, s * 0.45); this.circles.push([x, z, s * 1.3]); }
+    for (let i = 0; i < 6; i++) { const [x, z] = spot(), s = r.range(0.6, 1.6); if (this.blocked(x, z) || near(x, z).d < 4.6 + s * 1.3) continue; this.grow('Rock_Medium_' + (1 + (r() * 3 | 0)), x, z, s, s * 0.45); this.circles.push([x, z, s * 1.3]); }
     for (let i = 0; i < 16; i++) { const [x, z] = spot(); this.grow(r() < 0.3 ? 'Bush_Common_Flowers' : 'Bush_Common', x, z, r.range(0.7, 1.25), 0.2); }
     for (let i = 0; i < 2; i++) this.bottle(...spot());
   }
@@ -594,6 +610,8 @@ export class Chunk {
       for (let t = 0; t < 64; t += 1.3) {
         const deep = r.range(.8, 3.6), wide = r.range(1.6, 4);
         const x = dx ? X + (dx > 0 ? 64 : 0) - deep : X + t - wide / 2, z = dz ? Z + (dz > 0 ? 64 : 0) - deep : Z + t - wide / 2;
+        // nie über eine Straße, die quer auf diese Grenze zuläuft
+        if (hasRoad(cx, cz, 'left') && x < X + ROAD + 1 || hasRoad(cx, cz, 'top') && z < Z + ROAD + 1) continue;
         paint.rect(x, z, dx ? deep * 2 : wide, dz ? deep * 2 : wide, other, { round: true, rough: .8, soft: .9, alpha: r.range(.45, .8) });
       }
     }
@@ -604,13 +622,15 @@ export class Chunk {
   *field() {
     const r = this.r, big = seeded(Math.floor(this.cx / 2) + 71, Math.floor(this.cz / 2)), k = big(), kind = k < .36 ? 'mais' : k < .9 ? 'weizen' : 'stoppel', X = this.X, Z = this.Z;
     const gap = kind === 'mais' ? 1.4 : kind === 'weizen' ? .92 : 1.15, step = kind === 'mais' ? .72 : 1.08;
-    this.paint.rect(X + 2.5, Z + 2.5, 59, 59, kind === 'mais' ? '#7a5c3a' : kind === 'weizen' ? '#a8874a' : '#b49a62', { rough: .9, soft: .8 });
+    // entlang einer Ortsstraße bleibt der Acker neben dem Gehweg
+    const x0 = hasRoad(this.cx, this.cz, 'left') ? ROAD + 1.6 : 2.5, z0 = hasRoad(this.cx, this.cz, 'top') ? ROAD + 1.6 : 2.5;
+    this.paint.rect(X + x0, Z + z0, 61.5 - x0, 61.5 - z0, kind === 'mais' ? '#7a5c3a' : kind === 'weizen' ? '#a8874a' : '#b49a62', { rough: .9, soft: .8 });
     let row = 0;
-    for (let dz = 3.6; dz < 60.5; dz += gap, row++) {
+    for (let dz = z0 + 1.1; dz < 60.5; dz += gap, row++) {
       yield;
       // Traktorspur: zwei Reifenbreiten frei
-      if (row % 9 === 4) { for (let dx = 3; dx < 61; dx += 4) { const bend = (grain((X + dx) / 17, dz / 9) - .5) * 1.4; this.paint.rect(X + dx, Z + dz + bend - .35, 4.2, .34, '#6e5336', { rough: .2, alpha: .85 }); this.paint.rect(X + dx, Z + dz + bend + .4, 4.2, .34, '#6e5336', { rough: .2, alpha: .85 }); } dz += .35; continue; }
-      const from = 3.6 + grain(dz / 4, this.cz) * 1.8, to = 60.4 - grain(dz / 4 + 9, this.cx) * 1.8;
+      if (row % 9 === 4) { for (let dx = x0 + .5; dx < 57; dx += 4) { const bend = (grain((X + dx) / 17, dz / 9) - .5) * 1.4; this.paint.rect(X + dx, Z + dz + bend - .35, 4.2, .34, '#6e5336', { rough: .2, alpha: .85 }); this.paint.rect(X + dx, Z + dz + bend + .4, 4.2, .34, '#6e5336', { rough: .2, alpha: .85 }); } dz += .35; continue; }
+      const from = x0 + 1.1 + grain(dz / 4, this.cz) * 1.8, to = 60.4 - grain(dz / 4 + 9, this.cx) * 1.8;
       for (let dx = from; dx < to; dx += step) {
         const x = X + dx + r.range(-.12, .12), z = Z + dz + (grain(x / 17, dz / 9) - .5) * 1.4 + r.range(-.07, .07), thin = grain(x / 7 + 3, z / 7);
         if (thin < .2 || this.blocked(x, z)) continue;
@@ -619,9 +639,9 @@ export class Chunk {
       }
     }
     // Ackerrand: Unkraut und ein paar Zaunpfähle
-    for (let i = 0; i < 40; i++) { const e = i % 4, t = r.range(2, 62), q = r.range(.8, 2.6), x = X + (e === 0 ? q : e === 1 ? 64 - q : t), z = Z + (e === 2 ? q : e === 3 ? 64 - q : t); if (!this.blocked(x, z)) this.grow(r() < .8 ? 'Grass_Wispy_Tall' : 'Bush_Common', x, z, r.range(.35, .8)); }
-    for (let t = 3; t < 62; t += 3.4) for (const [x, z] of [[X + t, Z + 1.6], [X + 1.6, Z + t]]) if (!this.blocked(x, z) && r() < .92) this.d.add('box', x, .5, z, .13, r.range(.9, 1.15), .13, '#7a6248', r.range(-.08, .08), r() * 3, r.range(-.08, .08));
-    if (kind === 'stoppel') for (let i = 0; i < 6; i++) { const x = X + r.range(8, 56), z = Z + r.range(8, 56); if (!this.blocked(x, z)) { this.b.add('bale', x, .75, z, 1.5, 1.35, 1.5, '#d2b263', 0, r() * 3, 1.5708, STRAW); this.circles.push([x, z, .85]); } }
+    for (let i = 0; i < 40; i++) { const e = i % 4, t = r.range(2, 62), q = r.range(.8, 2.6), x = X + (e === 0 ? q : e === 1 ? 64 - q : t), z = Z + (e === 2 ? q : e === 3 ? 64 - q : t); if (!this.blocked(x, z) && x - X > x0 - 2 && z - Z > z0 - 2) this.grow(r() < .8 ? 'Grass_Wispy_Tall' : 'Bush_Common', x, z, r.range(.35, .8)); }
+    for (let t = 3; t < 62; t += 3.4) for (const [x, z] of [[X + t, Z + z0 - 1], [X + x0 - 1, Z + t]]) if (!this.blocked(x, z) && r() < .92) this.d.add('box', x, .5, z, .13, r.range(.9, 1.15), .13, '#7a6248', r.range(-.08, .08), r() * 3, r.range(-.08, .08));
+    if (kind === 'stoppel') for (let i = 0; i < 6; i++) { const x = X + r.range(x0 + 3, 56), z = Z + r.range(z0 + 3, 56); if (!this.blocked(x, z)) { this.b.add('bale', x, .75, z, 1.5, 1.35, 1.5, '#d2b263', 0, r() * 3, 1.5708, STRAW); this.circles.push([x, z, .85]); } }
     if (r() < 0.35) { const x = this.X + r.range(10, 54), z = this.Z + r.range(10, 54); if (!this.blocked(x, z)) { this.b.add('box', x, 1.2, z, 0.14, 2.4, 0.14, '#6e543a').add('box', x, 1.7, z, 1.6, 0.12, 0.12, '#6e543a').add('box', x, 1.55, z, 0.7, 0.8, 0.3, '#a8473a').add('ball', x, 2.4, z, 0.45, 0.45, 0.45, '#e0b98a').add('cone', x, 2.75, z, 0.8, 0.35, 0.8, '#8a6a30'); this.circles.push([x, z, 0.3]); } }
   }
   // Wasser und Brücken
@@ -650,8 +670,8 @@ export class Chunk {
   *berg() {
     const r = this.r, spot = () => [this.X + r.range(2, 62), this.Z + r.range(2, 62)], high = soil(this.X + 32, this.Z + 32);
     for (let i = 0, n = high > 80 ? 4 : high > 52 ? 11 : 22; i < n; i++) { const [x, z] = spot(); if (Math.abs(soil(x + 1.5, z) - soil(x - 1.5, z)) < 3) this.tree(x, z, r.range(.7, 1.25), true); if (i % 6 === 5) yield; }
-    for (let i = 0; i < 9; i++) { const [x, z] = spot(), s = r.range(.5, 2.3); if (this.blocked(x, z)) continue; this.grow('Rock_Medium_' + (1 + (r() * 3 | 0)), x, z, s, s * .4); this.circles.push([x, z, s * 1.2]); }
-    for (let i = 0; i < 2; i++) { const [x, z] = spot(); if (!this.blocked(x, z)) this.rock(x, z); }
+    for (let i = 0; i < 9; i++) { const [x, z] = spot(), s = r.range(.5, 2.3); if (this.blocked(x, z) || near(x, z).d < 4.6 + s * 1.3) continue; this.grow('Rock_Medium_' + (1 + (r() * 3 | 0)), x, z, s, s * .4); this.circles.push([x, z, s * 1.2]); }
+    for (let i = 0; i < 2; i++) { const [x, z] = spot(); if (!this.blocked(x, z) && near(x, z).d > 7) this.rock(x, z); }
   }
   *forest() {
     const r = this.r, spot = () => [this.X + r.range(2, 62), this.Z + r.range(2, 62)];
@@ -660,7 +680,7 @@ export class Chunk {
     if (siteAt(this.cx, this.cz) === null && !segmentsIn(this.cx, this.cz).length) for (let i = 0; i < 16; i++) { this.tree(...spot(), r.range(0.9, 1.5), r() < 0.7); if (i % 6 === 5) yield; }
     for (let i = 0; i < 5; i++) this.grow('Bush_Common', ...spot(), r.range(0.7, 1.3), 0.2);
     for (let i = 0; i < 3; i++) { const [x, z] = spot(); if (!this.blocked(x, z)) this.rock(x, z); }
-    for (let i = 0; i < 7; i++) { const [x, z] = spot(); this.b.add('cyl', x, 0.15, z, 0.14, 0.3, 0.14, '#f1ead8').add('ball', x, 0.32, z, 0.42, 0.24, 0.42, '#d8342c'); }
+    for (let i = 0; i < 7; i++) { const [x, z] = spot(); if (!this.blocked(x, z)) this.b.add('cyl', x, 0.15, z, 0.14, 0.3, 0.14, '#f1ead8').add('ball', x, 0.32, z, 0.42, 0.24, 0.42, '#d8342c'); }
   }
   // Lichtung mit altem Wohnwagen
   cabin() {
